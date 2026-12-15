@@ -19,7 +19,7 @@
 # debe estar en un disco cifrado (BitLocker) y fuera de carpetas que se sincronizan con
 # la nube.
 #
-#   powershell -NoProfile -ExecutionPolicy Bypass -File bajar-copia-base.ps1 `
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bajar-copia-base.ps1 `
 #       -Equipo usuario@IP-DE-LA-PI -Carpeta "D:\Copias CRUCE" `
 #       -Ssh "C:\Program Files\OpenSSH\ssh.exe"
 
@@ -35,7 +35,7 @@ param(
 
 # Aquí y no en el valor por defecto: en PowerShell 5.1, $PSScriptRoot está vacío
 # mientras se leen los parámetros.
-if (-not $Python) { $Python = Join-Path $PSScriptRoot "backend\.venv\Scripts\python.exe" }
+if (-not $Python) { $Python = Join-Path (Split-Path $PSScriptRoot -Parent) "backend\.venv\Scripts\python.exe" }
 
 $ErrorActionPreference = "Stop"
 $patronNombre = '^usuarios-\d{8}-\d{4}(\d{2})?(-\d+)?\.sqlite3$'

@@ -3,7 +3,7 @@
 # (Raspberry Pi OS de 64 bits, Debian 13 «Trixie»), con Caddy delante (https).
 #
 # Uso, dentro de la carpeta del .zip descomprimido:
-#     sudo bash instalar.sh
+#     sudo bash scripts/instalar.sh
 # (con «bash»: el .zip no conserva el permiso de ejecución).
 #
 # Volver a ejecutarlo sobre una instalación hecha no rompe nada: no toca los
@@ -12,8 +12,8 @@
 
 set -euo pipefail
 
-# shellcheck source=despliegue/comun.sh
-source "$(dirname "${BASH_SOURCE[0]}")/despliegue/comun.sh"
+# shellcheck source=../despliegue/comun.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../despliegue/comun.sh"
 
 # Lo que se instala, legible para el servicio y para Caddy aunque root tenga otra máscara.
 umask 022
@@ -63,7 +63,7 @@ if [ -f "$DIR_CODIGO/venv/$MARCA_VENV" ] && [ -f "$DIR_UNIDADES/$SERVICIO" ]; th
     instalado=si
     echo "Ya hay una instalación en $DIR_CODIGO. Se comprueba y se repara lo que haga falta \
 sin tocar los datos, los ajustes ni los usuarios. Para pasar a una versión nueva, use: \
-sudo bash actualizar.sh"
+sudo bash scripts/actualizar.sh"
 elif [ -e "$DIR_CODIGO" ]; then
     echo "Hay en $DIR_CODIGO una instalación que no llegó a terminar: se pone el código de \
 este paquete."
@@ -105,7 +105,7 @@ if ! id -u "$USUARIO_SERVICIO" >/dev/null 2>&1; then
     if ! useradd --system "${grupo[@]}" --home-dir "$DIR_VARIABLE" --no-create-home \
         --shell /usr/sbin/nologin "$USUARIO_SERVICIO"; then
         fallar "No se pudo crear el usuario del sistema «$USUARIO_SERVICIO» (mensaje de \
-arriba). Vuelva a ejecutar: sudo bash instalar.sh"
+arriba). Vuelva a ejecutar: sudo bash scripts/instalar.sh"
     fi
     echo "Se creó el usuario del sistema «$USUARIO_SERVICIO» (sin consola ni contraseña)."
 fi
@@ -127,7 +127,7 @@ echo "Carpetas listas en $DIR_VARIABLE y $DIR_AJUSTES."
 # --- 4 ----------------------------------------------------------------------
 paso "Paso 4 de 10: código y bibliotecas de Python"
 if [ "$instalado" = si ]; then
-    echo "El código instalado no se cambia. Para pasar a una versión nueva: sudo bash actualizar.sh"
+    echo "El código instalado no se cambia. Para pasar a una versión nueva: sudo bash scripts/actualizar.sh"
 else
     # Lo que haya es el resto de una instalación que no terminó: el código se vuelve a
     # copiar entero (el de este paquete). Si su entorno de Python está completo y es de
@@ -145,14 +145,14 @@ else
     echo "Copiando el código a $DIR_CODIGO..."
     if ! copiar_codigo "$ORIGEN" "$DIR_CODIGO"; then
         fallar "No se pudo copiar el código a $DIR_CODIGO (mensaje de arriba). Compruebe \
-que queda espacio en el disco y vuelva a ejecutar: sudo bash instalar.sh"
+que queda espacio en el disco y vuelva a ejecutar: sudo bash scripts/instalar.sh"
     fi
     if [ -d "$entorno_aparte" ]; then
         echo "Las bibliotecas de Python ya estaban instaladas: se aprovechan."
         mv -- "$entorno_aparte" "$DIR_CODIGO/venv"
         if ! "$DIR_CODIGO/venv/bin/python" -m pip check; then
             fallar "Las bibliotecas que ya estaban no encajan (pip check, arriba). Borre \
-$DIR_CODIGO (sudo rm -rf $DIR_CODIGO) y vuelva a ejecutar: sudo bash instalar.sh"
+$DIR_CODIGO (sudo rm -rf $DIR_CODIGO) y vuelva a ejecutar: sudo bash scripts/instalar.sh"
         fi
         # La rueda del escritor .xlsx en Rust, si la de este paquete no es la que tenía.
         if ! rueda_al_dia "$DIR_CODIGO"; then
@@ -182,7 +182,7 @@ echo "reservada para esta Raspberry). Presione Intro para aceptar la propuesta."
 while true; do
     if ! read -r -p "IP de la Raspberry [${propuesta:-sin propuesta}]: " respuesta; then
         fallar "No se pudo leer la respuesta. Ejecute el instalador desde una terminal: \
-sudo bash instalar.sh"
+sudo bash scripts/instalar.sh"
     fi
     ip="${respuesta:-$propuesta}"
     ip="${ip//[[:space:]]/}"
@@ -194,13 +194,13 @@ done
 if [[ " $(hostname -I 2>/dev/null || true) " != *" $ip "* ]]; then
     aviso "La Raspberry no tiene ahora mismo la IP $ip. Si es la que tiene reservada y \
 todavía no la recibe, reinicie la Raspberry y vuelva a ejecutar: sudo bash \
-instalar.sh. Caddy sólo escucha en esa IP: hasta que la Raspberry la tenga, no arrancará \
+scripts/instalar.sh. Caddy sólo escucha en esa IP: hasta que la Raspberry la tenga, no arrancará \
 en el paso 7."
 fi
 if [ -f /etc/cruce_fuzzy/entorno ] && ! grep -qF "\"$ip\"" /etc/cruce_fuzzy/entorno; then
     fallar "Los ajustes (/etc/cruce_fuzzy/entorno) ya existen y tienen otra IP. Si la \
 Raspberry cambió de IP, cámbiela en CRUCE_HOSTS_PERMITIDOS de ese archivo \
-(sudo nano /etc/cruce_fuzzy/entorno) y vuelva a ejecutar: sudo bash instalar.sh"
+(sudo nano /etc/cruce_fuzzy/entorno) y vuelva a ejecutar: sudo bash scripts/instalar.sh"
 fi
 
 # --- 6 ----------------------------------------------------------------------
@@ -224,7 +224,7 @@ dominio_guardado=""
 if [ "$piezas" = no ]; then
     aviso "La versión instalada en $DIR_CODIGO es anterior al acceso desde fuera y a las \
 actualizaciones automáticas, así que este paso se salta. Para tenerlos, ejecute desde este \
-.zip: sudo bash actualizar.sh, y después otra vez: sudo bash instalar.sh"
+.zip: sudo bash scripts/actualizar.sh, y después otra vez: sudo bash scripts/instalar.sh"
 else
     echo "Con Cloudflare se puede entrar a la aplicación desde fuera de la oficina sin abrir"
     echo "puertos en el router: cada persona recibe un código en su correo. Antes hay que"
@@ -240,7 +240,7 @@ else
             if ! read -r -p "Nombre con el que se entrará desde fuera (por ejemplo, \
 cruce.sudominio.com)${dominio_guardado:+ [$dominio_guardado]}: " respuesta; then
                 fallar "No se pudo leer la respuesta. Ejecute el instalador desde una \
-terminal: sudo bash instalar.sh"
+terminal: sudo bash scripts/instalar.sh"
             fi
             # La herramienta quita https://, la barra y las mayúsculas, o dice qué falla.
             if dominio="$(herramienta_entorno normalizar -- "${respuesta:-$dominio_guardado}")"; then
@@ -298,7 +298,7 @@ proyecto lo ponga en marcha (sudo systemctl start $(basename "$conector"))."
                 if ! read -r -s -a partes_token -p "Token del túnel: "; then
                     echo
                     fallar "No se pudo leer el token. Ejecute el instalador desde una \
-terminal: sudo bash instalar.sh"
+terminal: sudo bash scripts/instalar.sh"
                 fi
                 echo
                 token=""
@@ -323,7 +323,7 @@ terminal: sudo bash instalar.sh"
             ); then
                 token=""
                 fallar "No se pudo guardar el token del túnel en $TOKEN_TUNEL (mensaje \
-de arriba). Compruebe que queda espacio en el disco y vuelva a ejecutar: sudo bash instalar.sh"
+de arriba). Compruebe que queda espacio en el disco y vuelva a ejecutar: sudo bash scripts/instalar.sh"
             fi
             token=""
             echo "Token guardado en $TOKEN_TUNEL (sólo lo puede leer root)."
@@ -361,7 +361,7 @@ pkg.cloudflare.com: o no tiene internet, o el cortafuegos de la oficina lo bloqu
 Compruébelo con: curl -sI https://pkg.cloudflare.com/cloudflare-main.gpg (debe responder \
 «HTTP/2 200»). Si no responde, pida a quien lleve la red que deje salir a \
 pkg.cloudflare.com por https (el túnel necesita además lo que dice el README, «Acceso desde \
-fuera (Cloudflare)»). Después vuelva a ejecutar: sudo bash instalar.sh (si el token ya se \
+fuera (Cloudflare)»). Después vuelva a ejecutar: sudo bash scripts/instalar.sh (si el token ya se \
 guardó, responda «n» cuando pregunte si sustituirlo)."
         fi
         echo "cloudflared instalado."
@@ -379,7 +379,7 @@ guardó, responda «n» cuando pregunte si sustituirlo)."
         echo "Instalando las actualizaciones automáticas (seguridad de Debian y, si está, cloudflared)..."
         if ! instalar_actualizaciones; then
             fallar "No se pudieron instalar las actualizaciones automáticas (mensaje de \
-arriba). Compruebe que la Raspberry tiene internet y vuelva a ejecutar: sudo bash instalar.sh"
+arriba). Compruebe que la Raspberry tiene internet y vuelva a ejecutar: sudo bash scripts/instalar.sh"
         fi
         echo "Actualizaciones automáticas listas (reinicio a las 04:00 sólo si hace falta)."
     elif [ -f /etc/apt/apt.conf.d/52cruce-fuzzy-actualizaciones ]; then
@@ -414,7 +414,7 @@ $ARCHIVO_ENTORNO) y reinicie: sudo systemctl restart cruce-fuzzy"
     if ! herramienta_entorno --archivo "$ARCHIVO_ENTORNO" anadir-host "$dominio"; then
         fallar "No se pudo añadir $dominio a los nombres permitidos de $ARCHIVO_ENTORNO \
 (mensaje de arriba). Revise ese archivo (sudo nano $ARCHIVO_ENTORNO) y vuelva a ejecutar: \
-sudo bash instalar.sh"
+sudo bash scripts/instalar.sh"
     fi
     # Después de cambiar la lista: si se corta antes, al repetir el guardado sigue siendo
     # el anterior, y se vuelve a quitar.
@@ -431,7 +431,7 @@ sudo bash instalar.sh"
         if ! herramienta_entorno --archivo "$ARCHIVO_ENTORNO" poner CRUCE_TAMANO_MAXIMO_MB 95; then
             fallar "No se pudo poner el tamaño máximo de subida en $ARCHIVO_ENTORNO \
 (mensaje de arriba). Revise ese archivo (sudo nano $ARCHIVO_ENTORNO) y vuelva a ejecutar: \
-sudo bash instalar.sh"
+sudo bash scripts/instalar.sh"
         fi
     else
         aviso "El tamaño máximo de subida sigue como estaba. Cloudflare rechaza lo que pase \
@@ -442,31 +442,31 @@ fi
 if ! max_subida="$(calcular_max_subida)"; then
     fallar "La aplicación no arranca con los ajustes de /etc/cruce_fuzzy/entorno (mensaje \
 de arriba). Revise ese archivo; si no lo cambió a mano, avise a quien preparó el .zip \
-y, con el corregido, ejecute desde él: sudo bash actualizar.sh"
+y, con el corregido, ejecute desde él: sudo bash scripts/actualizar.sh"
 fi
 
 if ! escribir_caddyfile "$ip" "$max_subida"; then
     fallar "La configuración de Caddy generada no es válida (mensaje de arriba). Es una \
 falla del paquete: avise a quien preparó el .zip. Con el .zip corregido, descomprímalo y \
-ejecute desde él: sudo bash actualizar.sh (instalar.sh no vuelve a copiar el código ya \
+ejecute desde él: sudo bash scripts/actualizar.sh (instalar.sh no vuelve a copiar el código ya \
 instalado)."
 fi
 
 if ! instalar_unidades; then
     fallar "No se pudieron instalar los servicios en systemd (mensaje de arriba). Vuelva \
-a ejecutar: sudo bash instalar.sh"
+a ejecutar: sudo bash scripts/instalar.sh"
 fi
 if ! apartar_caddy_del_sistema; then
     fallar "No se pudo parar el Caddy del sistema, que tiene la configuración de serie y \
 ocupa el puerto 80 (mensaje de arriba). Párelo con: sudo systemctl disable --now caddy y \
-vuelva a ejecutar: sudo bash instalar.sh"
+vuelva a ejecutar: sudo bash scripts/instalar.sh"
 fi
 systemctl enable "$SERVICIO" "$TEMPORIZADOR" "$SERVICIO_CADDY"
 if ! systemctl restart "$SERVICIO"; then
     mostrar_registros "$SERVICIO"
     fallar "El servicio de la aplicación no arrancó (registro de arriba). Vuelva a \
-intentarlo con: sudo bash instalar.sh; si se repite, guarde ese registro y avise. Si le \
-dan un .zip corregido, descomprímalo y ejecute desde él: sudo bash actualizar.sh \
+intentarlo con: sudo bash scripts/instalar.sh; si se repite, guarde ese registro y avise. Si le \
+dan un .zip corregido, descomprímalo y ejecute desde él: sudo bash scripts/actualizar.sh \
 (instalar.sh no vuelve a copiar el código ya instalado)."
 fi
 systemctl start "$TEMPORIZADOR"
@@ -474,14 +474,14 @@ if ! systemctl restart "$SERVICIO_CADDY"; then
     mostrar_registros "$SERVICIO_CADDY"
     fallar "Caddy no arrancó (registro de arriba). Lo más habitual es que otro programa \
 use ya el puerto 80 o el 443 en la IP $ip (lo dice: sudo ss -ltnp | grep -E ':(80|443) '): \
-párelo o cámbielo de puerto y vuelva a ejecutar: sudo bash instalar.sh"
+párelo o cámbielo de puerto y vuelva a ejecutar: sudo bash scripts/instalar.sh"
 fi
 
 # La raíz de la autoridad de Caddy aparece al arrancar la primera vez.
 if ! esperar_raiz_caddy 30; then
     mostrar_registros "$SERVICIO_CADDY"
     fallar "Caddy no creó su certificado raíz (registro de arriba). Vuelva a \
-ejecutar: sudo bash instalar.sh"
+ejecutar: sudo bash scripts/instalar.sh"
 fi
 # Antes de publicarla: si ya había una repartida a los PCs y ésta es otra, que se vea.
 avisar_si_cambio_la_autoridad
@@ -502,7 +502,7 @@ El túnel funciona igual, algo más lento, y su registro lo avisará en cada arr
     if ! instalar_unidad_tunel; then
         mostrar_registros "$SERVICIO_TUNEL"
         fallar "El túnel de Cloudflare no arrancó (registro de arriba). Vuelva a ejecutar: \
-sudo bash instalar.sh; si el registro dice que el token no es válido, responda «s» cuando \
+sudo bash scripts/instalar.sh; si el registro dice que el token no es válido, responda «s» cuando \
 pregunte si sustituirlo y pegue el del panel de Cloudflare."
     fi
     # «En marcha» no es «conectado»: con un token que Cloudflare rechaza, cloudflared
@@ -511,7 +511,7 @@ pregunte si sustituirlo y pegue el del panel de Cloudflare."
     echo "Comprobando que el túnel conecta con Cloudflare (hasta 30 segundos)..."
     if ! tunel_con_metricas; then
         aviso "El túnel de Cloudflare está en marcha, pero la versión instalada no deja \
-comprobar si conectó. Para tenerlo, ejecute desde el .zip nuevo: sudo bash actualizar.sh"
+comprobar si conectó. Para tenerlo, ejecute desde el .zip nuevo: sudo bash scripts/actualizar.sh"
     elif ! command -v ss >/dev/null 2>&1; then
         aviso "$TEXTO_SIN_SS"
     elif tunel_conectado 30; then
@@ -529,7 +529,7 @@ if ! esperar_salud "$ip" 60; then
     mostrar_registros "$SERVICIO_CADDY"
     fallar "La aplicación no responde en https://$ip después de 60 segundos (registros de \
 arriba). Compruebe que $ip es la IP de esta Raspberry; si lo es, vuelva a ejecutar: \
-sudo bash instalar.sh"
+sudo bash scripts/instalar.sh"
 fi
 echo "Responde."
 # Responde aquí, en la propia Raspberry; desde los PCs puede no llegar si el cortafuegos
@@ -546,14 +546,14 @@ if [ "$administrador" = "no" ]; then
     echo "Todavía no hay ningún administrador. Cree ahora el primero: elija un nombre de"
     echo "usuario y una contraseña (no se ve al escribirla). Con él podrá dar de alta a los demás."
     if ! como_cruce "$DIR_CODIGO/venv/bin/python" -m herramientas.usuarios crear-administrador; then
-        fallar "No se creó el administrador. Vuelva a ejecutar: sudo bash instalar.sh \
+        fallar "No se creó el administrador. Vuelva a ejecutar: sudo bash scripts/instalar.sh \
 (no repite lo ya hecho y vuelve a pedir el administrador)."
     fi
 elif [ "$administrador" = "si" ]; then
     echo "Ya hay un administrador: no se crea otro."
 else
     fallar "No se pudo consultar la base de usuarios (mensaje de arriba). Espere unos \
-segundos y vuelva a ejecutar: sudo bash instalar.sh"
+segundos y vuelva a ejecutar: sudo bash scripts/instalar.sh"
 fi
 
 # --- 10 ---------------------------------------------------------------------
@@ -578,8 +578,8 @@ CRUCE_FUZZY está instalado y arranca solo con la Raspberry.
   Estado:                     sudo systemctl status cruce-fuzzy
   Registro:                   sudo journalctl -u cruce-fuzzy -n 50
   Reiniciar:                  sudo systemctl restart cruce-fuzzy
-  Comprobar la instalación:   sudo bash comprobar.sh
-  Pasar a una versión nueva:  sudo bash actualizar.sh   (desde el .zip nuevo)
+  Comprobar la instalación:   sudo bash scripts/comprobar.sh
+  Pasar a una versión nueva:  sudo bash scripts/actualizar.sh   (desde el .zip nuevo)
 FIN
 if [ "$tunel" = si ]; then
     if [ -n "$conector" ]; then
@@ -616,7 +616,7 @@ paso a paso). Hasta entonces, NO dé la dirección a nadie:
   3. Una regla de caché «Bypass» para todo $dominio.
   4. Apagados «Always Online», Rocket Loader, la ofuscación de correos y la analítica RUM.
   5. El aviso «Tunnel health» por correo al administrador.
-Después, compruebe que la puerta está delante con: sudo bash comprobar.sh
+Después, compruebe que la puerta está delante con: sudo bash scripts/comprobar.sh
 FIN
     # Con el túnel compartido, el conector propio de una instalación anterior sobra; sólo
     # se avisa si sigue activado o en marcha: uno desactivado y parado no hace nada.

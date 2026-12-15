@@ -4,8 +4,8 @@ set -euo pipefail
 # anterior.
 #
 # Uso, dentro de la carpeta del .zip nuevo descomprimido:
-#     sudo bash actualizar.sh            pasar a la versión de este .zip
-#     sudo bash actualizar.sh --volver   volver a la versión anterior
+#     sudo bash scripts/actualizar.sh            pasar a la versión de este .zip
+#     sudo bash scripts/actualizar.sh --volver   volver a la versión anterior
 # (con «bash»: el .zip no conserva el permiso de ejecución).
 #
 # Prepara la versión nueva aparte (/opt/cruce_fuzzy.nueva: código y bibliotecas)
@@ -22,8 +22,8 @@ if [ "${1:-}" = "--volver" ]; then
 else
     QUE_SE_HACE="La actualización"
 fi
-# shellcheck source=despliegue/comun.sh
-source "$(dirname "${BASH_SOURCE[0]}")/despliegue/comun.sh"
+# shellcheck source=../despliegue/comun.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../despliegue/comun.sh"
 
 # Lo que se instala, legible para el servicio y para Caddy aunque root tenga otra máscara.
 umask 022
@@ -66,16 +66,16 @@ comprobar_instalacion() {
     # Que haya una instalación completa sobre la que actualizar, y su IP.
     if [ ! -f "$DIR_CODIGO/venv/$MARCA_VENV" ]; then
         fallar "No hay ninguna instalación completa en $DIR_CODIGO. Para instalar por \
-primera vez (o terminar una instalación que se cortó), use: sudo bash instalar.sh"
+primera vez (o terminar una instalación que se cortó), use: sudo bash scripts/instalar.sh"
     fi
     if [ ! -f "$ARCHIVO_ENTORNO" ]; then
         fallar "Faltan los ajustes ($ARCHIVO_ENTORNO): la instalación no llegó a \
-terminar. Ejecute antes: sudo bash instalar.sh"
+terminar. Ejecute antes: sudo bash scripts/instalar.sh"
     fi
     if ! id -u "$USUARIO_SERVICIO" >/dev/null 2>&1 || ! command -v caddy >/dev/null 2>&1 \
         || ! command -v curl >/dev/null 2>&1; then
         fallar "Falta el usuario del servicio o algún programa del sistema (Caddy, curl): \
-la instalación no llegó a terminar. Ejecute antes: sudo bash instalar.sh"
+la instalación no llegó a terminar. Ejecute antes: sudo bash scripts/instalar.sh"
     fi
     ip="$(ip_del_entorno)"
     if ! es_ipv4 "$ip"; then
@@ -442,7 +442,7 @@ con: sudo journalctl -u cruce-fuzzy -n 100"
         fallar "No se volvió a la versión anterior porque no arranca; sigue la que \
 había, que responde en https://$ip. Si el registro de arriba habla de la versión de la \
 base de usuarios, la anterior necesita también la copia de la base de antes de actualizar: \
-restáurela y vuelva a ejecutar: sudo bash actualizar.sh --volver (no arranque el servicio \
+restáurela y vuelva a ejecutar: sudo bash scripts/actualizar.sh --volver (no arranque el servicio \
 a mano: la versión puesta es la nueva y volvería a cambiar la base). El README («Volver \
 atrás») explica cómo."
     fi
@@ -452,8 +452,8 @@ atrás») explica cómo."
 CRUCE_FUZZY volvió a la versión anterior y responde en https://$ip.
 
   La que estaba instalada queda en $DIR_ANTERIOR: para volver a ella,
-  ejecute otra vez: sudo bash actualizar.sh --volver
-  Comprobar la instalación:   sudo bash comprobar.sh
+  ejecute otra vez: sudo bash scripts/actualizar.sh --volver
+  Comprobar la instalación:   sudo bash scripts/comprobar.sh
 FIN
 }
 
@@ -477,19 +477,19 @@ fi
 case "${1:-}" in
     "")
         if [ "$#" -gt 0 ]; then
-            fallar "No se entiende el argumento vacío. Uso: sudo bash actualizar.sh"
+            fallar "No se entiende el argumento vacío. Uso: sudo bash scripts/actualizar.sh"
         fi
         ;;
     --volver)
         if [ "$#" -gt 1 ]; then
-            fallar "Sobra «$2». Uso: sudo bash actualizar.sh --volver"
+            fallar "Sobra «$2». Uso: sudo bash scripts/actualizar.sh --volver"
         fi
         volver_a_mano
         exit 0
         ;;
     *)
-        fallar "No se entiende «$1». Uso: sudo bash actualizar.sh para pasar a la versión de \
-este .zip, o sudo bash actualizar.sh --volver para volver a la anterior."
+        fallar "No se entiende «$1». Uso: sudo bash scripts/actualizar.sh para pasar a la versión de \
+este .zip, o sudo bash scripts/actualizar.sh --volver para volver a la anterior."
         ;;
 esac
 
@@ -562,7 +562,7 @@ if [ -e "$DIR_VIEJA" ] && ! rm -rf -- "$DIR_VIEJA"; then
 fi
 
 if ! hay_base_usuarios; then
-    aviso "Todavía no hay ningún administrador. Créelo con: sudo bash instalar.sh (no \
+    aviso "Todavía no hay ningún administrador. Créelo con: sudo bash scripts/instalar.sh (no \
 repite lo ya hecho y lo pide al final)."
 fi
 cat <<FIN
@@ -570,8 +570,8 @@ cat <<FIN
 CRUCE_FUZZY está actualizado y responde en https://$ip.
 
   La versión anterior queda en $DIR_ANTERIOR.
-  Para volver a ella:         sudo bash actualizar.sh --volver
+  Para volver a ella:         sudo bash scripts/actualizar.sh --volver
   Copia de la base de antes:  la antes-de-actualizar-*.sqlite3 más reciente
                               de $DIR_RESPALDOS
-  Comprobar la instalación:   sudo bash comprobar.sh
+  Comprobar la instalación:   sudo bash scripts/comprobar.sh
 FIN

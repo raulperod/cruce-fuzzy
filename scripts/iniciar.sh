@@ -4,13 +4,14 @@ set -euo pipefail
 # iniciar.bat para un PC con Linux, o para probar en la Raspberry sin el servicio.
 #
 # Uso, dentro de la carpeta del proyecto (sin sudo):
-#     bash iniciar.sh            en un puerto al azar
-#     bash iniciar.sh 8080       en ese puerto
+#     bash scripts/iniciar.sh            en un puerto al azar
+#     bash scripts/iniciar.sh 8080       en ese puerto
 #
 # Escucha sólo en 127.0.0.1 (este equipo) y sin control de usuarios, como
 # iniciar.bat. No sustituye al servicio de la oficina: para eso, instalar.sh.
 
-cd "$(dirname "${BASH_SOURCE[0]}")"
+# La raíz del proyecto, una carpeta por encima de scripts/.
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 PY=backend/.venv/bin/python
 LISTA=backend/requirements-bloqueado-linux.txt
 # Copia de la lista con la que se instaló el entorno: si cambia, se reinstala.
@@ -30,7 +31,7 @@ interrumpido() {
     # se dice en español qué hacer.
     trap - ERR
     fallar "El arranque se interrumpió en la línea $1 de iniciar.sh (el mensaje de \
-arriba dice por qué). Corrija lo que indique y vuelva a ejecutar: bash iniciar.sh"
+arriba dice por qué). Corrija lo que indique y vuelva a ejecutar: bash scripts/iniciar.sh"
 }
 trap 'interrumpido "$LINENO"' ERR
 
@@ -48,17 +49,17 @@ echo "  =================================================="
 # ninguno, el 8000 de siempre.
 # --------------------------------------------------------------------------
 if [ "$#" -gt 1 ]; then
-    fallar "Sobra «$2». Uso: bash iniciar.sh [PUERTO]"
+    fallar "Sobra «$2». Uso: bash scripts/iniciar.sh [PUERTO]"
 fi
 if ! command -v python3 >/dev/null 2>&1; then
     fallar "No se encuentra Python 3. Instálelo (en Debian o Ubuntu: sudo apt install \
-python3 python3-venv) y vuelva a ejecutar: bash iniciar.sh"
+python3 python3-venv) y vuelva a ejecutar: bash scripts/iniciar.sh"
 fi
 if [ "$#" -eq 1 ]; then
     PUERTO="$1"
     if ! [[ "$PUERTO" =~ ^[1-9][0-9]{0,4}$ ]] || [ "$PUERTO" -gt 65535 ]; then
         fallar "«$PUERTO» no es un puerto válido: escriba un número entre 1 y 65535, por \
-ejemplo: bash iniciar.sh 8080"
+ejemplo: bash scripts/iniciar.sh 8080"
     fi
 else
     PUERTO="$(python3 - <<'FIN'
@@ -89,11 +90,11 @@ fi
 if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 13) else 1)'; then
     fallar "Este equipo tiene Python $(python3 -c 'import platform; print(platform.python_version())') \
 y hace falta el 3.13 o posterior, con el que están probadas las bibliotecas de \
-$LISTA. Instale uno más reciente y vuelva a ejecutar: bash iniciar.sh"
+$LISTA. Instale uno más reciente y vuelva a ejecutar: bash scripts/iniciar.sh"
 fi
 if [ -d backend/.venv ] && [ ! -x "$PY" ]; then
     fallar "La carpeta backend/.venv es de otro sistema (por ejemplo, de Windows) o está \
-incompleta. Bórrela (rm -rf backend/.venv) y vuelva a ejecutar: bash iniciar.sh"
+incompleta. Bórrela (rm -rf backend/.venv) y vuelva a ejecutar: bash scripts/iniciar.sh"
 fi
 if [ ! -x "$PY" ]; then
     echo
@@ -112,11 +113,11 @@ if ! cmp -s "$MARCA" "$LISTA"; then
     if ! "$PY" -m pip install --disable-pip-version-check --no-input --quiet --no-deps \
         --only-binary=:all: -r "$LISTA"; then
         fallar "No se pudieron instalar las bibliotecas de Python (mensaje de arriba). \
-Compruebe que el equipo tiene internet y vuelva a ejecutar: bash iniciar.sh"
+Compruebe que el equipo tiene internet y vuelva a ejecutar: bash scripts/iniciar.sh"
     fi
     if ! "$PY" -m pip check; then
         fallar "Las bibliotecas instaladas no encajan entre sí (pip check, arriba). Borre \
-backend/.venv (rm -rf backend/.venv) y vuelva a ejecutar: bash iniciar.sh"
+backend/.venv (rm -rf backend/.venv) y vuelva a ejecutar: bash scripts/iniciar.sh"
     fi
     cp -- "$LISTA" "$MARCA"
     echo "  Entorno de Python listo."
@@ -242,5 +243,5 @@ FIN
 cd backend
 if ! .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port "$PUERTO"; then
     fallar "El servidor terminó con un error (arriba). Si el mensaje habla del puerto, \
-puede que ya esté en uso: indique otro, por ejemplo: bash iniciar.sh 8080"
+puede que ya esté en uso: indique otro, por ejemplo: bash scripts/iniciar.sh 8080"
 fi

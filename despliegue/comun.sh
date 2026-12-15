@@ -1,7 +1,7 @@
 # Funciones comunes de los scripts de Linux (instalar.sh, actualizar.sh...).
 #
 # No se ejecuta solo: los scripts de la raíz lo cargan con
-#   source "$(dirname "${BASH_SOURCE[0]}")/despliegue/comun.sh"
+#   source "$(dirname "${BASH_SOURCE[0]}")/../despliegue/comun.sh"   (desde scripts/)
 # Los mensajes los lee quien instala, que no tiene por qué ser técnico: dicen
 # qué pasó y qué hacer. Los de error y los avisos van a la salida de errores.
 
@@ -84,7 +84,7 @@ TEXTO_TUNEL_SIN_CONEXION="El túnel no logró conectarse con Cloudflare: lo norm
 token no sea el de este túnel o que el cortafuegos no deje salir al puerto 7844. Mire qué \
 dice su registro con: sudo journalctl -u cruce-fuzzy-tunel -n 30 (y el README: «Acceso \
 desde fuera (Cloudflare)», «Lo que puede pasar»). Si el token no es válido, vuelva a ejecutar \
-sudo bash instalar.sh y responda «s» cuando pregunte si sustituirlo. La aplicación sigue \
+sudo bash scripts/instalar.sh y responda «s» cuando pregunte si sustituirlo. La aplicación sigue \
 funcionando en la oficina."
 # metricas_nuestras pregunta a ss (iproute2) quién escucha en el puerto de métricas: sin
 # él no se puede saber si el túnel conecta, y decir «no conecta» culparía al token.
@@ -264,7 +264,7 @@ texto_listas_en_conflicto() {
 CRUCE_FUZZY ($LISTA_CLOUDFLARE) y $1, seguramente de otro proyecto de esta Raspberry. apt \
 no las acepta juntas, así que no es el cortafuegos ni la red. Quite la de CRUCE_FUZZY (la \
 otra da el mismo repositorio): sudo rm $LISTA_CLOUDFLARE y vuelva a ejecutar: sudo bash \
-instalar.sh"
+scripts/instalar.sh"
 }
 
 instalar_cloudflared() {
@@ -578,7 +578,7 @@ instalar_caddy_poscuantico() {
         | grep -q "[[:space:]]$suite/[^[:space:]]* $(dpkg --print-architecture) "; then
         echo "Debian todavía no publica Caddy $CADDY_POSCUANTICO o posterior en $suite para \
 esta arquitectura ($(dpkg --print-architecture)): se sigue con la $(version_caddy). Cuando \
-lo publique, se instalará volviendo a ejecutar: sudo bash instalar.sh"
+lo publique, se instalará volviendo a ejecutar: sudo bash scripts/instalar.sh"
         return 0
     fi
     antes="$(version_caddy)"
@@ -655,7 +655,7 @@ y hace falta la 3.13 o posterior. Actualice el sistema a Debian 13 «Trixie»."
 
     if [ ! -f "$DIR_PAQUETE/frontend/dist/index.html" ]; then
         fallar "Falta la interfaz ya construida (frontend/dist/index.html). El .zip debe \
-hacerse con empaquetar.bat después de «npm run build» en el PC de Windows."
+hacerse con scripts\empaquetar.bat después de «npm run build» en el PC de Windows."
     fi
 
     local libres_kb
@@ -701,7 +701,7 @@ instalar_entorno_python() {
     local destino="$1"
     local lista="$destino/$LISTA_LINUX"
     [ -f "$lista" ] || fallar "Falta $LISTA_LINUX en el paquete. Vuelva a hacer el .zip \
-con empaquetar.bat."
+con scripts\empaquetar.bat."
 
     if ! python3 -m venv "$destino/venv"; then
         fallar "No se pudo crear el entorno de Python. Compruebe que está instalado \
@@ -762,13 +762,13 @@ instalar_rueda_rust() {
     if ! linea="$(linea_rueda_arm "$destino")"; then
         printf '\n%s\n' "Falta la rueda del escritor .xlsx rápido en el paquete (un \
 ruedas/*_aarch64.whl con su línea en ruedas/SHA256SUMS). Vuelva a hacer el .zip con \
-empaquetar.bat: debe llevar la carpeta ruedas/." >&2
+scripts\empaquetar.bat: debe llevar la carpeta ruedas/." >&2
         return 1
     fi
     rueda="${linea#*  }"
     if ! (cd "$destino/ruedas" && printf '%s\n' "$linea" | sha256sum -c --quiet - >&2); then
         printf '\n%s\n' "La rueda $rueda no cuadra con su huella de ruedas/SHA256SUMS: \
-el .zip llegó dañado o incompleto. Vuelva a copiarlo (o a hacerlo con empaquetar.bat)." >&2
+el .zip llegó dañado o incompleto. Vuelva a copiarlo (o a hacerlo con scripts\empaquetar.bat)." >&2
         return 1
     fi
     if ! "$destino/venv/bin/python" -m pip install --disable-pip-version-check --no-input \
@@ -840,7 +840,7 @@ avisar_si_cambio_la_autoridad() {
 (huella repartida: $publicada; huella actual: $actual). Los PCs verán el https como no \
 seguro hasta que instalen el certificado nuevo. Si se esperaba conservarla, no instale \
 nada todavía: guarde este mensaje y avise a quien preparó el .zip. Si se acepta la \
-nueva, ejecute sudo bash instalar.sh (publica la nueva) y vuelva a instalarla en cada \
+nueva, ejecute sudo bash scripts/instalar.sh (publica la nueva) y vuelva a instalarla en cada \
 PC, comparando la huella nueva."
 }
 

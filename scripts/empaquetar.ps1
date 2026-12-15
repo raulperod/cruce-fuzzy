@@ -54,7 +54,8 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$raiz = $PSScriptRoot
+# La raíz del proyecto, una carpeta por encima de scripts\.
+$raiz = Split-Path $PSScriptRoot -Parent
 # Fijo, no el nombre de la carpeta: el README (y quien instala en la Raspberry) espera
 # CRUCE_FUZZY_<fecha>_<hora>.zip con la carpeta CRUCE_FUZZY dentro, y el clon del
 # repositorio puede llamarse de otra forma (cruce-fuzzy, el de GitHub).
@@ -144,7 +145,7 @@ function Test-RuedasAlDia {
 if (-not (Test-RuedasAlDia)) {
     Write-Host ''
     Write-Host '  Las ruedas de Rust faltan o están viejas; se compilan (construir_rust.ps1)...'
-    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $raiz 'construir_rust.ps1') -Raiz $raiz
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'construir_rust.ps1') -Raiz $raiz
     if ($LASTEXITCODE -ne 0) {
         Write-Host ''
         Write-Host '  [ERROR] No se pudieron compilar las ruedas de Rust; no se crea el .zip.'

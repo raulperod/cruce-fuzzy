@@ -15,8 +15,12 @@
 # lee como ANSI y los acentos de los mensajes salen rotos.
 
 param(
-    [string]$Raiz = $PSScriptRoot
+    # La raíz del proyecto; por defecto, una carpeta por encima de scripts\.
+    [string]$Raiz = ""
 )
+# Aquí y no en el valor por defecto: en PowerShell 5.1, $PSScriptRoot puede estar vacío
+# mientras se leen los parámetros.
+if (-not $Raiz) { $Raiz = Split-Path $PSScriptRoot -Parent }
 
 # 'Continue': maturin y cargo escriben su avance por stderr, y con 'Stop' PowerShell 5.1
 # lo toma por un error. Cada orden se comprueba con $LASTEXITCODE.

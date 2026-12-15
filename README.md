@@ -147,9 +147,10 @@ destino sólo viaja la carpeta `frontend\dist` ya construida.
 
 ## Ejecución
 
-### Forma rápida en Windows: `iniciar.bat`
+### Forma rápida en Windows: `scripts\iniciar.bat`
 
-Haga doble clic en **`iniciar.bat`** (o ejecútelo desde una consola). El script
+Los scripts del proyecto están en la carpeta `scripts\`. Haga doble clic en
+**`scripts\iniciar.bat`** (o ejecútelo desde una consola). El script
 se encarga de todo:
 
 1. Comprueba que Python está instalado.
@@ -171,7 +172,7 @@ ejecutar el script.
 El puerto cambia en cada ejecución a propósito, así nunca choca con otra cosa
 que ya esté usando el equipo sin que haya que pensarlo. Si necesita uno fijo
 (por ejemplo, para anotarlo en un acceso directo o en una regla del
-cortafuegos), indíquelo como argumento: `iniciar.bat 8080`. Se detiene con
+cortafuegos), indíquelo como argumento: `scripts\iniciar.bat 8080`. Se detiene con
 Ctrl+C o cerrando la ventana.
 
 > El script escucha sólo en `127.0.0.1`, es decir **únicamente desde el propio
@@ -1551,7 +1552,7 @@ exista**. Por eso conviene llevarse de vez en cuando una copia a otro sitio.
 
 ### Comprobarlo y sacarlo desde la Raspberry
 
-`sudo bash comprobar.sh` ya lo comprueba, frente a todas las copias. Para
+`sudo bash scripts/comprobar.sh` ya lo comprueba, frente a todas las copias. Para
 hacerlo a mano, en la terminal de la Raspberry:
 
 ```bash
@@ -1712,14 +1713,14 @@ después se empaqueta. Lo mismo pasa con el escritor `.xlsx` rápido (Rust): sus
 crate cambió; hace falta Rust con el destino de la Raspberry
 (`rustup target add aarch64-unknown-linux-gnu`) y `requirements-dev.txt` instalado (trae `maturin` y
 `ziglang`). Si la compilación falla, no deja `.zip`. Para hacerlo antes, a mano:
-`.\construir_rust.ps1`. Desde la carpeta del proyecto, en PowerShell:
+`.\scripts\construir_rust.ps1`. Desde la carpeta del proyecto, en PowerShell:
 
 ```powershell
 cd frontend ; npm run build ; cd ..
 ```
 
 ```powershell
-.\empaquetar.bat
+.\scripts\empaquetar.bat
 ```
 
 Deja `respaldos\CRUCE_FUZZY_<fecha>_<hora>.zip` (véase
@@ -1744,7 +1745,7 @@ cd cruce-2026-11-04/CRUCE_FUZZY
 ```
 
 ```bash
-sudo bash instalar.sh
+sudo bash scripts/instalar.sh
 ```
 
 Con `bash` delante: el `.zip` no conserva el permiso de ejecución de los scripts.
@@ -1772,7 +1773,7 @@ lo ya hecho). El instalador va diciendo por qué paso va («Paso 3 de 10…») y
 Al terminar, la aplicación está en `https://IP` y arranca sola con la Raspberry.
 
 **Si algo falla**, el mensaje que empieza por `ERROR:` dice qué pasó y qué hacer;
-casi siempre es corregir eso y volver a ejecutar `sudo bash instalar.sh`.
+casi siempre es corregir eso y volver a ejecutar `sudo bash scripts/instalar.sh`.
 Repetirlo es seguro: no toca los datos, ni el archivo de ajustes, ni crea otro
 administrador, ni sustituye el token del túnel sin preguntar, ni cambia el código
 ya instalado (para eso está [actualizar](#actualizar)).
@@ -1795,7 +1796,7 @@ años).
    ```
 
    Sale algo como `AA:92:EC:…:63:15`. Tiene que ser **idéntica** a la que dio el
-   instalador al terminar (o `sudo bash comprobar.sh` en la Raspberry). Si no lo
+   instalador al terminar (o `sudo bash scripts/comprobar.sh` en la Raspberry). Si no lo
    es, no lo instale y avise.
 
    > No sirve `certutil -hashfile`: calcula la huella del archivo de texto, no la
@@ -1854,7 +1855,7 @@ intervenir, en la terminal de la Raspberry:
 | Reiniciarla | `sudo systemctl restart cruce-fuzzy` |
 | Caddy (el https): estado y registro | `sudo systemctl status cruce-fuzzy-caddy` y `sudo journalctl -u cruce-fuzzy-caddy -n 50` |
 | El túnel de Cloudflare, si lo hay: estado y registro | `sudo systemctl status cruce-fuzzy-tunel` y `sudo journalctl -u cruce-fuzzy-tunel -n 50` |
-| Comprobarlo todo de una vez | `sudo bash comprobar.sh` |
+| Comprobarlo todo de una vez | `sudo bash scripts/comprobar.sh` |
 
 `comprobar.sh` (desde la carpeta del `.zip` o desde `/opt/cruce_fuzzy`) no cambia
 nada: mira la aplicación, Caddy, la copia diaria, que responda por `https`, que
@@ -1969,7 +1970,7 @@ que la clave sigue cargada (`& "C:\Program Files\OpenSSH\ssh-add.exe" -l`).
 Pruébelo una vez a mano desde la carpeta del proyecto:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File bajar-copia-base.ps1 -Equipo usuario@IP-DE-LA-PI -Carpeta "D:\Copias CRUCE" -Ssh "C:\Program Files\OpenSSH\ssh.exe"
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\bajar-copia-base.ps1 -Equipo usuario@IP-DE-LA-PI -Carpeta "D:\Copias CRUCE" -Ssh "C:\Program Files\OpenSSH\ssh.exe"
 ```
 
 Debe decir «Copia guardada: usuarios-….sqlite3». Después, la tarea diaria. Va a
@@ -1977,7 +1978,7 @@ las 12:00 y, si la PC estaba apagada, en cuanto se encienda (las copias de la
 Raspberry se hacen hacia medianoche):
 
 ```powershell
-$accion = New-ScheduledTaskAction -Execute "powershell.exe" -Argument '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\ruta\de\CRUCE_FUZZY\bajar-copia-base.ps1" -Equipo usuario@IP-DE-LA-PI -Carpeta "D:\Copias CRUCE" -Ssh "C:\Program Files\OpenSSH\ssh.exe"'
+$accion = New-ScheduledTaskAction -Execute "powershell.exe" -Argument '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\ruta\de\CRUCE_FUZZY\scripts\bajar-copia-base.ps1" -Equipo usuario@IP-DE-LA-PI -Carpeta "D:\Copias CRUCE" -Ssh "C:\Program Files\OpenSSH\ssh.exe"'
 $disparo = New-ScheduledTaskTrigger -Daily -At 12:00
 $opciones = New-ScheduledTaskSettingsSet -StartWhenAvailable
 Register-ScheduledTask -TaskName "CRUCE - copia de la base" -Action $accion -Trigger $disparo -Settings $opciones
@@ -2012,7 +2013,7 @@ cd cruce-2026-12-01/CRUCE_FUZZY
 ```
 
 ```bash
-sudo bash actualizar.sh
+sudo bash scripts/actualizar.sh
 ```
 
 En cinco pasos: comprueba la instalación; **prepara la versión nueva aparte**
@@ -2054,7 +2055,7 @@ de cero).
 * **El túnel de Cloudflare**, si lo hay: nunca toca su token. Si la versión nueva
   trae cambiada la unidad del túnel, la pone y reinicia el túnel, pero sólo si
   estaba en marcha: un túnel parado a propósito no se vuelve a encender.
-  Las actualizaciones automáticas no las cambia; para eso, `sudo bash instalar.sh`.
+  Las actualizaciones automáticas no las cambia; para eso, `sudo bash scripts/instalar.sh`.
 
 ### Volver atrás
 
@@ -2062,7 +2063,7 @@ Si la versión nueva arrancó pero algo no funciona bien, desde la carpeta de cu
 `.zip` descomprimido:
 
 ```bash
-sudo bash actualizar.sh --volver
+sudo bash scripts/actualizar.sh --volver
 ```
 
 Pone otra vez la versión anterior (y deja la otra como «anterior»: repetir
@@ -2087,7 +2088,7 @@ siempre desde la carpeta de su `.zip` (la copia de antes de actualizar la saben
 hacer todas las versiones):
 
 ```bash
-sudo bash actualizar.sh
+sudo bash scripts/actualizar.sh
 ```
 
 Si lo que falla es la base de usuarios, no repita `--volver`: restaure a mano la
@@ -2137,7 +2138,7 @@ habría vuelto a nada. Depende del mensaje que le trajo aquí:
 * **«No se volvió a la versión anterior porque no arranca; sigue la que
   había…»** (lo dice `--volver`): sigue puesta la versión nueva. Vuelva a
   ejecutar, desde la carpeta de cualquier `.zip` descomprimido,
-  `sudo bash actualizar.sh --volver`. Copia la base que acaba de poner, pone la
+  `sudo bash scripts/actualizar.sh --volver`. Copia la base que acaba de poner, pone la
   versión anterior y la arranca; ahora sí la abre.
 * **«Tampoco la versión anterior responde…»** (lo dice la vuelta sola de una
   actualización que falló): la versión puesta ya es la anterior. Arránquela con
@@ -2176,13 +2177,13 @@ al final el nombre de fuera (`…,"localhost","cruce.sudominio.com"]`) y deja
 `CRUCE_TAMANO_MAXIMO_MB=95`.
 
 **Si la Raspberry cambia de IP**, cámbiela en esa línea y vuelva a ejecutar
-`sudo bash instalar.sh` desde la carpeta del `.zip`, con la IP nueva: rehace la
+`sudo bash scripts/instalar.sh` desde la carpeta del `.zip`, con la IP nueva: rehace la
 configuración de Caddy.
 
 **Si cambia `CRUCE_TAMANO_MAXIMO_MB`**, reiniciar no basta: Caddy tiene su propio
 tope para las subidas, calculado con el tamaño que había al instalar, y seguiría
 cortando las grandes con un error que la aplicación no explica. Vuelva a ejecutar
-`sudo bash instalar.sh` desde la carpeta del `.zip` (presione Intro cuando pida la
+`sudo bash scripts/instalar.sh` desde la carpeta del `.zip` (presione Intro cuando pida la
 IP): no cambia el código instalado, ni los datos, ni los ajustes, pero rehace la
 configuración de Caddy con el tamaño nuevo y reinicia la aplicación y Caddy.
 `actualizar.sh` también la rehace.
@@ -2224,7 +2225,7 @@ Medido en la Pi de casa el 8-11-2026 (Raspberry Pi 5 de 8 GB, 4 núcleos, Python
 `CRUCE_HILOS_PESADOS=2`) con:
 
 ```bash
-sudo bash comprobar.sh --pruebas
+sudo bash scripts/comprobar.sh --pruebas
 ```
 
 Pasa además la suite de pruebas completa, mide la contraseña, lanza el
@@ -2280,8 +2281,8 @@ marcha que solo, o la memoria se acerca a los 6 GB del servicio, se cambian
 Lo que no se puede probar fuera de la Raspberry, para hacerlo a mano en ella la
 primera vez (y tras una actualización importante):
 
-* [ ] Instalar desde cero con `sudo bash instalar.sh` y crear el administrador.
-* [ ] `sudo bash comprobar.sh`: todo `[bien]`.
+* [ ] Instalar desde cero con `sudo bash scripts/instalar.sh` y crear el administrador.
+* [ ] `sudo bash scripts/comprobar.sh`: todo `[bien]`.
 * [ ] Desde una PC **sin** el certificado: `https://IP` avisa y no deja seguir
   sin aceptar el riesgo; `http://IP` redirige a `https`.
 * [ ] Instalar el certificado comparando la huella; desde esa PC, entrar sin
@@ -2307,11 +2308,11 @@ primera vez (y tras una actualización importante):
   [Comprobarlo y sacarlo desde la Raspberry](#comprobarlo-y-sacarlo-desde-la-raspberry)
   dice «íntegro» y que cada copia cuadra (y `comprobar.sh`, `[bien]` en «Registro
   de actividad»).
-* [ ] Actualizar con un `.zip` nuevo; después, `sudo bash actualizar.sh --volver`
+* [ ] Actualizar con un `.zip` nuevo; después, `sudo bash scripts/actualizar.sh --volver`
   y otra vez `--volver`.
 * [ ] Actualizar con una versión que no arranque (por ejemplo, un `.zip` con un
   error a propósito): vuelve sola a la anterior y lo dice.
-* [ ] `sudo bash comprobar.sh --pruebas`, y copiar las cifras en la tabla de
+* [ ] `sudo bash scripts/comprobar.sh --pruebas`, y copiar las cifras en la tabla de
   arriba.
 * [ ] Con el túnel, la lista de
   [Comprobarlo desde fuera](#comprobarlo-desde-fuera-la-primera-vez).
@@ -2498,7 +2499,7 @@ Para usarla uno mismo en una PC con Linux (o probarla en la Raspberry sin
 instalar el servicio), está el equivalente de `iniciar.bat`, sin `sudo`:
 
 ```bash
-bash iniciar.sh
+bash scripts/iniciar.sh
 ```
 
 Prepara su propio entorno de Python la primera vez (con internet), arranca en un
@@ -2587,7 +2588,7 @@ Con la orden copiada, desde la carpeta del `.zip` (también si la aplicación ya
 estaba instalada: repetir el instalador es seguro):
 
 ```bash
-sudo bash instalar.sh
+sudo bash scripts/instalar.sh
 ```
 
 En el **paso 6** pregunta:
@@ -2623,7 +2624,7 @@ dirección a nadie.**
 Si al instalar `cloudflared` dice que no llega a `pkg.cloudflare.com`, casi
 siempre es el cortafuegos de la oficina: el mensaje dice cómo comprobarlo. Si la
 versión instalada es anterior al acceso desde fuera, el paso 6 se salta y lo dice:
-primero `sudo bash actualizar.sh` y después otra vez `sudo bash instalar.sh`.
+primero `sudo bash scripts/actualizar.sh` y después otra vez `sudo bash scripts/instalar.sh`.
 
 ### 3. Terminar en el panel de Cloudflare
 
@@ -2692,7 +2693,7 @@ primero `sudo bash actualizar.sh` y después otra vez `sudo bash instalar.sh`.
 
 ### Comprobarlo y uso diario
 
-En la Raspberry, `sudo bash comprobar.sh` hace tres comprobaciones más cuando hay
+En la Raspberry, `sudo bash scripts/comprobar.sh` hace tres comprobaciones más cuando hay
 túnel:
 
 * que el túnel esté en marcha (`cruce-fuzzy-tunel`) **y conectado** con Cloudflare.
@@ -2725,7 +2726,7 @@ quitárselo, quite su correo; su usuario de la aplicación es otra cosa.
 
 Desde fuera de la oficina (por ejemplo, una laptop con los datos del celular):
 
-* [ ] `sudo bash comprobar.sh` en la Raspberry: las líneas del túnel, `[bien]`.
+* [ ] `sudo bash scripts/comprobar.sh` en la Raspberry: las líneas del túnel, `[bien]`.
 * [ ] `https://cruce.sudominio.com` pide el correo; con uno permitido llega el
   código, y con otro, no.
 * [ ] Con el código, la pantalla de entrar de la aplicación; se entra con el
@@ -2752,7 +2753,7 @@ Desde fuera de la oficina (por ejemplo, una laptop con los datos del celular):
 ### Cambiar el token o quitar el túnel
 
 **Cambiar el token** (porque se filtró, o se revocó en el panel): saque uno nuevo
-en el panel y vuelva a ejecutar `sudo bash instalar.sh`. En el paso 6 conteste `s`
+en el panel y vuelva a ejecutar `sudo bash scripts/instalar.sh`. En el paso 6 conteste `s`
 al túnel, Intro al nombre, `s` a «¿Sustituir el token del túnel ya guardado?» y
 pegue el nuevo. El túnel se reinicia con él.
 
@@ -2785,7 +2786,7 @@ Sin el token, `actualizar.sh` deja de mirar el túnel. `comprobar.sh` también, 
 borró `tunel.dominio`; si el nombre de fuera sigue guardado sin ningún túnel, lo marca
 con `[MAL]` (no se puede entrar desde fuera) y dice que se borre si fue a propósito. Después,
 en el panel, borre el túnel y la aplicación de Access. Si quiere volver al tope de
-100 MB, cámbielo en los ajustes y repita `sudo bash instalar.sh`
+100 MB, cámbielo en los ajustes y repita `sudo bash scripts/instalar.sh`
 ([Cambiar ajustes](#cambiar-ajustes)). `cloudflared`, las actualizaciones
 automáticas y los búferes de red (`/etc/sysctl.d/60-cruce-fuzzy-tunel.conf`) se
 quedan instalados; no molestan.
@@ -2862,12 +2863,12 @@ Access: dos conectores en la misma máquina no hacen falta y se estorbarían.
 |---|---|---|
 | La Raspberry está apagada | «El servidor de la oficina no responde. Puede estar apagado o sin internet.» Dentro de la oficina tampoco hay aplicación | Encenderla. Arranca sola, con el túnel |
 | La oficina se quedó sin internet | El mismo mensaje. Dentro, todo funciona | Esperar a que vuelva |
-| La aplicación está parada y el túnel no | El mismo mensaje | `sudo systemctl status cruce-fuzzy` y `sudo bash comprobar.sh` |
+| La aplicación está parada y el túnel no | El mismo mensaje | `sudo systemctl status cruce-fuzzy` y `sudo bash scripts/comprobar.sh` |
 | El correo no está entre los permitidos | Cloudflare no envía el código; nada llega a la Raspberry | Agregar el correo a la política de Access, si debe entrar |
 | Pasaron las 24 horas de Cloudflare | «Su acceso por internet caducó. Recargue la página para pedir un código nuevo; su trabajo se conserva.» | Recargar la página y pedir el código. Un trabajo que estuviera en marcha sigue en el servidor |
 | Una operación tarda más de 100 segundos (lo normal, aplicar una consolidación muy grande) | «La operación tardó demasiado para la conexión por internet y se cortó. Puede haber terminado en el servidor: recargue la página y compruebe el resultado antes de repetirla.» | Recargar y mirar si se hizo antes de repetirla. Si pasa a menudo, hacerlo desde la oficina |
 | Un archivo de más de 95 MB | «El archivo pasa del máximo de 95 MB.», antes de enviarlo | Partirlo en archivos más pequeños |
-| El token del túnel no es válido o se revocó | El mismo mensaje de «no responde»; el túnel no llega a conectar, aunque `systemctl status` diga «active (running)» | `sudo bash comprobar.sh` lo dice («El túnel no logró conectarse con Cloudflare…»); cambiar el token con `instalar.sh` |
+| El token del túnel no es válido o se revocó | El mismo mensaje de «no responde»; el túnel no llega a conectar, aunque `systemctl status` diga «active (running)» | `sudo bash scripts/comprobar.sh` lo dice («El túnel no logró conectarse con Cloudflare…»); cambiar el token con `instalar.sh` |
 | El cortafuegos de la oficina no deja salir al puerto 7844 (UDP: con `--post-quantum` el túnel no cae a TCP) | El mismo mensaje de «no responde» | `comprobar.sh` lo dice igual; pedir a TI que deje salir las conexiones del túnel por UDP |
 | La puerta no está delante (la aplicación de Access se borró o se cambió) | La pantalla de entrar de la aplicación, sin código. El doble cerrojo del túnel debería impedirlo | `comprobar.sh` lo marca como `PELIGRO`. Revisar el paso 2 del panel enseguida |
 
@@ -3050,7 +3051,7 @@ importa es el reparto, que dice qué comportamientos están fijados:
 | `test_api_duplicados.py` | 21 | La API de duplicados de extremo a extremo: vista previa con su filtro, descargas xlsx y csv con el escape de fórmulas, errores con su envoltorio, el tope de filas de Excel y registros sin datos; y que la descarga, en segundo plano, se detenga si el archivo cambió en cola (el tope de Excel llega como error de la tarea); y el peso de la búsqueda (por sus comparaciones) y de la descarga (`.csv` ligera, `.xlsx` por sus celdas), y que la búsqueda toma su parte de los núcleos |
 | `test_despliegue.py` | 45 | Despliegue detrás de un proxy: sin `hosts_permitidos` pasa cualquier `Host`; uno ajeno da 400 `HOST_NO_PERMITIDO` con el envoltorio y `no-store` (también antes de la exigencia de entrada); el permitido pasa con puerto y en mayúsculas; un permitido que queda vacío (un IPv6 sin corchetes) no deja pasar un `Host` vacío; `X-Forwarded-Proto: https` cuenta sólo si llega desde 127.0.0.1 (cookie segura y `Origin`: «salir» con la cookie da 204), no desde otra IP; y lo del acceso por Cloudflare: una petición como la del túnel (desde 127.0.0.1, con el nombre de fuera, `https` y un `X-Forwarded-For` con una IP falsa delante) entra con la cookie `Secure`, sale con su `Origin` (204) y no con uno ajeno (403), y `ENTRADA` guarda la IP real, no la falsa; `Cache-Control: no-store` en toda respuesta de `/api` (también una ruta inexistente y las descargas de cada trabajo: el cruce en xlsx y csv, separar, duplicados, comparar, unir, limpiar y consolidar con y sin formato), y fuera de `/api` la caché de la interfaz construida (`/assets/` un año e `immutable`, `index.html` y `tema-inicial.js` con `no-cache` y su `ETag`, un 404 sin marcar); y que ninguna ruta de `/api` redirija (tampoco con barra final en rutas que responden, ni sin la interfaz montada; la guarda de texto mira también `main.py` y `HTTP_307`/`HTTP_308`); y la política de contenido (CSP): los scripts sólo de `/assets/` y `/tema-inicial.js` del origen de la petición (por IP, con puerto y por el nombre de fuera), sin `unsafe` ni `cdn-cgi`, `'self'` con un Host raro (IPv6, con «;», vacío), también en la interfaz y en los errores, no en la documentación, y la interfaz (fuente y construida) sin scripts ni manejadores en línea; y la aplicación instalable desde el navegador: el manifiesto (en la fuente y en la construida) con nombre, `start_url`, ventana propia y los íconos de 192 y 512 que existen y miden lo que dicen, sin service worker; `index.html` que lo enlaza con `crossorigin="use-credentials"` (por el túnel, sin la cookie de Access no se ofrecería instalar) y con `theme-color`; y que se sirve con `application/manifest+json`, `no-cache` y la CSP |
 | `test_dependencias.py` | 3 | Que la lista bloqueada de Linux ARM tenga las mismas versiones que la de Windows, difiera sólo en `uvloop` (lo de plataforma) y no lleve marca de orden de bytes ni saltos de línea de Windows |
-| `test_scripts.py` | 204 | Que los `.bat` de la raíz tengan saltos de línea de Windows y sólo ASCII: con los de Unix, `cmd` pierde la primera letra de cada línea y `iniciar.bat` no arrancaba; y que los `.sh` y las plantillas de `despliegue/` tengan saltos de Unix, sin BOM y con `set -euo pipefail`, sólo los marcadores que sustituye el instalador, Caddy que por http sólo sirva el certificado y redirija lo demás a https sin tocar el `Host`, el servicio y el temporizador como dice la spec, el entorno con el control activado, y que `instalar.sh` no reescriba los ajustes, ni cree otro administrador, ni borre datos; que `actualizar.sh` haga la copia `--antes-de-actualizar` y siga sin ella sólo con el código de «no hay base» (sin mirar una ruta fija), y que diga, como el README, qué copia restaurar; que `como_cruce` se detenga si falta el entorno o la carpeta; y que el `.zip` de `empaquetar.ps1` lleve los `.sh` y `despliegue/` sin cambiar un byte, deje fuera `backend/datos`, cualquier `*.sqlite3` y `saves/` (también con un proyecto de prueba que sí los tiene) y ponga `frontend/dist` al final, con su `index.html` el último; que `actualizar.sh` diga a quién avisar si el respaldo instalado no conoce la opción (código 2) y que `--volver` use su propia clase de copia, `--antes-de-volver` (el README manda restaurar una `antes-de-actualizar-…`, nunca una `antes-de-volver-…`, y dice qué hacer si la versión instalada no sabe hacer esa copia); y que `comprobar.sh` verifique el registro de actividad como `cruce`, con el entorno cargado y contando su falla con `if`; que tras restaurar la copia por un --volver que no arranca se repita --volver (no arrancar a mano la nueva), comprobar.sh sin base (una nota, no «puede haberse tocado») con --copias sólo si existe la carpeta, y el TimeoutStopSec por encima del plazo de la cola de apuntes; y lo del túnel: la unidad (`LoadCredential` con `--token-file`, `--no-autoupdate`, `--loglevel warn`, `--post-quantum`, `DynamicUser`, `ProtectSystem=strict`, `NoNewPrivileges`, sin depender de la aplicación) y los dos fragmentos de apt (cloudflared y el reinicio a las 04:00); que `instalar.sh` tenga 10 pasos, con el del túnel opcional ([s/N]) y las actualizaciones preguntadas sin él, el token pedido sin eco (nunca en un argumento, un `echo` ni una tubería, ni con `set -x`) y escrito sólo para root, sin pisar el guardado sin preguntar, el dominio y el tope de 95 MB con la herramienta de entorno y antes de calcular el de Caddy, el repositorio con `signed-by` y la clave por https, y que una falla de cloudflared quite la lista y la clave que añadió; que `comprobar.sh` mire el túnel si hay token o un nombre de fuera guardado (el servicio, que un 200 sin código sea una falla grave y la redirección a `*.cloudflareaccess.com`, el dominio leído como lo guarda el instalador, y la hora); que `actualizar.sh` no escriba ni borre el token y reinicie el túnel sólo si su unidad cambió y está en marcha (`try-restart`), sin arrancarlo ni activarlo; que el aviso final de `instalar.sh` dé el orden del panel del README (Access antes que el nombre público, con «Protect with Access»); y que el `.zip` no lleve ningún `*.token`; y lo de la «Pi simulada»: la unidad del túnel con `--metrics 127.0.0.1:20241` (sólo en el equipo), `tunel_conectado` que espera al 200 de `/ready`, el instalador que dice «conectado» sólo si conecta y si no avisa sin fallar, `comprobar.sh` con `[MAL]` si está en marcha pero no conectado, `actualizar.sh` que avisa tras reiniciarlo sin volver atrás; el túnel compartido con otro proyecto (el conector ajeno en las tres carpetas de systemd, sin token, ni cloudflared, ni unidad, ni búferes propios; el aviso del panel «en el túnel que ya existe»; `comprobar.sh` con la unidad ajena y la dirección), la lista de apt que no se duplica, «no responde» en vez de «000», el Caddyfile como lo deja `caddy fmt`, «Se sigue.» en vez de «con la instalación», el registro «íntegro» sin copias, los búferes de red en `/etc/sysctl.d` sólo con el túnel propio, el Python del entorno que no arranca antes de `pip check`, el dominio anterior que se quita (`quitar-host`) antes de guardar el nuevo, el túnel que sigue si se contesta «no», el aviso de lo quitado sólo si se quitó algo y el `|| return 1` al final de una orden partida en varias líneas; y la ronda 1: el puerto de métricas fuera de los de serie de cloudflared (20241-20245) y sólo el `/ready` de nuestro proceso (`metricas_nuestras`), la expresión de `conector_ajeno` probada en Python con el nuestro, `proxy-dns`, `--token-file`, `--token`, Docker y uno local, que sólo cuente una unidad activada o en marcha, el paso 6 que dice cuál y si está en marcha, el «Ojo» sólo con la ajena en marcha (y el `rm` del token sólo si existe), el `--loglevel` del conector ajeno (expresión probada; aviso al instalar y `[MAL]` al comprobar), `comprobar.sh` con nombre guardado y sin ningún túnel (`[MAL]`), la lista de apt sólo con líneas activas de `*.list` y `*.sources`, dos listas con distinta clave dichas como tales, y quitar el túnel con `tunel.dominio` y el aviso a otro proyecto que lo use; y la ronda 2: el `--loglevel` sin contar líneas comentadas y con la última `ExecStart=` no vacía (la de un añadido), `iproute2` en el paso 2 y un mensaje propio sin `ss`, y la redirección sin túnel que no cita un registro que no existe; y la ronda final: el `--loglevel` de la orden, que manda sobre el entorno, y si no la última `TUNNEL_LOGLEVEL=` (una callada seguida de otra que lo sube registra), el «Ojo» sólo con la unidad propia activada o en marcha, quitar el túnel con su unidad (`rm` y `daemon-reload`) en el README y en los dos avisos del instalador, `comprobar.sh` con túnel propio que marca la falta de una lista activa de `pkg.cloudflare.com/cloudflared` (en `*.list` o `*.sources`, sin «Enabled: no»), y ningún carácter de control (fuera del tabulador y los saltos) en los `.md` del proyecto; y que `comprobar.sh --pruebas` lance después del benchmark `benchmark.py --concurrencia` en el mismo entorno aislado, con su falla contada con `if` y sus cifras sin compararlas con las de la PC; y el Caddy propio (`cruce-fuzzy-caddy.service`, con su configuración y su autoridad aparte, que reintenta si la IP llega tarde): los dos sitios sólo en la IP (`bind`) y sin API (`admin off`), nunca se escribe el Caddyfile del sistema y `caddy.service` sólo se para si tiene la configuración de serie; y el cortafuegos: el awk que lee `ufw status`, ejecutado de verdad con 13 casos (las reglas de la primera Pi real con y sin la de CRUCE, sueltas, rango, todo desde la red, su interfaz y otra, udp, 8443, perfil, sólo v6, DENY), el aviso del instalador después de que responda y el `[MAL]` de comprobar.sh, y que ninguno cambie el cortafuegos; y lo de la revisión de seguridad: el Caddyfile antiguo reconocido sólo por su primera línea exacta (también ejecutando la función de `comun.sh` con bash), ninguna orden que comparta la terminal de root (`como_usuario`, y su rama sin terminal ejecutada con bash, que conserva las salidas y el estado), la unidad de Caddy con `DynamicUser` (sin `User=` ni `Group=`, sin nada que rebaje lo que implica, y ninguna unidad como `caddy`), y que `instalar.sh` y `actualizar.sh` avisen si la autoridad cambió y `comprobar.sh` mire la carpeta privada; y sacar las copias de la base a otra PC: `cruce-copia-reciente` (el de la regla de sudo) no admite argumentos, no escribe nada y lee como `cruce` sin terminal, ejecutado con bash (la diaria más reciente byte a byte, sin las de antes de actualizar ni las a medias; sin copias, código 3), y `bajar-copia-base.ps1` (con BOM y saltos de Windows, sin preguntar ni contraseñas) ejecutado de verdad con un `ssh` falso: guarda la copia byte a byte, no pisa la que ya estaba, conserva las últimas, no usa un nombre que venga de fuera, una falla no deja nada y funciona sin `-Python` (como en la tarea programada); sólo se conecta con un intercambio de claves poscuántico (`KexAlgorithms` con los que conozca ese `ssh`, también desde una ruta con espacios pasada con `-Ssh`) y, con un `ssh` que no tiene ninguno, no se conecta y el registro dice qué instalar; y que el `.zip` deje fuera `copias/`; y que Caddy comprima la interfaz y nunca `/api`; y actualizar con menos tiempo parado: la nueva se prepara en `.nueva` antes de parar (nada de copiar ni de `pip` después), un resto o una falla al prepararla no se queda, una falla al prepararla dice que no se cambió nada, se dice cuánto estuvo parada, y ningún script usa los ejecutables sueltos de `venv/bin`; y una instalación cortada con el entorno completo pero sin el servicio pone el código del paquete nuevo (aprovechando el entorno sólo si es de la misma lista, con `pip check`), y el filtro de la orden del conector ajeno que cuenta «ExecStart= …» con blancos tras el «=»; y las ruedas de Rust: `construir_rust.ps1` (con BOM y saltos de Windows, las dos ruedas y `SHA256SUMS`), el `.zip` con `ruedas/` y sin `backend/rust/cruce_xlsx/target/`, `empaquetar.ps1` que recompila si faltan las ruedas o el crate es más nuevo y que falla sin dejar `.zip` si la compilación falla, y en la Pi `instalar_rueda_rust` tras `sha256sum -c` con `--no-index --no-deps`, `actualizar.sh` que con la misma lista reinstala sólo la rueda si cambió su huella (marca escrita con temporal y `mv`), una rueda que falta o no cuadra como falla de bibliotecas, `comprobar.sh` con su línea del escritor rápido y `--pruebas` midiendo los dos escritores, e `iniciar.bat` e `iniciar.sh` que instalan la rueda si está; una rueda que se instala pero no carga (`import cruce_xlsx`) es falla y no deja marca, y `empaquetar.ps1` que no hace el .zip si tras compilar las ruedas siguen viejas; y el Caddy poscuántico: la lista de los backports de Debian con su clave y la suite del sistema (sin duplicar una que ya esté), sólo Caddy con `-t`, la versión comparada con `dpkg --compare-versions`, `instalar.sh` que avisa y sigue si no se puede, unattended-upgrades que actualiza desde los backports, y lo de la Pi real: sin paquete para su arquitectura (`apt-cache madison`) lo dice en vez de «ya está en su versión más reciente», el «Ojo» del otro proyecto sólo si la versión cambió y `comprobar.sh` con una nota, no `[MAL]`; y el instalador que sigue con el túnel propio (token y unidad activada o en marcha) aunque haya el de otro proyecto, sin aconsejar quitarlo; y los hooks de git de `.githooks/` (el repositorio es público), ejecutados de verdad con `git commit` y `git push` en un repositorio de mentira: con saltos de Unix y sin citar la lista de lo privado; un archivo, el nombre de un archivo o el mensaje con algo de la lista frenan el commit (diciendo el archivo y la línea, nunca el texto), lo limpio pasa, sin lista o con la lista vacía no se puede hacer commit, y `pre-push` frena un commit hecho con `--no-verify`; y que el propio repositorio no tenga nada de la lista (si está configurada) |
+| `test_scripts.py` | 204 | Que los `.bat` de `scripts/` tengan saltos de línea de Windows y sólo ASCII: con los de Unix, `cmd` pierde la primera letra de cada línea y `iniciar.bat` no arrancaba; y que los `.sh` y las plantillas de `despliegue/` tengan saltos de Unix, sin BOM y con `set -euo pipefail`, sólo los marcadores que sustituye el instalador, Caddy que por http sólo sirva el certificado y redirija lo demás a https sin tocar el `Host`, el servicio y el temporizador como dice la spec, el entorno con el control activado, y que `instalar.sh` no reescriba los ajustes, ni cree otro administrador, ni borre datos; que `actualizar.sh` haga la copia `--antes-de-actualizar` y siga sin ella sólo con el código de «no hay base» (sin mirar una ruta fija), y que diga, como el README, qué copia restaurar; que `como_cruce` se detenga si falta el entorno o la carpeta; y que el `.zip` de `empaquetar.ps1` lleve los `.sh` y `despliegue/` sin cambiar un byte, deje fuera `backend/datos`, cualquier `*.sqlite3` y `saves/` (también con un proyecto de prueba que sí los tiene) y ponga `frontend/dist` al final, con su `index.html` el último; que `actualizar.sh` diga a quién avisar si el respaldo instalado no conoce la opción (código 2) y que `--volver` use su propia clase de copia, `--antes-de-volver` (el README manda restaurar una `antes-de-actualizar-…`, nunca una `antes-de-volver-…`, y dice qué hacer si la versión instalada no sabe hacer esa copia); y que `comprobar.sh` verifique el registro de actividad como `cruce`, con el entorno cargado y contando su falla con `if`; que tras restaurar la copia por un --volver que no arranca se repita --volver (no arrancar a mano la nueva), comprobar.sh sin base (una nota, no «puede haberse tocado») con --copias sólo si existe la carpeta, y el TimeoutStopSec por encima del plazo de la cola de apuntes; y lo del túnel: la unidad (`LoadCredential` con `--token-file`, `--no-autoupdate`, `--loglevel warn`, `--post-quantum`, `DynamicUser`, `ProtectSystem=strict`, `NoNewPrivileges`, sin depender de la aplicación) y los dos fragmentos de apt (cloudflared y el reinicio a las 04:00); que `instalar.sh` tenga 10 pasos, con el del túnel opcional ([s/N]) y las actualizaciones preguntadas sin él, el token pedido sin eco (nunca en un argumento, un `echo` ni una tubería, ni con `set -x`) y escrito sólo para root, sin pisar el guardado sin preguntar, el dominio y el tope de 95 MB con la herramienta de entorno y antes de calcular el de Caddy, el repositorio con `signed-by` y la clave por https, y que una falla de cloudflared quite la lista y la clave que añadió; que `comprobar.sh` mire el túnel si hay token o un nombre de fuera guardado (el servicio, que un 200 sin código sea una falla grave y la redirección a `*.cloudflareaccess.com`, el dominio leído como lo guarda el instalador, y la hora); que `actualizar.sh` no escriba ni borre el token y reinicie el túnel sólo si su unidad cambió y está en marcha (`try-restart`), sin arrancarlo ni activarlo; que el aviso final de `instalar.sh` dé el orden del panel del README (Access antes que el nombre público, con «Protect with Access»); y que el `.zip` no lleve ningún `*.token`; y lo de la «Pi simulada»: la unidad del túnel con `--metrics 127.0.0.1:20241` (sólo en el equipo), `tunel_conectado` que espera al 200 de `/ready`, el instalador que dice «conectado» sólo si conecta y si no avisa sin fallar, `comprobar.sh` con `[MAL]` si está en marcha pero no conectado, `actualizar.sh` que avisa tras reiniciarlo sin volver atrás; el túnel compartido con otro proyecto (el conector ajeno en las tres carpetas de systemd, sin token, ni cloudflared, ni unidad, ni búferes propios; el aviso del panel «en el túnel que ya existe»; `comprobar.sh` con la unidad ajena y la dirección), la lista de apt que no se duplica, «no responde» en vez de «000», el Caddyfile como lo deja `caddy fmt`, «Se sigue.» en vez de «con la instalación», el registro «íntegro» sin copias, los búferes de red en `/etc/sysctl.d` sólo con el túnel propio, el Python del entorno que no arranca antes de `pip check`, el dominio anterior que se quita (`quitar-host`) antes de guardar el nuevo, el túnel que sigue si se contesta «no», el aviso de lo quitado sólo si se quitó algo y el `|| return 1` al final de una orden partida en varias líneas; y la ronda 1: el puerto de métricas fuera de los de serie de cloudflared (20241-20245) y sólo el `/ready` de nuestro proceso (`metricas_nuestras`), la expresión de `conector_ajeno` probada en Python con el nuestro, `proxy-dns`, `--token-file`, `--token`, Docker y uno local, que sólo cuente una unidad activada o en marcha, el paso 6 que dice cuál y si está en marcha, el «Ojo» sólo con la ajena en marcha (y el `rm` del token sólo si existe), el `--loglevel` del conector ajeno (expresión probada; aviso al instalar y `[MAL]` al comprobar), `comprobar.sh` con nombre guardado y sin ningún túnel (`[MAL]`), la lista de apt sólo con líneas activas de `*.list` y `*.sources`, dos listas con distinta clave dichas como tales, y quitar el túnel con `tunel.dominio` y el aviso a otro proyecto que lo use; y la ronda 2: el `--loglevel` sin contar líneas comentadas y con la última `ExecStart=` no vacía (la de un añadido), `iproute2` en el paso 2 y un mensaje propio sin `ss`, y la redirección sin túnel que no cita un registro que no existe; y la ronda final: el `--loglevel` de la orden, que manda sobre el entorno, y si no la última `TUNNEL_LOGLEVEL=` (una callada seguida de otra que lo sube registra), el «Ojo» sólo con la unidad propia activada o en marcha, quitar el túnel con su unidad (`rm` y `daemon-reload`) en el README y en los dos avisos del instalador, `comprobar.sh` con túnel propio que marca la falta de una lista activa de `pkg.cloudflare.com/cloudflared` (en `*.list` o `*.sources`, sin «Enabled: no»), y ningún carácter de control (fuera del tabulador y los saltos) en los `.md` del proyecto; y que `comprobar.sh --pruebas` lance después del benchmark `benchmark.py --concurrencia` en el mismo entorno aislado, con su falla contada con `if` y sus cifras sin compararlas con las de la PC; y el Caddy propio (`cruce-fuzzy-caddy.service`, con su configuración y su autoridad aparte, que reintenta si la IP llega tarde): los dos sitios sólo en la IP (`bind`) y sin API (`admin off`), nunca se escribe el Caddyfile del sistema y `caddy.service` sólo se para si tiene la configuración de serie; y el cortafuegos: el awk que lee `ufw status`, ejecutado de verdad con 13 casos (las reglas de la primera Pi real con y sin la de CRUCE, sueltas, rango, todo desde la red, su interfaz y otra, udp, 8443, perfil, sólo v6, DENY), el aviso del instalador después de que responda y el `[MAL]` de comprobar.sh, y que ninguno cambie el cortafuegos; y lo de la revisión de seguridad: el Caddyfile antiguo reconocido sólo por su primera línea exacta (también ejecutando la función de `comun.sh` con bash), ninguna orden que comparta la terminal de root (`como_usuario`, y su rama sin terminal ejecutada con bash, que conserva las salidas y el estado), la unidad de Caddy con `DynamicUser` (sin `User=` ni `Group=`, sin nada que rebaje lo que implica, y ninguna unidad como `caddy`), y que `instalar.sh` y `actualizar.sh` avisen si la autoridad cambió y `comprobar.sh` mire la carpeta privada; y sacar las copias de la base a otra PC: `cruce-copia-reciente` (el de la regla de sudo) no admite argumentos, no escribe nada y lee como `cruce` sin terminal, ejecutado con bash (la diaria más reciente byte a byte, sin las de antes de actualizar ni las a medias; sin copias, código 3), y `bajar-copia-base.ps1` (con BOM y saltos de Windows, sin preguntar ni contraseñas) ejecutado de verdad con un `ssh` falso: guarda la copia byte a byte, no pisa la que ya estaba, conserva las últimas, no usa un nombre que venga de fuera, una falla no deja nada y funciona sin `-Python` (como en la tarea programada); sólo se conecta con un intercambio de claves poscuántico (`KexAlgorithms` con los que conozca ese `ssh`, también desde una ruta con espacios pasada con `-Ssh`) y, con un `ssh` que no tiene ninguno, no se conecta y el registro dice qué instalar; y que el `.zip` deje fuera `copias/`; y que Caddy comprima la interfaz y nunca `/api`; y actualizar con menos tiempo parado: la nueva se prepara en `.nueva` antes de parar (nada de copiar ni de `pip` después), un resto o una falla al prepararla no se queda, una falla al prepararla dice que no se cambió nada, se dice cuánto estuvo parada, y ningún script usa los ejecutables sueltos de `venv/bin`; y una instalación cortada con el entorno completo pero sin el servicio pone el código del paquete nuevo (aprovechando el entorno sólo si es de la misma lista, con `pip check`), y el filtro de la orden del conector ajeno que cuenta «ExecStart= …» con blancos tras el «=»; y las ruedas de Rust: `construir_rust.ps1` (con BOM y saltos de Windows, las dos ruedas y `SHA256SUMS`), el `.zip` con `ruedas/` y sin `backend/rust/cruce_xlsx/target/`, `empaquetar.ps1` que recompila si faltan las ruedas o el crate es más nuevo y que falla sin dejar `.zip` si la compilación falla, y en la Pi `instalar_rueda_rust` tras `sha256sum -c` con `--no-index --no-deps`, `actualizar.sh` que con la misma lista reinstala sólo la rueda si cambió su huella (marca escrita con temporal y `mv`), una rueda que falta o no cuadra como falla de bibliotecas, `comprobar.sh` con su línea del escritor rápido y `--pruebas` midiendo los dos escritores, e `iniciar.bat` e `iniciar.sh` que instalan la rueda si está; una rueda que se instala pero no carga (`import cruce_xlsx`) es falla y no deja marca, y `empaquetar.ps1` que no hace el .zip si tras compilar las ruedas siguen viejas; y el Caddy poscuántico: la lista de los backports de Debian con su clave y la suite del sistema (sin duplicar una que ya esté), sólo Caddy con `-t`, la versión comparada con `dpkg --compare-versions`, `instalar.sh` que avisa y sigue si no se puede, unattended-upgrades que actualiza desde los backports, y lo de la Pi real: sin paquete para su arquitectura (`apt-cache madison`) lo dice en vez de «ya está en su versión más reciente», el «Ojo» del otro proyecto sólo si la versión cambió y `comprobar.sh` con una nota, no `[MAL]`; y el instalador que sigue con el túnel propio (token y unidad activada o en marcha) aunque haya el de otro proyecto, sin aconsejar quitarlo; y los hooks de git de `.githooks/` (el repositorio es público), ejecutados de verdad con `git commit` y `git push` en un repositorio de mentira: con saltos de Unix y sin citar la lista de lo privado; un archivo, el nombre de un archivo o el mensaje con algo de la lista frenan el commit (diciendo el archivo y la línea, nunca el texto), lo limpio pasa, sin lista o con la lista vacía no se puede hacer commit, y `pre-push` frena un commit hecho con `--no-verify`; y que el propio repositorio no tenga nada de la lista (si está configurada) |
 | `test_comentarios_hilo.py` | 30 | Que los comentarios con hilo de Excel 365 (con sus respuestas) sobreviven a las copias con openpyxl: al separar van con su fila a su nueva posición (los de la cabecera, a todos los archivos); al actualizar (también en dos rondas seguidas y en otra hoja), limpiar y unir con formato quedan donde estaban; la copia marcada no pone uno sobre su propia nota; atributos con comillas simples, una respuesta antes que su comentario, una falla al restaurar que deja el archivo con las notas en vez de tumbar la operación, y un libro sin ellos que sale sin partes de más. El libro inyecta las partes tal como las escribe Excel. Y lo de la revisión de seguridad: el recorrido lineal (`_elementos`) da lo mismo que la expresión regular de antes (15 casos fijos y 3 000 textos al azar), 20 000 aperturas sin cierre no tardan, y una parte de hilos o una lista de personas de más de `MAX_BYTES_PARTE_HILOS` se ignoran (el libro sale con las notas) |
 | `test_normalizacion.py` | 16 | Cada paso de limpieza por separado y combinados; fechas escritas como texto en formatos mezclados, con y sin hora, y decimales enteros, decididos valor a valor |
 | `test_escritura_base.py` | 81 | Que openpyxl conserva el formato al actualizar y al separar por columna (listas desplegables y formato condicional incluidos, también los que Excel guarda en su extensión «x14», y las notas de las celdas), y que se aborta si las cabeceras no cuadran; también, que los nombres dentro del .zip sean válidos en Windows; la versión nueva marcada de «Comparar» (color, comentarios con el valor anterior, su tope, la hoja Leyenda, y que se aborta si las cabeceras no cuadran); y la unión con el formato del primero (estilo copiado, columnas nuevas a la derecha, listas y formato condicional alargados, también los «x14»); y la limpieza en su sitio (estilos, listas y formato conservados, celdas vaciadas, una opción de lista «#N/A» de Separar que sigue siendo texto, fórmulas y celdas que no coinciden sin tocar y contadas, lo limpiado que parece fórmula o error guardado como texto, una hoja que no es la primera, el progreso, la cancelación sin dejar archivo y que no se recorra la hoja en cada celda); y que un texto que empieza por «=» o es «#N/A» se guarda como texto al actualizar, al separar y al unir, sin convertirse en fórmula ni en error; y separar con reglas de captura (cada archivo con su hoja de listas oculta y sus validaciones, también si el original ya tenía una hoja «Listas»); y que las copias (actualizar, limpiar, unir con formato) conserven los vínculos a otros libros del original (`xl/externalLinks`); y que `_xml_de_hoja` no cargue las celdas y dé lo mismo que el árbol entero (como lo escribe Excel, con prefijo de espacio de nombres, con un comentario que obliga a leer por partes, con `<sheetData/>` y con la etiqueta partida entre trozos), y que la caché de estilos dé los mismos archivos al separar y al unir con formato; y que cada archivo separado lleve el tema y la paleta de colores del original (si no, los colores del tema cambiaban) |
@@ -3111,11 +3112,11 @@ archivo ilegible para pip. El procedimiento completo está en [CLAUDE.md](CLAUDE
 
 ## Guardar una copia del proyecto
 
-Doble clic en `empaquetar.bat`, o desde una consola:
+Doble clic en `scripts\empaquetar.bat`, o desde una consola:
 
 ```
-empaquetar.bat              deja el .zip en la carpeta respaldos\
-empaquetar.bat D:\copias    lo deja en la carpeta indicada
+scripts\empaquetar.bat              deja el .zip en la carpeta respaldos\
+scripts\empaquetar.bat D:\copias    lo deja en la carpeta indicada
 ```
 
 Genera `CRUCE_FUZZY_<fecha>_<hora>.zip` con todo el proyecto dentro de una
@@ -3138,10 +3139,10 @@ Sí van los archivos de `ejemplos\`, que son ficticios, y `frontend\dist`, la
 interfaz ya construida: con ella la copia arranca en una máquina sin npm. Si
 `dist` no existe, el script avisa.
 
-Para restaurarla basta con descomprimir y ejecutar `iniciar.bat`, que vuelve a
+Para restaurarla basta con descomprimir y ejecutar `scripts\iniciar.bat`, que vuelve a
 crear el entorno e instala las dependencias desde `requirements-bloqueado.txt`.
 El mismo `.zip` es el que se instala en la
-[Raspberry](#servidor-en-la-raspberry): lleva sus scripts (`instalar.sh`,
+[Raspberry](#servidor-en-la-raspberry): lleva sus scripts (`scripts\instalar.sh`,
 `actualizar.sh`, `comprobar.sh`, `iniciar.sh` y `despliegue\`) tal cual, con los
 saltos de línea de Linux.
 
@@ -3190,7 +3191,7 @@ Si algo coincide, dicen el archivo y la línea, nunca el texto encontrado.
 | *«Demasiados intentos fallidos desde este equipo»* | Desde ese equipo (esa dirección IP) hubo 20 intentos fallidos, con cualquier usuario, y queda bloqueado 15 minutos para todos. «Desbloquear» no lo quita: hay que esperar. Si varias personas comparten la dirección (la oficina por el acceso desde fuera), el bloqueo es para todas; véase [Qué pasa al usar la aplicación](#qué-pasa-al-usar-la-aplicación). |
 | *«Ya tiene N tareas abiertas, que es el máximo por persona»* | Cada persona puede tener abiertas 10 tareas a la vez (`CRUCE_MAX_SESIONES_POR_PERSONA`), contando todas sus pestañas. Termine alguna con «Terminar y borrar», o cierre las pestañas que no use y espere a que caduquen. |
 | Nadie puede entrar tras activar el control de usuarios | Si dice «aún no tiene administrador», créelo con `python -m herramientas.usuarios crear-administrador`. Si se sirve por HTTP desde otro equipo y no deja pasar de «Entrar», véase [los límites](#lo-que-todavía-no-hace). |
-| El navegador avisa de que «la conexión no es privada» (Raspberry) | Esa PC no tiene instalado el certificado de la oficina ([paso 3](#3-el-certificado-de-la-oficina-en-cada-pc)), o el reloj de la PC o de la Raspberry no está en hora (`sudo bash comprobar.sh` lo mira). |
+| El navegador avisa de que «la conexión no es privada» (Raspberry) | Esa PC no tiene instalado el certificado de la oficina ([paso 3](#3-el-certificado-de-la-oficina-en-cada-pc)), o el reloj de la PC o de la Raspberry no está en hora (`sudo bash scripts/comprobar.sh` lo mira). |
 | *«Esta dirección no es la del servidor»* (Raspberry) | Se entró con una dirección que no está en `CRUCE_HOSTS_PERMITIDOS`: use `https://` y la IP que dio el instalador. Si la Raspberry cambió de IP, véase [Cambiar ajustes](#cambiar-ajustes). |
 | *«El servidor está ocupado; vuelva a intentarlo en unos segundos»* | La base de usuarios estaba ocupada y no se pudo apuntar la acción en el [registro de actividad](#registro-de-actividad), así que no se hizo nada. Repítala; si pasa a menudo, avise a quien instaló el servidor. |
 | *«Atención: el registro se modificó fuera de la aplicación…»* (pantalla Actividad) | Alguien tocó la base directamente. Avise a quien instaló el servidor y no borre ni sustituya las copias de la base. |

@@ -21,10 +21,13 @@ from herramientas import respaldo
 from servicios import actividad
 
 RAIZ = Path(__file__).resolve().parents[2]
-SCRIPTS = sorted(RAIZ.glob("*.bat"))
+CARPETA_SCRIPTS = RAIZ / "scripts"
+SCRIPTS = sorted(CARPETA_SCRIPTS.glob("*.bat"))
 DESPLIEGUE = RAIZ / "despliegue"
-SCRIPTS_SH = sorted([*RAIZ.glob("*.sh"), *DESPLIEGUE.glob("*.sh")])
-ARCHIVOS_UNIX = sorted([*RAIZ.glob("*.sh"), *(p for p in DESPLIEGUE.glob("*") if p.is_file())])
+SCRIPTS_SH = sorted([*CARPETA_SCRIPTS.glob("*.sh"), *DESPLIEGUE.glob("*.sh")])
+ARCHIVOS_UNIX = sorted(
+    [*CARPETA_SCRIPTS.glob("*.sh"), *(p for p in DESPLIEGUE.glob("*") if p.is_file())]
+)
 
 # Los marcadores que instalar.sh sustituye en cada plantilla. Ningún otro
 # archivo de despliegue/ debe llevar alguno: quedaría sin sustituir.
@@ -148,7 +151,7 @@ def test_hay_scripts() -> None:
 
 def test_hay_scripts_de_linux() -> None:
     for nombre in ("instalar.sh", "actualizar.sh", "comprobar.sh", "iniciar.sh"):
-        assert (RAIZ / nombre).is_file()
+        assert (CARPETA_SCRIPTS / nombre).is_file()
     assert {ruta.name for ruta in DESPLIEGUE.iterdir()} >= {
         "cruce-fuzzy.service",
         "cruce-fuzzy-respaldo.service",
@@ -215,7 +218,7 @@ def test_plantillas_solo_con_sus_marcadores(ruta: Path) -> None:
 
 def test_instalar_sustituye_todos_los_marcadores() -> None:
     # El Caddyfile lo generan instalar.sh y actualizar.sh con la función de comun.sh.
-    instalar = _texto(RAIZ / "instalar.sh") + _texto(DESPLIEGUE / "comun.sh")
+    instalar = _texto(CARPETA_SCRIPTS / "instalar.sh") + _texto(DESPLIEGUE / "comun.sh")
     for marcadores in MARCADORES.values():
         for marcador in marcadores:
             assert marcador in instalar
@@ -398,10 +401,12 @@ def test_nunca_se_escribe_el_caddy_del_sistema() -> None:
     # instalar y actualizar lo apartan antes de arrancar el propio, y nunca tocan
     # caddy.service por su cuenta.
     for nombre in ("instalar.sh", "actualizar.sh"):
-        texto = "\n".join(_lineas_de_codigo(_texto(RAIZ / nombre)))
+        texto = "\n".join(_lineas_de_codigo(_texto(CARPETA_SCRIPTS / nombre)))
         assert texto.index("apartar_caddy_del_sistema") < texto.index('"$SERVICIO_CADDY"')
         assert "caddy.service" not in texto
-    assert "caddy.service" not in "\n".join(_lineas_de_codigo(_texto(RAIZ / "comprobar.sh")))
+    assert "caddy.service" not in "\n".join(
+        _lineas_de_codigo(_texto(CARPETA_SCRIPTS / "comprobar.sh"))
+    )
 
 
 # La primera línea del Caddyfile que escribía en /etc/caddy la versión de antes del Caddy
@@ -554,11 +559,13 @@ def test_instalar_y_actualizar_avisan_si_la_autoridad_cambio() -> None:
     aviso = " ".join(_cuerpo_funcion(_comun(), "avisar_si_cambio_la_autoridad"))
     assert 'cmp -s "$RAIZ_CADDY" "$CERTIFICADO_PUBLICO" && return 0' in aviso
     assert 'huella_certificado "$CERTIFICADO_PUBLICO"' in aviso
-    instalar = _lineas_de_codigo(_texto(RAIZ / "instalar.sh"))
+    instalar = _lineas_de_codigo(_texto(CARPETA_SCRIPTS / "instalar.sh"))
     i = instalar.index("avisar_si_cambio_la_autoridad")
     assert instalar[i + 1] == 'install -m 644 -o root -g root "$RAIZ_CADDY" "$CERTIFICADO_PUBLICO"'
-    assert "avisar_si_cambio_la_autoridad" in _lineas_de_codigo(_texto(RAIZ / "actualizar.sh"))
-    comprobar = _lineas_de_codigo(_texto(RAIZ / "comprobar.sh"))
+    assert "avisar_si_cambio_la_autoridad" in _lineas_de_codigo(
+        _texto(CARPETA_SCRIPTS / "actualizar.sh")
+    )
+    comprobar = _lineas_de_codigo(_texto(CARPETA_SCRIPTS / "comprobar.sh"))
     assert 'if [ -L "$DIR_ESTADO_CADDY" ] && [ -d "$DIR_ESTADO_CADDY_PRIVADO" ]; then' in comprobar
 
 
@@ -647,15 +654,19 @@ def test_el_cortafuegos_se_avisa_y_no_se_toca() -> None:
     assert "grep -qE '(deny|reject) \\(incoming\\)'" in comun
     assert "port 80,443 comment 'CRUCE_FUZZY'" in comun
 
-    instalar = _lineas_de_codigo(_texto(RAIZ / "instalar.sh"))
+    instalar = _lineas_de_codigo(_texto(CARPETA_SCRIPTS / "instalar.sh"))
     i = instalar.index('cerrados_ufw="$(puertos_cerrados_por_ufw "$ip")"')
     assert instalar.index('if ! esperar_salud "$ip" 60; then') < i
     assert instalar[i + 2] == 'aviso "$(texto_ufw_cerrado "$ip" "$cerrados_ufw")"'
 
-    comprobar = _lineas_de_codigo(_texto(RAIZ / "comprobar.sh"))
+    comprobar = _lineas_de_codigo(_texto(CARPETA_SCRIPTS / "comprobar.sh"))
     assert 'mal "$(texto_ufw_cerrado "$ip" "$cerrados_ufw")"' in comprobar
 
-    for ruta in [RAIZ / "instalar.sh", RAIZ / "comprobar.sh", RAIZ / "actualizar.sh"]:
+    for ruta in [
+        CARPETA_SCRIPTS / "instalar.sh",
+        CARPETA_SCRIPTS / "comprobar.sh",
+        CARPETA_SCRIPTS / "actualizar.sh",
+    ]:
         codigo = "\n".join(_lineas_de_codigo(_texto(ruta)))
         assert not re.search(r"\bufw (allow|deny|enable|disable|delete|reset|insert)\b", codigo)
     # En comun.sh sólo aparece «ufw allow» dentro del texto del aviso.
@@ -774,7 +785,7 @@ def test_entorno_activa_el_control() -> None:
 def test_instalar_no_pisa_lo_existente() -> None:
     """Review Focus 3: volver a instalar no reescribe los ajustes, no crea otro
     administrador y no borra nada de los datos."""
-    lineas = _texto(RAIZ / "instalar.sh").splitlines()
+    lineas = _texto(CARPETA_SCRIPTS / "instalar.sh").splitlines()
     codigo = [linea for linea in lineas if not linea.strip().startswith("#")]
 
     # El entorno se escribe sólo si no existe: todo uso de su plantilla, dentro del if.
@@ -804,7 +815,7 @@ def test_instalar_cortada_a_medias_pone_el_codigo_nuevo() -> None:
     cuenta como hecha: al repetirla con otro .zip se copia el código de este paquete
     (antes se daba por instalada y seguía con el viejo). El entorno sólo se aprovecha si
     es de la misma lista de bibliotecas, y después se comprueba con pip check."""
-    codigo = _lineas_de_codigo(_texto(RAIZ / "instalar.sh"))
+    codigo = _lineas_de_codigo(_texto(CARPETA_SCRIPTS / "instalar.sh"))
     texto = "\n".join(codigo)
     assert (
         'if [ -f "$DIR_CODIGO/venv/$MARCA_VENV" ] && [ -f "$DIR_UNIDADES/$SERVICIO" ]; then'
@@ -862,7 +873,7 @@ def test_comprobar_sistema_avisa_si_la_zona_horaria_es_utc() -> None:
 
 
 def test_instalar_detalles_del_sistema() -> None:
-    codigo = _lineas_de_codigo(_texto(RAIZ / "instalar.sh"))
+    codigo = _lineas_de_codigo(_texto(CARPETA_SCRIPTS / "instalar.sh"))
     # Lo que se instala, legible para el servicio aunque root tenga otra máscara.
     assert "umask 022" in codigo[:5]
     # La versión de Caddy, del paquete: «caddy version» puede decir «(devel)».
@@ -911,7 +922,7 @@ def test_caddy_poscuantico_de_los_backports() -> None:
     assert '[ "$(version_caddy)" != "$antes" ]' in instalar_caddy
     # instalar.sh: después de lo de siempre y antes de mirar la versión; si falla, se
     # avisa y se sigue con el Caddy de Debian 13 (la aplicación funciona igual).
-    codigo = _lineas_de_codigo(_texto(RAIZ / "instalar.sh"))
+    codigo = _lineas_de_codigo(_texto(CARPETA_SCRIPTS / "instalar.sh"))
     i_apt = next(i for i, linea in enumerate(codigo) if "apt-get install -y python3-venv" in linea)
     i_pq = codigo.index("if ! instalar_caddy_poscuantico; then")
     i_version = codigo.index("comprobar_version_caddy")
@@ -921,7 +932,7 @@ def test_caddy_poscuantico_de_los_backports() -> None:
     version = "\n".join(_cuerpo_funcion(_comun(), "comprobar_version_caddy"))
     assert "caddy_poscuantico" in version
     assert "Cuando haya internet" not in version
-    comprobar = _lineas_de_codigo(_texto(RAIZ / "comprobar.sh"))
+    comprobar = _lineas_de_codigo(_texto(CARPETA_SCRIPTS / "comprobar.sh"))
     i_c = comprobar.index("if caddy_poscuantico; then")
     assert comprobar[i_c + 1].startswith("bien ")
     (rama,) = [linea for linea in comprobar[i_c + 2 : i_c + 4] if not linea.startswith("else")]
@@ -976,7 +987,7 @@ def _ramas_que_rodean(codigo: list[str], i: int) -> list[str]:
 
 
 def _instalar() -> list[str]:
-    return _codigo(RAIZ / "instalar.sh")
+    return _codigo(CARPETA_SCRIPTS / "instalar.sh")
 
 
 def _indices(codigo: list[str], patron: str) -> list[int]:
@@ -1049,7 +1060,7 @@ def test_instalar_no_pisa_el_token() -> None:
             assert cabecera.startswith('if [ ! -f "$TOKEN_TUNEL" ] || confirmar "'), codigo[i]
             assert cabecera.endswith('" n; then'), cabecera  # por defecto, no se sustituye
     # Al repetir sí se pregunta si sustituirlo: ningún mensaje puede decir lo contrario.
-    assert "no se vuelve a pedir" not in _texto(RAIZ / "instalar.sh")
+    assert "no se vuelve a pedir" not in _texto(CARPETA_SCRIPTS / "instalar.sh")
 
 
 def test_instalar_tunel_usa_la_herramienta_de_entorno() -> None:
@@ -1080,7 +1091,7 @@ def test_instalar_tunel_usa_la_herramienta_de_entorno() -> None:
 
 
 def test_instalar_tiene_10_pasos() -> None:
-    texto = _texto(RAIZ / "instalar.sh")
+    texto = _texto(CARPETA_SCRIPTS / "instalar.sh")
     rotulos = re.findall(r'paso "Paso (\d+) de (\d+): ([^"]*)"', texto)
     assert [(n, total) for n, total, _ in rotulos] == [(str(n), "10") for n in range(1, 11)]
     assert not re.search(r"\bde 9\b", texto)
@@ -1095,7 +1106,7 @@ def test_instalar_da_el_orden_del_panel_del_readme() -> None:
     """Lo que falta en el panel, en el orden del README: la puerta de Access antes que el
     nombre público, para que nada quede publicado sin ella (el orden inverso es el
     inseguro)."""
-    texto = _texto(RAIZ / "instalar.sh")
+    texto = _texto(CARPETA_SCRIPTS / "instalar.sh")
     inicio = texto.index("Falta terminarlo en el panel de Cloudflare")
     final = texto.index("FIN", inicio)
     aviso = texto[inicio:final]
@@ -1169,7 +1180,7 @@ def test_instalar_cloudflared_que_falla_no_deja_el_repositorio() -> None:
     assert "cortafuegos" in mensaje and "pkg.cloudflare.com" in mensaje
     # El mensaje lo dice sólo si se quitó algo: nada de «si se llegó a añadir».
     assert "${quitado:+" in codigo[fallo]
-    assert "se llegó a añadir" not in _texto(RAIZ / "instalar.sh")
+    assert "se llegó a añadir" not in _texto(CARPETA_SCRIPTS / "instalar.sh")
 
 
 def test_instalar_tunel_es_opcional() -> None:
@@ -1222,7 +1233,7 @@ _ESCRIBE = re.compile(r"^(install|cp|mv|chmod|chown|mkdir|tee|ln|touch|sed -i)\b
 def test_actualizar_copia_la_base_antes() -> None:
     """La spec (§5): sin la copia de antes no se puede volver atrás con una base
     que el código nuevo ya marcó con su versión de esquema."""
-    lineas = _texto(RAIZ / "actualizar.sh").splitlines()
+    lineas = _texto(CARPETA_SCRIPTS / "actualizar.sh").splitlines()
     cuerpo = [linea.strip() for linea in _cuerpo_funcion(lineas, "copiar_la_base_y_parar")]
     (copia,) = [i for i, linea in enumerate(cuerpo) if "herramientas.respaldo" in linea]
     (parada,) = [i for i, linea in enumerate(cuerpo) if 'systemctl stop "$SERVICIO"' in linea]
@@ -1241,7 +1252,7 @@ def test_actualizar_copia_la_base_antes() -> None:
 
     # Nada se para ni se mueve antes de la copia: los «systemctl stop» que no son de
     # esa función son de una vuelta atrás.
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "actualizar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "actualizar.sh")]
     vueltas = _cuerpo_funcion(codigo, "volver_a_la_anterior") + _cuerpo_funcion(
         codigo, "volver_a_mano"
     )
@@ -1261,7 +1272,7 @@ def test_actualizar_copia_la_base_antes() -> None:
 def test_actualizar_con_una_herramienta_antigua_no_pide_lo_imposible() -> None:
     """Con código 2 el respaldo.py instalado no conoce la opción (una versión antigua):
     quien opera no puede «corregir lo que indique», así que se le dice a quién avisar."""
-    lineas = _texto(RAIZ / "actualizar.sh").splitlines()
+    lineas = _texto(CARPETA_SCRIPTS / "actualizar.sh").splitlines()
     cuerpo = [linea.strip() for linea in _cuerpo_funcion(lineas, "copiar_la_base_y_parar")]
     (dos,) = [i for i, linea in enumerate(cuerpo) if linea == 'elif [ "$resultado" -eq 2 ]; then']
     otro = cuerpo.index('elif [ "$resultado" -ne 0 ]; then')
@@ -1288,7 +1299,7 @@ def test_volver_usa_su_propia_clase_de_copia() -> None:
     # Desde una versión instalada sin --antes-de-volver, repetir --volver se detiene:
     # el README dice con qué mensaje y qué hacer entonces.
     assert "La versión instalada no sabe hacer la copia de antes de volver" in seguido
-    assert "sudo bash actualizar.sh\n" in volver
+    assert "sudo bash scripts/actualizar.sh\n" in volver
 
 
 def test_volver_que_no_arranca_por_la_base_se_repite_tras_restaurar() -> None:
@@ -1298,7 +1309,7 @@ def test_volver_que_no_arranca_por_la_base_se_repite_tras_restaurar() -> None:
     --volver; sólo tras la vuelta sola de una actualización la puesta es la anterior."""
     vuelta = " ".join(" ".join(_cuerpo_funcion(_actualizar(), "volver_a_mano")).split())
     final = vuelta.replace("\\ ", "").split("No se volvió a la versión anterior", 1)[1]
-    assert "restáurela y vuelva a ejecutar: sudo bash actualizar.sh --volver" in final
+    assert "restáurela y vuelva a ejecutar: sudo bash scripts/actualizar.sh --volver" in final
     sola = " ".join(" ".join(_cuerpo_funcion(_actualizar(), "volver_a_la_anterior")).split())
     assert "sudo systemctl start cruce-fuzzy" in sola.replace("\\ ", "")
 
@@ -1308,18 +1319,18 @@ def test_volver_que_no_arranca_por_la_base_se_repite_tras_restaurar() -> None:
     seguido = " ".join(despues.split())
     # Los dos casos, cada uno con el mensaje que lo trae y su orden.
     assert "No se volvió a la versión anterior porque no arranca" in seguido
-    assert "sudo bash actualizar.sh --volver" in despues
+    assert "sudo bash scripts/actualizar.sh --volver" in despues
     assert "Tampoco la versión anterior responde" in seguido
     # El arranque a mano no va en el bloque de órdenes que vale para los dos.
     bloque = despues.split("```", 1)[0]
     assert "systemctl start" not in bloque
-    assert seguido.index("No se volvió") < seguido.index("sudo bash actualizar.sh --volver")
+    assert seguido.index("No se volvió") < seguido.index("sudo bash scripts/actualizar.sh --volver")
 
 
 def test_actualizar_pregunta_a_la_aplicacion_donde_esta_la_base() -> None:
     """Con CRUCE_DIRECTORIO_DATOS cambiado, mirar /var/lib/cruce_fuzzy/datos fijo
     hacía actualizar sin copia. Lo decide la aplicación con los ajustes del servicio."""
-    codigo = _codigo(RAIZ / "actualizar.sh")
+    codigo = _codigo(CARPETA_SCRIPTS / "actualizar.sh")
     assert not [linea for linea in codigo if "usuarios.sqlite3" in linea]
     cuerpo = [linea.strip() for linea in _cuerpo_funcion(codigo, "hay_base_usuarios")]
     texto = "\n".join(cuerpo)
@@ -1331,7 +1342,7 @@ def test_actualizar_pregunta_a_la_aplicacion_donde_esta_la_base() -> None:
 def test_actualizar_dice_que_copia_restaurar() -> None:
     """La copia que abre la versión anterior es la de antes de actualizar: lo dicen
     el final de actualizar.sh y el README («Volver atrás»)."""
-    final = _texto(RAIZ / "actualizar.sh").split("cat <<FIN")[-1]
+    final = _texto(CARPETA_SCRIPTS / "actualizar.sh").split("cat <<FIN")[-1]
     assert "antes-de-actualizar-" in final
     readme = _texto(RAIZ / "README.md")
     volver = readme.split("### Volver atrás", 1)[1].split("\n### ", 1)[0]
@@ -1342,7 +1353,7 @@ def test_actualizar_dice_que_copia_restaurar() -> None:
 def test_actualizar_vuelve_sola_si_falla() -> None:
     """Review Focus 4: si la versión nueva no arranca, también por las
     dependencias, se vuelve sola a la anterior y se dice."""
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "actualizar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "actualizar.sh")]
 
     # Con el servicio ya parado, todas las formas de fallar llevan a la misma función.
     for cabecera in (
@@ -1391,7 +1402,7 @@ def test_actualizar_vuelve_sola_si_falla() -> None:
 def test_actualizar_no_toca_datos_ni_ajustes() -> None:
     """Spec, §5: ni actualizar ni volver tocan /var/lib/cruce_fuzzy ni
     /etc/cruce_fuzzy; sólo crean lo que falte (la carpeta de TMPDIR, sobre todo)."""
-    codigo = _codigo(RAIZ / "actualizar.sh")
+    codigo = _codigo(CARPETA_SCRIPTS / "actualizar.sh")
     for i, linea in enumerate(codigo):
         orden = linea.strip()
         if re.search(r"\brm\b", orden):
@@ -1410,7 +1421,7 @@ def test_actualizar_no_toca_datos_ni_ajustes() -> None:
 
 
 def test_actualizar_tiene_volver() -> None:
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "actualizar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "actualizar.sh")]
     assert "--volver)" in codigo
     # Cualquier otro argumento se rechaza en vez de actualizar sin querer.
     caso = codigo[codigo.index("--volver)") :]
@@ -1429,7 +1440,7 @@ def test_actualizar_tiene_volver() -> None:
 def test_comprobar_pruebas_en_venv_aparte() -> None:
     """La suite en la Pi: en un venv aparte que se borra, sobre carpetas propias,
     nunca la de datos ni la del servicio, ni con sus ajustes."""
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "comprobar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "comprobar.sh")]
     texto = "\n".join(codigo)
     assert "--pruebas)" in codigo
     assert "DIR_PRUEBAS=/opt/cruce_fuzzy-pruebas" in codigo
@@ -1470,7 +1481,7 @@ def test_comprobar_mide_la_concurrencia_en_las_pruebas() -> None:
     ``benchmark.py --concurrencia`` en el mismo venv aislado. Su fallo se cuenta con
     «if» (con «set -e» y el trap, un fallo suelto cortaría el resto), y sus cifras se
     muestran sin compararlas con las del PC: en la Pi se decide a la vista."""
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "comprobar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "comprobar.sh")]
     pruebas = _cuerpo_funcion(codigo, "pasar_pruebas")
     (de_siempre,) = [
         i
@@ -1499,7 +1510,7 @@ def test_comprobar_mide_la_concurrencia_en_las_pruebas() -> None:
 
 
 def test_comprobar_lo_que_dice_la_spec() -> None:
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "comprobar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "comprobar.sh")]
     texto = "\n".join(codigo)
     for esperado in (
         'systemctl is-active --quiet "$SERVICIO"',
@@ -1516,7 +1527,7 @@ def test_comprobar_lo_que_dice_la_spec() -> None:
 
 
 def test_iniciar_sh_en_127_y_sin_usuarios() -> None:
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "iniciar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "iniciar.sh")]
     texto = "\n".join(codigo)
     (arranque,) = [linea for linea in codigo if "-m uvicorn main:app" in linea]
     argumentos = arranque.split()
@@ -1551,7 +1562,7 @@ def _ordenes(lineas: list[str]) -> list[str]:
 
 
 def _actualizar() -> list[str]:
-    return [linea.strip() for linea in _codigo(RAIZ / "actualizar.sh")]
+    return [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "actualizar.sh")]
 
 
 def test_actualizar_para_el_servicio_solo_si_esta_instalado() -> None:
@@ -1559,7 +1570,7 @@ def test_actualizar_para_el_servicio_solo_si_esta_instalado() -> None:
     «systemctl stop» de una unidad que no existe falla, y actualizar.sh (al que
     remite instalar.sh) quedaba en un callejón sin salida. No vale is-active: no
     pararía una unidad que está en un bucle de reinicios."""
-    lineas = _texto(RAIZ / "actualizar.sh").splitlines()
+    lineas = _texto(CARPETA_SCRIPTS / "actualizar.sh").splitlines()
     cuerpo = [linea.strip() for linea in _cuerpo_funcion(lineas, "copiar_la_base_y_parar")]
     (parada,) = [i for i, linea in enumerate(cuerpo) if 'systemctl stop "$SERVICIO"' in linea]
     previas = cuerpo[:parada]
@@ -1640,13 +1651,13 @@ def test_reutilizar_venv_comprueba_cada_paso() -> None:
     cuerpo = _cuerpo_funcion(_actualizar(), "reutilizar_venv")
     assert 'rm -rf -- "$destino/venv" || return 1' in cuerpo
     assert '"$destino/venv/bin/python" -m pip check || return 1' in cuerpo
-    assert "renombr" in _texto(RAIZ / "actualizar.sh")  # por qué cp -al es seguro
+    assert "renombr" in _texto(CARPETA_SCRIPTS / "actualizar.sh")  # por qué cp -al es seguro
 
 
 def test_comprobar_herramientas_de_pruebas_fijadas() -> None:
     """pytest y httpx con sus versiones de requirements-dev.txt, y lo que tienen en
     común con la aplicación (anyio, idna, h11...) con las de la lista de Linux."""
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "comprobar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "comprobar.sh")]
     (i,) = [i for i, linea in enumerate(codigo) if '"${herramientas[@]}"' in linea]
     orden = " ".join(codigo[i - 2 : i + 1])
     assert "pip install" in orden
@@ -1656,7 +1667,7 @@ def test_comprobar_herramientas_de_pruebas_fijadas() -> None:
 
 def test_comprobar_se_para_si_se_interrumpen_las_pruebas() -> None:
     """pytest sale con 2 al pulsar Ctrl+C: no se sigue con la medida y el benchmark."""
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "comprobar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "comprobar.sh")]
     (suite,) = [i for i, linea in enumerate(codigo) if " -m pytest" in linea]
     assert codigo[suite].endswith("|| codigo_suite=$?")
     siguiente = "\n".join(codigo[suite : suite + 8])
@@ -1667,7 +1678,7 @@ def test_comprobar_se_para_si_se_interrumpen_las_pruebas() -> None:
 def test_comprobar_verifica_el_registro_de_actividad_como_cruce() -> None:
     """El registro y sus copias se comprueban con el entorno del servicio, y su fallo
     se cuenta con «if» (con «set -e» y el trap, un fallo suelto cortaría las demás)."""
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "comprobar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "comprobar.sh")]
     funcion = _cuerpo_funcion(codigo, "comprobar_actividad")
     (orden,) = [linea for linea in funcion if "herramientas.actividad" in linea]
     assert orden.startswith('como_cruce "$DIR_CODIGO/venv/bin/python" -m ')
@@ -1693,12 +1704,12 @@ def test_comprobar_verifica_el_registro_de_actividad_como_cruce() -> None:
 
 def _comprobar_tunel() -> list[str]:
     """El cuerpo de ``comprobar_tunel`` de comprobar.sh, sin sangría."""
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "comprobar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "comprobar.sh")]
     return _cuerpo_funcion(codigo, "comprobar_tunel")
 
 
 def test_comprobar_mira_el_tunel_solo_si_esta() -> None:
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "comprobar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "comprobar.sh")]
     funcion = _comprobar_tunel()
     # Sin token no hay túnel que comprobar: todo cuelga de ese if.
     assert 'if [ ! -f "$TOKEN_TUNEL" ]; then' in funcion
@@ -1755,7 +1766,7 @@ def test_actualizar_no_toca_el_token() -> None:
     """Leer el token para decidir sí; escribirlo, borrarlo o instalarlo, nunca. La
     unidad del túnel se copia sólo si cambió, y entonces se reinicia sólo si estaba en
     marcha: nunca se activa ni se arranca."""
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "actualizar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "actualizar.sh")]
     for linea in codigo:
         if "TOKEN_TUNEL" in linea or "tunel.token" in linea:
             assert not _ESCRIBE.search(linea), linea
@@ -1850,7 +1861,7 @@ def test_tunel_conectado_espera_a_ready() -> None:
 
 def test_instalar_dice_conectado_solo_si_conecta() -> None:
     codigo = _instalar()
-    texto = _texto(RAIZ / "instalar.sh")
+    texto = _texto(CARPETA_SCRIPTS / "instalar.sh")
     assert "Túnel de Cloudflare en marcha." not in texto
     (unidad,) = _indices(codigo, r"\binstalar_unidad_tunel\b")
     (espera,) = _indices(codigo, r"tunel_conectado 30")
@@ -1943,7 +1954,7 @@ def test_instalar_con_un_conector_ajeno_no_pide_token_ni_instala_el_suyo() -> No
 
 
 def test_instalar_explica_la_direccion_en_el_tunel_que_ya_existe() -> None:
-    texto = _texto(RAIZ / "instalar.sh")
+    texto = _texto(CARPETA_SCRIPTS / "instalar.sh")
     assert "en el túnel que ya existe" in texto
     assert "Una Pi con varios proyectos" in texto
     readme = _texto(RAIZ / "README.md")
@@ -1997,10 +2008,12 @@ def test_comprobar_con_el_tunel_de_otro_proyecto() -> None:
 
 def test_comprobar_000_es_no_responde() -> None:
     """curl escribe 000 cuando no hay respuesta: decir «responde «000»» confunde."""
-    texto = _texto(RAIZ / "comprobar.sh")
+    texto = _texto(CARPETA_SCRIPTS / "comprobar.sh")
     assert "${codigo:-nada}" not in texto
     cuerpo = "\n".join(
-        _cuerpo_funcion([linea.strip() for linea in _codigo(RAIZ / "comprobar.sh")], "respuesta")
+        _cuerpo_funcion(
+            [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "comprobar.sh")], "respuesta"
+        )
     )
     assert '"000"' in cuerpo and "printf 'no responde (%s)'" in cuerpo
     # Por el nombre de fuera, lo que pide el informe (H2); por la IP, lo que corresponde.
@@ -2030,7 +2043,8 @@ def test_comprobar_sistema_texto_neutro() -> None:
 
 def test_comprobar_registro_sin_copias() -> None:
     funcion = _cuerpo_funcion(
-        [linea.strip() for linea in _codigo(RAIZ / "comprobar.sh")], "comprobar_actividad"
+        [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "comprobar.sh")],
+        "comprobar_actividad",
     )
     texto = "\n".join(funcion)
     assert "todavía no hay copias con las que compararlo" in texto
@@ -2050,7 +2064,7 @@ def test_buferes_de_red_del_tunel() -> None:
         _texto(DESPLIEGUE / "comun.sh")
     )
     # Sólo en instalar.sh (y sólo con el túnel propio: otra prueba), nunca al actualizar.
-    assert "instalar_ajustes_red_tunel" not in _texto(RAIZ / "actualizar.sh")
+    assert "instalar_ajustes_red_tunel" not in _texto(CARPETA_SCRIPTS / "actualizar.sh")
 
 
 def test_python_del_entorno_que_no_arranca() -> None:
@@ -2080,7 +2094,7 @@ def test_instalar_quita_el_dominio_anterior() -> None:
 
 
 def test_instalar_avisa_del_tunel_que_sigue_si_se_dice_que_no() -> None:
-    texto = _texto(RAIZ / "instalar.sh")
+    texto = _texto(CARPETA_SCRIPTS / "instalar.sh")
     final = texto[texto.index('paso "Paso 10 de 10') :]
     assert '"$tunel" = no' in final
     assert "sudo systemctl disable --now cruce-fuzzy-tunel" in final
@@ -2255,7 +2269,7 @@ def test_quitar_el_tunel_tambien_borra_el_dominio() -> None:
     seccion = seccion[: seccion.index("\n### ", 5)]
     assert "sudo rm /etc/cruce_fuzzy/tunel.dominio" in seccion
     assert "otro proyecto" in seccion  # quitarlo corta también a quien lo comparta
-    texto = _texto(RAIZ / "instalar.sh")
+    texto = _texto(CARPETA_SCRIPTS / "instalar.sh")
     assert "sudo rm $DOMINIO_TUNEL" in texto
     assert "otro proyecto que use este túnel" in texto
 
@@ -2360,11 +2374,14 @@ def _interfaz_al_final(entradas: list[str], carpeta: str) -> None:
 def test_empaquetar_incluye_despliegue_sin_cambiar_bytes(tmp_path: Path) -> None:
     """El .zip que se lleva a la Raspberry: con los .sh y despliegue/ tal cual (un
     salto de Windows rompería bash) y sin la base de usuarios."""
-    paquete = _empaquetar(RAIZ / "empaquetar.ps1", tmp_path)
+    paquete = _empaquetar(CARPETA_SCRIPTS / "empaquetar.ps1", tmp_path)
     proyecto = "CRUCE_FUZZY"  # fijo en empaquetar.ps1, se llame como se llame la carpeta
     with zipfile.ZipFile(paquete) as archivo_zip:
         entradas = archivo_zip.namelist()
-        esperados = [*RAIZ.glob("*.sh"), *(p for p in DESPLIEGUE.iterdir() if p.is_file())]
+        esperados = [
+            *CARPETA_SCRIPTS.glob("*.sh"),
+            *(p for p in DESPLIEGUE.iterdir() if p.is_file()),
+        ]
         assert {p.name for p in esperados} >= {
             "instalar.sh",
             "actualizar.sh",
@@ -2390,8 +2407,8 @@ def test_empaquetar_incluye_despliegue_sin_cambiar_bytes(tmp_path: Path) -> None
 def _proyecto_de_mentira(raiz: Path) -> dict[str, bytes]:
     """Un proyecto con lo que debe ir y lo que no, junto a una copia de empaquetar.ps1."""
     archivos = {
-        "empaquetar.ps1": (RAIZ / "empaquetar.ps1").read_bytes(),
-        "instalar.sh": "#!/usr/bin/env bash\nset -euo pipefail\necho «sí»\n".encode(),
+        "scripts/empaquetar.ps1": (CARPETA_SCRIPTS / "empaquetar.ps1").read_bytes(),
+        "scripts/instalar.sh": "#!/usr/bin/env bash\nset -euo pipefail\necho «sí»\n".encode(),
         "despliegue/comun.sh": b"set -euo pipefail\n",
         "despliegue/Caddyfile.plantilla": b"https://@@IP@@ {\n}\n",
         "docs/nota.md": "# Sí va\n".encode(),
@@ -2440,9 +2457,15 @@ def test_empaquetar_deja_fuera_la_base_y_las_configuraciones(tmp_path: Path) -> 
     salida = tmp_path / "salida"
     salida.mkdir()
 
-    with zipfile.ZipFile(_empaquetar(tmp_path / "PROYECTO" / "empaquetar.ps1", salida)) as z:
+    with zipfile.ZipFile(
+        _empaquetar(tmp_path / "PROYECTO" / "scripts" / "empaquetar.ps1", salida)
+    ) as z:
         entradas = set(z.namelist())
-        for nombre in ("instalar.sh", "despliegue/comun.sh", "despliegue/Caddyfile.plantilla"):
+        for nombre in (
+            "scripts/instalar.sh",
+            "despliegue/comun.sh",
+            "despliegue/Caddyfile.plantilla",
+        ):
             assert z.read(f"CRUCE_FUZZY/{nombre}") == archivos[nombre]
     assert entradas == {
         f"CRUCE_FUZZY/{nombre}"
@@ -2468,7 +2491,9 @@ def test_el_zip_no_lleva_tokens(tmp_path: Path) -> None:
     salida = tmp_path / "salida"
     salida.mkdir()
 
-    with zipfile.ZipFile(_empaquetar(tmp_path / "PROYECTO" / "empaquetar.ps1", salida)) as z:
+    with zipfile.ZipFile(
+        _empaquetar(tmp_path / "PROYECTO" / "scripts" / "empaquetar.ps1", salida)
+    ) as z:
         entradas = z.namelist()
     assert not [e for e in entradas if e.lower().endswith(".token")]
     assert "CRUCE_FUZZY/despliegue/comun.sh" in entradas
@@ -2482,7 +2507,9 @@ def test_empaquetar_deja_la_interfaz_construida_al_final(tmp_path: Path) -> None
     salida = tmp_path / "salida"
     salida.mkdir()
 
-    with zipfile.ZipFile(_empaquetar(tmp_path / "PROYECTO" / "empaquetar.ps1", salida)) as z:
+    with zipfile.ZipFile(
+        _empaquetar(tmp_path / "PROYECTO" / "scripts" / "empaquetar.ps1", salida)
+    ) as z:
         entradas = z.namelist()
     _interfaz_al_final(entradas, "CRUCE_FUZZY")
     assert entradas[-2:] == [
@@ -2521,7 +2548,7 @@ def test_quitar_el_tunel_borra_tambien_la_unidad() -> None:
     bloque = seccion.split("```bash\n", 1)[1].split("```", 1)[0]
     assert BORRAR_UNIDAD_TUNEL in bloque.splitlines()
     assert bloque.splitlines().index("sudo systemctl disable --now cruce-fuzzy-tunel") == 0
-    instalar = _texto(RAIZ / "instalar.sh")
+    instalar = _texto(CARPETA_SCRIPTS / "instalar.sh")
     con_variables = "sudo rm $DIR_UNIDADES/$SERVICIO_TUNEL && sudo systemctl daemon-reload"
     assert instalar.count(con_variables) == 2
     comun = _texto(DESPLIEGUE / "comun.sh")
@@ -2540,7 +2567,7 @@ def test_comprobar_con_tunel_propio_mira_que_siga_la_lista_de_cloudflared() -> N
     aviso = propio[i + 1]
     assert aviso.startswith('mal "')
     assert "ya no se actualizará" in aviso
-    assert "sudo bash instalar.sh" in aviso
+    assert "sudo bash scripts/instalar.sh" in aviso
     cuerpo = _cuerpo_funcion(_comun(), "hay_lista_cloudflare")
     texto = "\n".join(cuerpo)
     assert "/etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources" in texto
@@ -2594,7 +2621,7 @@ def test_la_documentacion_no_lleva_caracteres_de_control() -> None:
 # --- Sacar la copia de la base a otra PC ---------------------------------------------
 
 COPIA_RECIENTE = RAIZ / "despliegue" / "cruce-copia-reciente.sh"
-BAJAR_COPIA = RAIZ / "bajar-copia-base.ps1"
+BAJAR_COPIA = CARPETA_SCRIPTS / "bajar-copia-base.ps1"
 
 
 def test_copia_reciente_es_segura_para_su_regla_de_sudo() -> None:
@@ -2877,7 +2904,7 @@ def test_bajar_copia_sin_decir_el_python(tmp_path: Path) -> None:
 
 def _flujo_de_actualizar() -> list[str]:
     """Las órdenes del flujo principal de actualizar.sh (desde el paso 1), sin funciones."""
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "actualizar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "actualizar.sh")]
     inicio = codigo.index('paso "Paso 1 de 5: comprobando el sistema y la instalación"')
     return codigo[inicio:]
 
@@ -2894,7 +2921,7 @@ def test_actualizar_prepara_la_nueva_antes_de_parar() -> None:
         assert not [linea for linea in flujo[parar:] if orden in linea], orden
     # Después de parar, la nueva se pone con un mv.
     assert 'if ! mv -- "$DIR_NUEVA" "$DIR_CODIGO"; then' in flujo[parar:]
-    texto = _texto(RAIZ / "actualizar.sh")
+    texto = _texto(CARPETA_SCRIPTS / "actualizar.sh")
     assert 'DIR_NUEVA="$DIR_CODIGO.nueva"' in texto
     # Y se dice cuánto estuvo parada.
     assert "La aplicación estuvo parada $((SECONDS - PARADA_DESDE)) s." in texto
@@ -2905,7 +2932,7 @@ def test_actualizar_no_deja_restos_de_la_nueva() -> None:
     """Un resto de una actualización cortada se quita al empezar; una falla al
     prepararla quita lo preparado y dice que no se cambió nada; y una salida a medias
     (Ctrl+C) tampoco la deja."""
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "actualizar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "actualizar.sh")]
     preparar = _cuerpo_funcion(codigo, "preparar_la_nueva")
     assert 'if [ -e "$DIR_NUEVA" ] && ! rm -rf -- "$DIR_NUEVA"; then' in preparar
     fallo = "\n".join(_cuerpo_funcion(codigo, "fallar_preparando"))
@@ -2926,7 +2953,7 @@ def test_ningun_script_usa_los_ejecutables_sueltos_del_venv() -> None:
                 assert re.fullmatch(r"python3?", uso), (archivo.name, linea.strip())
 
 
-_PS1_CONSTRUIR = RAIZ / "construir_rust.ps1"
+_PS1_CONSTRUIR = CARPETA_SCRIPTS / "construir_rust.ps1"
 
 
 def test_construir_rust_tiene_bom_y_saltos_de_windows() -> None:
@@ -2958,7 +2985,9 @@ def test_zip_lleva_las_ruedas_y_no_target(tmp_path: Path) -> None:
     salida = tmp_path / "salida"
     salida.mkdir()
 
-    with zipfile.ZipFile(_empaquetar(tmp_path / "PROYECTO" / "empaquetar.ps1", salida)) as z:
+    with zipfile.ZipFile(
+        _empaquetar(tmp_path / "PROYECTO" / "scripts" / "empaquetar.ps1", salida)
+    ) as z:
         entradas = z.namelist()
         for nombre, contenido in archivos.items():
             if nombre.startswith("ruedas/"):
@@ -2979,7 +3008,7 @@ def _construir_falso(raiz: Path, codigo_salida: int) -> None:
         "}\r\n"
         "Set-Content -LiteralPath (Join-Path $r 'SHA256SUMS') -Value 'x'\r\n"
     )
-    (raiz / "construir_rust.ps1").write_bytes(b"\xef\xbb\xbf" + cuerpo.encode())
+    (raiz / "scripts" / "construir_rust.ps1").write_bytes(b"\xef\xbb\xbf" + cuerpo.encode())
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="empaquetar.ps1 es de Windows")
@@ -2999,7 +3028,7 @@ def test_empaquetar_recompila_si_el_rust_es_mas_nuevo(tmp_path: Path) -> None:
     salida = tmp_path / "salida"
     salida.mkdir()
 
-    with zipfile.ZipFile(_empaquetar(raiz / "empaquetar.ps1", salida)) as z:
+    with zipfile.ZipFile(_empaquetar(raiz / "scripts" / "empaquetar.ps1", salida)) as z:
         contenidos = {e: z.read(e) for e in z.namelist() if e.startswith("CRUCE_FUZZY/ruedas/")}
     assert any("0.2.0" in e for e in contenidos)
 
@@ -3021,7 +3050,7 @@ def test_empaquetar_falla_sin_poder_compilar(tmp_path: Path) -> None:
             "-ExecutionPolicy",
             "Bypass",
             "-File",
-            raiz / "empaquetar.ps1",
+            raiz / "scripts" / "empaquetar.ps1",
             salida,
         ],
         capture_output=True,
@@ -3039,7 +3068,9 @@ def test_empaquetar_falla_si_tras_compilar_siguen_viejas(tmp_path: Path) -> None
     _proyecto_de_mentira(raiz)
     (raiz / "backend/rust/cruce_xlsx/src/lib.rs").write_bytes(b"// cambiado")
     os.utime(raiz / "backend/rust/cruce_xlsx/src/lib.rs", (time.time() + 500, time.time() + 500))
-    (raiz / "construir_rust.ps1").write_bytes(b"\xef\xbb\xbfparam([string]$Raiz)\r\nexit 0\r\n")
+    (raiz / "scripts" / "construir_rust.ps1").write_bytes(
+        b"\xef\xbb\xbfparam([string]$Raiz)\r\nexit 0\r\n"
+    )
     salida = tmp_path / "salida"
     salida.mkdir()
 
@@ -3050,7 +3081,7 @@ def test_empaquetar_falla_si_tras_compilar_siguen_viejas(tmp_path: Path) -> None
             "-ExecutionPolicy",
             "Bypass",
             "-File",
-            str(raiz / "empaquetar.ps1"),
+            str(raiz / "scripts" / "empaquetar.ps1"),
             str(salida),
         ],
         capture_output=True,
@@ -3252,7 +3283,7 @@ def test_instalacion_cortada_instala_la_rueda_en_el_entorno_aprovechado() -> Non
 
 
 def test_comprobar_mira_el_escritor_de_rust() -> None:
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "comprobar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "comprobar.sh")]
     servicios = _cuerpo_funcion(codigo, "comprobar_servicios")
     (cabecera,) = [linea for linea in servicios if "import cruce_xlsx" in linea]
     assert cabecera.startswith(
@@ -3266,7 +3297,7 @@ def test_comprobar_mira_el_escritor_de_rust() -> None:
 
 
 def test_comprobar_pruebas_mide_la_descarga_con_los_dos_escritores() -> None:
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "comprobar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "comprobar.sh")]
     pruebas = _cuerpo_funcion(codigo, "pasar_pruebas")
     (concurrencia,) = [i for i, linea in enumerate(pruebas) if "--concurrencia" in linea]
     for escritor in ("rust", "xlsxwriter"):
@@ -3284,7 +3315,7 @@ def test_comprobar_pruebas_mide_la_descarga_con_los_dos_escritores() -> None:
 
 
 def test_iniciar_bat_instala_la_rueda_si_esta() -> None:
-    lineas = _texto(RAIZ / "iniciar.bat").splitlines()
+    lineas = _texto(CARPETA_SCRIPTS / "iniciar.bat").splitlines()
     codigo = [linea.strip() for linea in lineas if not linea.strip().upper().startswith("REM")]
     bloqueado = next(i for i, linea in enumerate(codigo) if "requirements-bloqueado.txt" in linea)
     (busca,) = [linea for linea in codigo if "ruedas\\cruce_xlsx-*-win_amd64.whl" in linea]
@@ -3300,13 +3331,13 @@ def test_iniciar_bat_instala_la_rueda_si_esta() -> None:
     fallo = codigo.index(":fallo_rueda")
     assert codigo[fallo + 1].startswith("echo   [AVISO]")
     assert ":rueda_lista" in codigo
-    contenido = (RAIZ / "iniciar.bat").read_bytes()
+    contenido = (CARPETA_SCRIPTS / "iniciar.bat").read_bytes()
     assert contenido.isascii()
     assert contenido.count(b"\n") == contenido.count(b"\r\n")
 
 
 def test_iniciar_sh_instala_la_rueda_en_arm() -> None:
-    codigo = [linea.strip() for linea in _codigo(RAIZ / "iniciar.sh")]
+    codigo = [linea.strip() for linea in _codigo(CARPETA_SCRIPTS / "iniciar.sh")]
     texto = "\n".join(codigo)
     assert 'if [ "$(uname -m)" = aarch64 ]; then' in codigo
     (instala,) = [i for i, linea in enumerate(codigo) if linea.endswith('"$RUEDA"; then')]

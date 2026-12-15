@@ -2,7 +2,8 @@
 chcp 65001 >nul
 setlocal
 title CRUCE_FUZZY
-cd /d "%~dp0"
+REM  La raiz del proyecto, una carpeta por encima de scripts\.
+cd /d "%~dp0.."
 
 REM  Puerto: el que se indique como argumento, o si no se indica ninguno, uno
 REM  al azar y libre (distinto en cada ejecucion, no siempre el mismo 8000).

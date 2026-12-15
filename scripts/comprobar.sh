@@ -4,10 +4,10 @@ set -euo pipefail
 # pasa las pruebas y mide el rendimiento en ella.
 #
 # Uso, desde la carpeta del .zip o desde /opt/cruce_fuzzy:
-#     sudo bash comprobar.sh             el servicio, Caddy, la copia diaria,
+#     sudo bash scripts/comprobar.sh             el servicio, Caddy, la copia diaria,
 #                                        https, el certificado, el registro de
 #                                        actividad (frente a las copias) y el reloj
-#     sudo bash comprobar.sh --pruebas   además, la suite de pruebas, lo que tarda
+#     sudo bash scripts/comprobar.sh --pruebas   además, la suite de pruebas, lo que tarda
 #                                        comprobar una contraseña, el benchmark y
 #                                        la medida de las dos colas de tareas y la
 #                                        descarga .xlsx con los dos escritores
@@ -21,8 +21,8 @@ QUE_SE_HACE="La comprobación"
 if [ "${1:-}" = "--pruebas" ]; then
     REPETIR_CON="--pruebas"
 fi
-# shellcheck source=despliegue/comun.sh
-source "$(dirname "${BASH_SOURCE[0]}")/despliegue/comun.sh"
+# shellcheck source=../despliegue/comun.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../despliegue/comun.sh"
 
 umask 022
 DIR_PRUEBAS=/opt/cruce_fuzzy-pruebas
@@ -100,7 +100,7 @@ comprobar_servicios() {
     else
         # Riesgo aceptado (5-12-2026): los backports de Debian sólo traen Caddy 2.11 para
         # amd64; en la Pi (arm64) se sigue con el intercambio clásico. Nota, no falla.
-        nota "Caddy $(version_caddy) no hace intercambio de claves poscuántico en la red local (hace falta la $CADDY_POSCUANTICO o posterior, de los backports de Debian; para arm64 todavía no está). Si llega a estar, se instala con: sudo bash instalar.sh"
+        nota "Caddy $(version_caddy) no hace intercambio de claves poscuántico en la red local (hace falta la $CADDY_POSCUANTICO o posterior, de los backports de Debian; para arm64 todavía no está). Si llega a estar, se instala con: sudo bash scripts/instalar.sh"
     fi
     if systemctl is-active --quiet "$TEMPORIZADOR" && systemctl is-enabled --quiet "$TEMPORIZADOR"; then
         bien "La copia diaria de la base está programada."
@@ -118,7 +118,7 @@ comprobar_servicios() {
     if [ -f "$DIR_CODIGO/venv/$MARCA_VENV" ]; then
         bien "La instalación de $DIR_CODIGO está completa."
     else
-        mal "La instalación de $DIR_CODIGO no está completa. Ejecute: sudo bash instalar.sh"
+        mal "La instalación de $DIR_CODIGO no está completa. Ejecute: sudo bash scripts/instalar.sh"
     fi
     # Como el servicio (como_cruce): que la aplicación pueda cargar el escritor de Rust.
     if como_cruce "$DIR_CODIGO/venv/bin/python" -c 'import cruce_xlsx' >/dev/null 2>&1; then
@@ -126,10 +126,10 @@ comprobar_servicios() {
     else
         mal "El escritor .xlsx rápido (Rust) no está instalado o no carga: la aplicación \
 funciona, pero las descargas .xlsx salen más lentas (con xlsxwriter). Repita sudo bash \
-actualizar.sh con un .zip que lleve la carpeta ruedas/."
+scripts/actualizar.sh con un .zip que lleve la carpeta ruedas/."
     fi
     if [ -f "$DIR_ANTERIOR/venv/$MARCA_VENV" ]; then
-        nota "Hay una versión anterior en $DIR_ANTERIOR (sudo bash actualizar.sh --volver)."
+        nota "Hay una versión anterior en $DIR_ANTERIOR (sudo bash scripts/actualizar.sh --volver)."
     fi
 }
 
@@ -154,7 +154,7 @@ y mire: sudo journalctl -u cruce-fuzzy -n 50 y sudo journalctl -u cruce-fuzzy-ca
         bien "Por http (sin la s) no se ofrece la aplicación: se redirige a https."
     else
         mal "Por http://$ip/ $(respuesta "$codigo" "$sin_respuesta"), y debería redirigir a \
-https. Vuelva a ejecutar: sudo bash instalar.sh (rehace la configuración de Caddy)."
+https. Vuelva a ejecutar: sudo bash scripts/instalar.sh (rehace la configuración de Caddy)."
     fi
     codigo="$(curl --silent --output /dev/null --max-time 5 --write-out '%{http_code}' \
         "http://$ip/certificado-oficina.crt" 2>/dev/null || true)"
@@ -162,7 +162,7 @@ https. Vuelva a ejecutar: sudo bash instalar.sh (rehace la configuración de Cad
         bien "El certificado se descarga en http://$ip/certificado-oficina.crt"
     else
         mal "El certificado no se descarga en http://$ip/certificado-oficina.crt: \
-$(respuesta "$codigo" "$sin_respuesta"). Vuelva a ejecutar: sudo bash instalar.sh"
+$(respuesta "$codigo" "$sin_respuesta"). Vuelva a ejecutar: sudo bash scripts/instalar.sh"
     fi
 
     # Lo de arriba se pregunta desde la propia Raspberry: no pasa por el cortafuegos.
@@ -182,7 +182,7 @@ $(respuesta "$codigo" "$sin_respuesta"). Vuelva a ejecutar: sudo bash instalar.s
         bien "La autoridad de Caddy está en su carpeta privada ($DIR_ESTADO_CADDY_PRIVADO)."
     elif [ -d "$DIR_ESTADO_CADDY" ]; then
         mal "La autoridad de Caddy sigue en $DIR_ESTADO_CADDY, al alcance del usuario caddy \
-(el del Caddy del sistema). Actualice con: sudo bash actualizar.sh (systemd la pasa a la \
+(el del Caddy del sistema). Actualice con: sudo bash scripts/actualizar.sh (systemd la pasa a la \
 carpeta privada sin cambiarla)."
     fi
     if [ -f "$RAIZ_CADDY" ] && huella="$(huella_certificado)"; then
@@ -192,7 +192,7 @@ carpeta privada sin cambiarla)."
             bien "El certificado que descargan los PCs es el que usa Caddy."
         else
             mal "El certificado que descargan los PCs ($CERTIFICADO_PUBLICO) no es el que usa \
-Caddy. Vuelva a ejecutar: sudo bash instalar.sh (lo copia de nuevo)."
+Caddy. Vuelva a ejecutar: sudo bash scripts/instalar.sh (lo copia de nuevo)."
         fi
     else
         mal "No se encuentra el certificado raíz de Caddy ($RAIZ_CADDY). Mire: sudo journalctl -u cruce-fuzzy-caddy -n 50"
@@ -217,7 +217,7 @@ comprobar_actividad() {
     elif [ "$resultado" -eq 0 ]; then
         bien "El registro de actividad está íntegro (todavía no hay copias con las que compararlo)."
     elif [ "$resultado" -eq 3 ]; then
-        nota "Todavía no hay base de usuarios, ni registro de actividad que comprobar: se crean con el primer administrador (sudo bash instalar.sh lo pide al final)."
+        nota "Todavía no hay base de usuarios, ni registro de actividad que comprobar: se crean con el primer administrador (sudo bash scripts/instalar.sh lo pide al final)."
     else
         mal "El registro de actividad no cuadra (arriba). Puede haberse tocado fuera de la \
 aplicación: no borre las copias de $DIR_RESPALDOS y avise a quien instaló la Raspberry. \
@@ -249,7 +249,7 @@ comprobar_tunel() {
     if [ ! -f "$TOKEN_TUNEL" ] && [ -z "$conector" ]; then
         # Sin túnel no hay registro que mirar: no se cita uno que no existe.
         ver_registro=""
-        mal "Hay un nombre de fuera guardado ($DOMINIO_TUNEL) pero ningún túnel: ni el de CRUCE_FUZZY (no hay token) ni uno de otro proyecto activado o en marcha. Desde fuera no se puede entrar. Si se quitó a propósito, borre también ese archivo (sudo rm $DOMINIO_TUNEL; README, «Cambiar el token o quitar el túnel»); si no, vuelva a ejecutar sudo bash instalar.sh (o ponga en marcha el túnel del otro proyecto)."
+        mal "Hay un nombre de fuera guardado ($DOMINIO_TUNEL) pero ningún túnel: ni el de CRUCE_FUZZY (no hay token) ni uno de otro proyecto activado o en marcha. Desde fuera no se puede entrar. Si se quitó a propósito, borre también ese archivo (sudo rm $DOMINIO_TUNEL; README, «Cambiar el token o quitar el túnel»); si no, vuelva a ejecutar sudo bash scripts/instalar.sh (o ponga en marcha el túnel del otro proyecto)."
     fi
     if [ -n "$conector" ]; then
         # El conector es de otro proyecto: su /ready no es cosa nuestra. Lo que prueba el
@@ -267,7 +267,7 @@ comprobar_tunel() {
         if ! systemctl is-active --quiet "$SERVICIO_TUNEL"; then
             mal "El túnel de Cloudflare no está en marcha. Mire por qué con: sudo journalctl -u cruce-fuzzy-tunel -n 50"
         elif ! tunel_con_metricas; then
-            nota "El túnel está en marcha, pero la versión instalada no deja comprobar si conectó con Cloudflare. Para tenerlo: sudo bash actualizar.sh (desde el .zip nuevo)."
+            nota "El túnel está en marcha, pero la versión instalada no deja comprobar si conectó con Cloudflare. Para tenerlo: sudo bash scripts/actualizar.sh (desde el .zip nuevo)."
         elif ! command -v ss >/dev/null 2>&1; then
             mal "$TEXTO_SIN_SS"
         elif tunel_conectado 10; then
@@ -278,14 +278,14 @@ comprobar_tunel() {
         # El conector propio se actualiza con apt (unattended-upgrades): sin la lista del
         # repositorio, se queda en la versión instalada y Cloudflare acaba rechazándola.
         if ! hay_lista_cloudflare; then
-            mal "No hay ninguna lista activa del repositorio de Cloudflare (pkg.cloudflare.com/cloudflared) en /etc/apt/sources.list.d: cloudflared ya no se actualizará, y Cloudflare deja de admitir las versiones de más de un año. Para reponerla, vuelva a ejecutar: sudo bash instalar.sh (conteste «s» al túnel; el token guardado se conserva)."
+            mal "No hay ninguna lista activa del repositorio de Cloudflare (pkg.cloudflare.com/cloudflared) en /etc/apt/sources.list.d: cloudflared ya no se actualizará, y Cloudflare deja de admitir las versiones de más de un año. Para reponerla, vuelva a ejecutar: sudo bash scripts/instalar.sh (conteste «s» al túnel; el token guardado se conserva)."
         fi
     fi
     if [ -f "$DOMINIO_TUNEL" ]; then
         dominio="$(head -n 1 "$DOMINIO_TUNEL" | tr -d '[:space:]' || true)"
     fi
     if [ -z "$dominio" ]; then
-        mal "No se encuentra el dominio del túnel ($DOMINIO_TUNEL). Vuelva a ejecutar: sudo bash instalar.sh"
+        mal "No se encuentra el dominio del túnel ($DOMINIO_TUNEL). Vuelva a ejecutar: sudo bash scripts/instalar.sh"
     else
         # Sin código de Access y sin seguir la redirección (nada de -L): hay que ver la
         # primera respuesta, que debe ser la de Access y no la de la aplicación.
@@ -438,17 +438,17 @@ con_pruebas=no
 case "${1:-}" in
     "")
         if [ "$#" -gt 0 ]; then
-            fallar "No se entiende el argumento vacío. Uso: sudo bash comprobar.sh [--pruebas]"
+            fallar "No se entiende el argumento vacío. Uso: sudo bash scripts/comprobar.sh [--pruebas]"
         fi
         ;;
     --pruebas)
         if [ "$#" -gt 1 ]; then
-            fallar "Sobra «$2». Uso: sudo bash comprobar.sh --pruebas"
+            fallar "Sobra «$2». Uso: sudo bash scripts/comprobar.sh --pruebas"
         fi
         con_pruebas=si
         ;;
     *)
-        fallar "No se entiende «$1». Uso: sudo bash comprobar.sh, o sudo bash comprobar.sh \
+        fallar "No se entiende «$1». Uso: sudo bash scripts/comprobar.sh, o sudo bash scripts/comprobar.sh \
 --pruebas para pasar además las pruebas y medir el rendimiento."
         ;;
 esac
@@ -457,7 +457,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 if [ ! -f "$ARCHIVO_ENTORNO" ]; then
     fallar "No hay ninguna instalación (faltan los ajustes, $ARCHIVO_ENTORNO). Para \
-instalar: sudo bash instalar.sh"
+instalar: sudo bash scripts/instalar.sh"
 fi
 
 comprobar_servicios
