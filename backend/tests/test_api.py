@@ -1156,7 +1156,7 @@ def test_tarea_inexistente(cliente: TestClient) -> None:
 def test_los_registros_no_contienen_datos(
     cliente: TestClient, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    secreto = "VALORSECRETO123"
+    secreto = "VALORSECRETO123"  # gitleaks:allow (un dato de mentira)
     ruta = escribir_csv(tmp_path / "confidencial.csv", [["NOMBRE"], [secreto], ["Otro"]])
     sesion = crear_sesion(cliente)
 

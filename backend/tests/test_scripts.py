@@ -3322,3 +3322,158 @@ def test_iniciar_sh_instala_la_rueda_en_arm() -> None:
     assert len(avisos) == 3  # sin rueda, si no instala y en otra máquina
     assert all("Se sigue." in aviso for aviso in avisos)
     assert not any(linea.startswith("fallar") and "rueda" in linea for linea in codigo)
+
+
+# --- actualizar-publico.ps1 ------------------------------------------------------------
+
+ACTUALIZAR_PUBLICO = RAIZ / "actualizar-publico.ps1"
+
+
+def _git(carpeta: Path, *argumentos: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(carpeta), *argumentos],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout
+
+
+def _repos_de_mentira(tmp_path: Path) -> tuple[Path, Path]:
+    """Un privado con docs/privado (su lista y una nota) y el script, y un público
+    (desnudo) con un commit viejo que tiene un archivo que el privado ya no tiene."""
+    privado = tmp_path / "privado"
+    (privado / "docs" / "privado").mkdir(parents=True)
+    (privado / "README.md").write_text("# Versión nueva\n", encoding="utf-8")
+    (privado / ".gitattributes").write_text("docs/privado export-ignore\n", encoding="utf-8")
+    (privado / "docs" / "privado" / "vigilar-publico.txt").write_text(
+        "# lo privado\n10\\.20\\.30\\.40\n", encoding="utf-8"
+    )
+    (privado / "docs" / "privado" / "nota.md").write_text("Pi en 10.20.30.40\n", encoding="utf-8")
+    shutil.copy2(ACTUALIZAR_PUBLICO, privado / ACTUALIZAR_PUBLICO.name)
+    _git(privado, "init", "-q", "-b", "main")
+    _git(privado, "add", "-A")
+    _git(privado, "commit", "-q", "-m", "privado")
+
+    publico = tmp_path / "publico.git"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(publico))
+    semilla = tmp_path / "semilla"
+    _git(tmp_path, "clone", "-q", str(publico), str(semilla))
+    (semilla / "README.md").write_text("# Versión vieja\n", encoding="utf-8")
+    (semilla / "borrado.txt").write_text("ya no está en el privado\n", encoding="utf-8")
+    _git(semilla, "add", "-A")
+    _git(semilla, "commit", "-q", "-m", "primera versión pública")
+    _git(semilla, "push", "-q", "origin", "HEAD:main")
+    return privado, publico
+
+
+def _actualizar_publico(
+    privado: Path, publico: Path, *opciones: str
+) -> subprocess.CompletedProcess[str]:
+    entorno = dict(os.environ)
+    for clave, valor in (("NAME", "Prueba"), ("EMAIL", "prueba@ejemplo.invalid")):
+        entorno[f"GIT_AUTHOR_{clave}"] = valor
+        entorno[f"GIT_COMMITTER_{clave}"] = valor
+    return subprocess.run(
+        [
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(privado / ACTUALIZAR_PUBLICO.name),
+            "-Remoto",
+            str(publico),
+            *opciones,
+        ],
+        env=entorno,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=180,
+        check=False,
+    )
+
+
+def _commits(publico: Path) -> int:
+    return int(_git(publico, "rev-list", "--count", "main").strip())
+
+
+def test_actualizar_publico_es_un_ps1_de_windows() -> None:
+    """Con BOM y saltos de Windows (como los demás .ps1), sin contraseñas, y sin la lista
+    de lo privado escrita dentro: el script también se publica."""
+    contenido = ACTUALIZAR_PUBLICO.read_bytes()
+    assert contenido.startswith(b"\xef\xbb\xbf")
+    assert b"\n" not in contenido.replace(b"\r\n", b"")
+    texto = contenido.decode("utf-8-sig")
+    assert "vigilar-publico.txt" in texto
+    assert "archive" in texto
+    assert not re.search(r"(?i)password|contrase\w*\s*=", texto)
+    lista = RAIZ / "docs" / "privado" / "vigilar-publico.txt"
+    if lista.exists():
+        for patron in lista.read_text(encoding="utf-8").splitlines():
+            if patron.strip() and not patron.lstrip().startswith("#"):
+                assert not re.search(patron, texto, re.IGNORECASE), "el script cita lo privado"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="actualizar-publico.ps1 es de Windows")
+def test_actualizar_publico_sin_subir_no_cambia_nada(tmp_path: Path) -> None:
+    privado, publico = _repos_de_mentira(tmp_path)
+    resultado = _actualizar_publico(privado, publico)
+    assert resultado.returncode == 0, resultado.stdout + resultado.stderr
+    assert "repita con -Subir" in resultado.stdout
+    assert "README.md" in resultado.stdout
+    assert _commits(publico) == 1
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="actualizar-publico.ps1 es de Windows")
+def test_actualizar_publico_sube_sin_lo_privado(tmp_path: Path) -> None:
+    """Un commit más encima del público, con lo del privado y sin docs/privado; lo que el
+    privado ya no tiene desaparece. Repetido sin cambios, no hace otro commit."""
+    privado, publico = _repos_de_mentira(tmp_path)
+    resultado = _actualizar_publico(privado, publico, "-Subir")
+    assert resultado.returncode == 0, resultado.stdout + resultado.stderr
+    assert _commits(publico) == 2
+    archivos = set(_git(publico, "ls-tree", "-r", "--name-only", "main").split())
+    assert archivos == {".gitattributes", "README.md", "actualizar-publico.ps1"}
+    assert _git(publico, "show", "main:README.md") == "# Versión nueva\n"
+    version = _git(privado, "rev-parse", "--short", "HEAD").strip()
+    assert version in _git(publico, "log", "-1", "--format=%s", "main")
+
+    otra = _actualizar_publico(privado, publico, "-Subir")
+    assert otra.returncode == 0, otra.stdout + otra.stderr
+    assert "No hay nada que subir" in otra.stdout
+    assert _commits(publico) == 2
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="actualizar-publico.ps1 es de Windows")
+def test_actualizar_publico_no_sube_lo_de_la_lista(tmp_path: Path) -> None:
+    """Un archivo con lo que dice la lista privada: no sube nada, y dice el archivo y la
+    línea sin repetir el texto."""
+    privado, publico = _repos_de_mentira(tmp_path)
+    (privado / "notas.md").write_text("uno\nla Pi está en 10.20.30.40\n", encoding="utf-8")
+    _git(privado, "add", "-A")
+    _git(privado, "commit", "-q", "-m", "se coló la IP")
+    resultado = _actualizar_publico(privado, publico, "-Subir")
+    assert resultado.returncode == 1
+    assert "notas.md, línea 2" in resultado.stdout
+    assert "10.20.30.40" not in resultado.stdout + resultado.stderr
+    assert _commits(publico) == 1
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="actualizar-publico.ps1 es de Windows")
+def test_actualizar_publico_exige_el_arbol_limpio_y_la_lista(tmp_path: Path) -> None:
+    privado, publico = _repos_de_mentira(tmp_path)
+    (privado / "README.md").write_text("# Sin commit\n", encoding="utf-8")
+    sucio = _actualizar_publico(privado, publico, "-Subir")
+    assert sucio.returncode == 1
+    assert "cambios sin commit" in sucio.stdout
+    _git(privado, "checkout", "--", "README.md")
+
+    (privado / "docs" / "privado" / "vigilar-publico.txt").unlink()
+    _git(privado, "commit", "-q", "-am", "sin lista")
+    sin_lista = _actualizar_publico(privado, publico, "-Subir")
+    assert sin_lista.returncode == 1
+    assert "vigilar-publico.txt" in sin_lista.stdout
+    assert _commits(publico) == 1
