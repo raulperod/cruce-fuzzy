@@ -1,0 +1,44 @@
+# Servicio de CRUCE_FUZZY. Lo instala instalar.sh en /etc/systemd/system.
+# No se edita aquí en la Raspberry: actualizar.sh lo vuelve a copiar. Los
+# ajustes van en /etc/cruce_fuzzy/entorno, que no se toca al actualizar.
+#
+# Escucha sólo en 127.0.0.1: los PCs de la oficina entran por Caddy (https).
+# --proxy-headers con --forwarded-allow-ips 127.0.0.1: sólo se cree a Caddy
+# cuando dice que la petición llegó por https, no a otro equipo de la red.
+
+[Unit]
+Description=CRUCE_FUZZY (cruce y consolidación de archivos de la oficina)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=cruce
+Group=cruce
+WorkingDirectory=/opt/cruce_fuzzy/backend
+EnvironmentFile=/etc/cruce_fuzzy/entorno
+# El código está en /opt, de sólo lectura para el servicio: sin cachés .pyc.
+Environment=PYTHONDONTWRITEBYTECODE=1
+# Las subidas de más de 1 MB pasan por un archivo temporal. Con PrivateTmp, /tmp
+# está en RAM y contaría para MemoryMax: van al disco, aparte de las sesiones.
+Environment=TMPDIR=/var/lib/cruce_fuzzy/tmp
+ExecStart=/opt/cruce_fuzzy/venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1
+Restart=on-failure
+RestartSec=5
+# Al parar, la aplicación espera como mucho 20 s a escribir los apuntes pendientes del
+# registro de actividad (ColaApuntes.cerrar) y después cierra la base. Este tope, el de
+# systemd por defecto, deja margen de sobra; si se baja, que siga por encima de 20 s.
+TimeoutStopSec=90
+
+# Endurecido: sólo puede escribir en sus datos y temporales.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/cruce_fuzzy
+UMask=0077
+# Que un cruce desbocado no tumbe la Raspberry entera (el proceso medido: 550 MB).
+MemoryMax=6G
+
+[Install]
+WantedBy=multi-user.target

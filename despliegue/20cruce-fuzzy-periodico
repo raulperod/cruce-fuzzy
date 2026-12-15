@@ -1,0 +1,8 @@
+// Frecuencia de las actualizaciones automáticas de CRUCE_FUZZY. Lo instala
+// instalar.sh en /etc/apt/apt.conf.d/ (junto con 52cruce-fuzzy-actualizaciones,
+// que dice qué se actualiza y cuándo se reinicia).
+// No se edita aquí en la Raspberry: instalar.sh lo vuelve a copiar (actualizar.sh no).
+//
+// Cada día (el «1» son días): refrescar la lista de paquetes e instalar lo pendiente.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";

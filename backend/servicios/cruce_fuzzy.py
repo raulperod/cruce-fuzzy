@@ -1,0 +1,550 @@
+"""Cruce difuso entre dos columnas de texto.
+
+Estrategia de rendimiento (el tiempo de ejecución es el requisito prioritario):
+
+1. **Deduplicar antes de comparar.** Las filas se reducen a sus valores únicos
+   normalizados con el diccionario de un ``pl.Enum``, sin ningún ``join``. En
+   datos reales de padrón esto reduce el trabajo varias veces, y el coste de la
+   comparación es *cuadrático*, así que la reducción se nota al cuadrado.
+2. **Matriz vectorizada.** ``rapidfuzz.process.cdist`` con ``workers=-1`` y
+   ``dtype=np.uint8``; el máximo por fila se obtiene con numpy. Nunca se recorre
+   fila a fila en Python.
+3. **Bloques de consultas** para acotar la memoria (2 000 x n_opciones bytes) y
+   poder informar del progreso.
+
+No hay preselección aproximada de candidatos. Se implementó (TF-IDF de n-gramas
+de caracteres + vecinos más cercanos) y se midió: resultó **el doble de lenta**
+que la matriz completa, porque la búsqueda de vecinos con vectores dispersos
+también es cuadrática, y además perdía coincidencias. Las cifras están en el
+README. El resultado de este módulo es, por tanto, siempre exacto.
+
+Reglas de emparejamiento:
+
+* Para cada fila de A se toma la mejor coincidencia de B; si la puntuación
+  alcanza el umbral es ``CRUZADO``, si no ``SIN_CRUCE``.
+* Los empates se resuelven de forma determinista por el menor índice de B.
+* Si varias filas de B comparten el valor ganador se devuelve la **primera
+  aparición**.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+import polars as pl
+from rapidfuzz import fuzz, process
+
+from errores import ColumnaSinDatos, ConfiguracionInvalida
+from servicios.normalizacion import (
+    OpcionesNormalizacion,
+    a_texto,
+    normalizar_serie,
+)
+
+ESTADO_CRUZADO = "CRUZADO"
+ESTADO_SIN_CRUCE = "SIN_CRUCE"
+
+ALGORITMOS: dict[str, Callable[..., float]] = {
+    "ratio": fuzz.ratio,
+    "partial_ratio": fuzz.partial_ratio,
+    "token_sort_ratio": fuzz.token_sort_ratio,
+    "token_set_ratio": fuzz.token_set_ratio,
+    "WRatio": fuzz.WRatio,
+}
+
+DESCRIPCION_ALGORITMOS: dict[str, str] = {
+    "ratio": (
+        "Compara los textos carácter a carácter. Estricto con el orden: "
+        "'Juan Pérez' y 'Pérez Juan' puntúan bajo."
+    ),
+    "partial_ratio": (
+        "Busca el mejor fragmento coincidente. Útil cuando un texto está "
+        "contenido en el otro: 'Pérez' dentro de 'Juan Pérez López'."
+    ),
+    "token_sort_ratio": (
+        "Ordena alfabéticamente las palabras antes de comparar. Es la opción "
+        "recomendada para nombres: tolera el orden alterado."
+    ),
+    "token_set_ratio": (
+        "Compara el conjunto de palabras ignorando repeticiones y sobrantes. "
+        "Muy tolerante: puede generar coincidencias de más."
+    ),
+    "WRatio": (
+        "Combina varias estrategias y elige la mejor. Equilibrado cuando los "
+        "textos tienen longitudes muy distintas."
+    ),
+}
+
+# Comparaciones por segundo medidas con `tests/benchmark.py` (nombres de unas
+# 35 letras, token_sort_ratio, todos los núcleos). Sirve para avisar al usuario
+# de cuánto va a tardar un cruce antes de lanzarlo; no afecta al resultado.
+COMPARACIONES_POR_SEGUNDO = 150_000_000
+
+
+@dataclass(frozen=True)
+class ConfiguracionCruce:
+    """Parámetros del cruce."""
+
+    umbral: int = 85
+    algoritmo: str = "token_sort_ratio"
+    normalizacion: OpcionesNormalizacion = field(default_factory=OpcionesNormalizacion)
+    permitir_multiples: bool = True
+    tamano_bloque: int = 2_000
+
+    def validar(self) -> None:
+        if not 0 <= self.umbral <= 100:
+            raise ConfiguracionInvalida("El umbral de similitud debe estar entre 0 y 100.")
+        if self.algoritmo not in ALGORITMOS:
+            raise ConfiguracionInvalida(
+                f"El algoritmo '{self.algoritmo}' no existe.",
+                detalle="opciones: " + ", ".join(ALGORITMOS),
+            )
+        if self.tamano_bloque < 1:
+            raise ConfiguracionInvalida("El tamaño de bloque debe ser al menos 1.")
+
+
+def estimar_segundos(unicos_a: int, unicos_b: int) -> float:
+    """Estimación del tiempo de comparación a partir de los valores únicos."""
+    return unicos_a * unicos_b / COMPARACIONES_POR_SEGUNDO
+
+
+@dataclass
+class EstadisticasCruce:
+    """Cifras del cruce, para el resumen final."""
+
+    filas_a: int = 0
+    filas_b: int = 0
+    cruzadas: int = 0
+    sin_cruce: int = 0
+    unicos_a: int = 0
+    unicos_b: int = 0
+    unicos_normalizados_a: int = 0
+    unicos_normalizados_b: int = 0
+    vacios_a: int = 0
+    vacios_b: int = 0
+    comparaciones: int = 0
+    desplazadas_uno_a_uno: int = 0
+    segundos_preparacion: float = 0.0
+    segundos_comparacion: float = 0.0
+    segundos_resolucion: float = 0.0
+    segundos_total: float = 0.0
+
+    @property
+    def porcentaje_cruce(self) -> float:
+        if self.filas_a == 0:
+            return 0.0
+        return round(self.cruzadas * 100 / self.filas_a, 2)
+
+    def como_dict(self) -> dict[str, Any]:
+        datos: dict[str, Any] = dict(self.__dict__)
+        datos["porcentaje_cruce"] = self.porcentaje_cruce
+        for clave, valor in datos.items():
+            if isinstance(valor, float):
+                datos[clave] = round(valor, 3)
+        return datos
+
+
+@dataclass
+class ResultadoCruce:
+    """Tabla ligera del cruce, sin materializar las columnas de salida."""
+
+    tabla: pl.DataFrame  # indice_a, indice_b, puntuacion, estado, valor_comparado_b
+    estadisticas: EstadisticasCruce
+    # Con qué se hizo: el filtro «dudosas» necesita el umbral y el mejor
+    # candidato de las filas sin cruce, el algoritmo y la limpieza.
+    config: ConfiguracionCruce = field(default_factory=ConfiguracionCruce)
+    columna_a: str = ""
+    columna_b: str = ""
+    # El lado B ya preparado para el mejor candidato de la vista previa, con la huella
+    # del archivo del que salió (lo pone y lo comprueba quien llama): preparar B en cada
+    # página era la mitad de su tiempo (0,12 de 0,25 s con 100 000 filas).
+    candidatos_b: tuple[object, CandidatosB] | None = field(default=None, repr=False, compare=False)
+
+
+@dataclass
+class LadoPreparado:
+    """Una columna reducida a sus valores únicos normalizados."""
+
+    crudos: pl.Series  # valor original por fila (como texto)
+    id_norm_por_fila: np.ndarray  # índice del texto normalizado, por fila
+    textos: list[str]  # textos normalizados únicos
+    unicos_crudos: int
+
+
+CallbackProgreso = Callable[[str, int, int], None]
+
+
+def todos_los_nucleos() -> int:
+    """Los hilos de cada bloque por defecto: ``-1``, todos los núcleos (rapidfuzz).
+
+    Pública porque también es el valor por defecto de ``duplicados``. Las rutas
+    pasan en su lugar ``servicios.tareas.hilos_para_un_bloque``, que reparte los
+    núcleos entre los trabajos pesados en marcha.
+    """
+    return -1
+
+
+# ---------------------------------------------------------------------------
+# Preparación
+# ---------------------------------------------------------------------------
+
+
+def preparar_lado(serie: pl.Series, opciones: OpcionesNormalizacion) -> LadoPreparado:
+    """Reduce una columna a (valor por fila -> índice de texto normalizado único).
+
+    Se apoya en ``pl.Enum``: al declarar las categorías explícitamente,
+    ``to_physical`` devuelve la posición de cada valor dentro de la lista de
+    únicos, de modo que la deduplicación y el mapeo inverso son una única pasada
+    sin ningún ``join``.
+
+    (No se usa ``Categorical``: en polars 1.x sus categorías viven en una caché
+    global compartida entre series, así que los códigos no serían locales.)
+    """
+    crudos = a_texto(serie)
+    if len(crudos) == 0:
+        return LadoPreparado(crudos, np.empty(0, dtype=np.int64), [], 0)
+
+    unicos_crudos = crudos.unique(maintain_order=True)
+    codigo_por_fila = (
+        crudos.cast(pl.Enum(unicos_crudos)).to_physical().to_numpy().astype(np.int64, copy=False)
+    )
+
+    normalizados = normalizar_serie(unicos_crudos, opciones)
+    unicos_normalizados = normalizados.unique(maintain_order=True)
+    id_norm_por_crudo = (
+        normalizados.cast(pl.Enum(unicos_normalizados))
+        .to_physical()
+        .to_numpy()
+        .astype(np.int64, copy=False)
+    )
+    textos = unicos_normalizados.to_list()
+
+    return LadoPreparado(
+        crudos=crudos,
+        id_norm_por_fila=id_norm_por_crudo[codigo_por_fila],
+        textos=[texto or "" for texto in textos],
+        unicos_crudos=len(unicos_crudos),
+    )
+
+
+def indices_no_vacios(textos: list[str]) -> np.ndarray:
+    return np.fromiter(
+        (posicion for posicion, texto in enumerate(textos) if texto),
+        dtype=np.int64,
+        count=sum(1 for texto in textos if texto),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Comparación
+# ---------------------------------------------------------------------------
+
+
+def _comparar_fuerza_bruta(
+    consultas: list[str],
+    opciones: list[str],
+    escala: Callable[..., float],
+    umbral: int,
+    tamano_bloque: int,
+    avisar: Callable[[int], None],
+    hilos_por_bloque: Callable[[], int] = todos_los_nucleos,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Matriz completa por bloques. Devuelve (mejor puntuación, mejor posición).
+
+    ``hilos_por_bloque`` da el ``workers`` de cada bloque y se consulta al empezarlo.
+    """
+    total = len(consultas)
+    mejor_puntuacion = np.zeros(total, dtype=np.uint8)
+    mejor_posicion = np.zeros(total, dtype=np.int64)
+
+    for inicio in range(0, total, tamano_bloque):
+        fin = min(inicio + tamano_bloque, total)
+        matriz = process.cdist(
+            consultas[inicio:fin],
+            opciones,
+            scorer=escala,
+            score_cutoff=umbral,
+            workers=hilos_por_bloque(),
+            dtype=np.uint8,
+        )
+        mejor_puntuacion[inicio:fin] = matriz.max(axis=1)
+        mejor_posicion[inicio:fin] = matriz.argmax(axis=1)
+        avisar(fin)
+
+    return mejor_puntuacion, mejor_posicion
+
+
+# ---------------------------------------------------------------------------
+# Resolución de asignaciones
+# ---------------------------------------------------------------------------
+
+
+def _primera_aparicion(id_norm_por_fila: np.ndarray, total_normalizados: int) -> np.ndarray:
+    """Índice de la primera fila de B que tiene cada texto normalizado."""
+    representante = np.full(total_normalizados, -1, dtype=np.int64)
+    if len(id_norm_por_fila):
+        filas = np.arange(len(id_norm_por_fila), dtype=np.int64)
+        # Asignando en orden inverso, la última escritura es la primera fila.
+        representante[id_norm_por_fila[::-1]] = filas[::-1]
+    return representante
+
+
+def _asignar_uno_a_uno(
+    puntuacion: np.ndarray,
+    id_norm_b: np.ndarray,
+    cruzado: np.ndarray,
+    id_norm_b_por_fila: np.ndarray,
+    total_normalizados_b: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
+    """Asignación uno a uno por puntuación descendente.
+
+    Cuando varias filas de B comparten el mismo texto normalizado, cada una
+    puede absorber una fila de A distinta; se consumen en orden de aparición.
+    Las filas de A que se quedan sin fila de B libre pasan a ``SIN_CRUCE``.
+    """
+    orden_filas = np.argsort(id_norm_b_por_fila, kind="stable")
+    grupos = id_norm_b_por_fila[orden_filas]
+    limites = np.arange(total_normalizados_b, dtype=np.int64)
+    inicios = np.searchsorted(grupos, limites, side="left")
+    finales = np.searchsorted(grupos, limites, side="right")
+    punteros = inicios.copy()
+
+    indice_b = np.full(len(puntuacion), -1, dtype=np.int64)
+    cruzado_final = cruzado.copy()
+    puntuacion_final = puntuacion.copy()
+    desplazadas = 0
+
+    candidatas = np.flatnonzero(cruzado)
+    if len(candidatas):
+        candidatas = candidatas[np.argsort(-puntuacion[candidatas], kind="stable")]
+
+    for fila in candidatas:
+        grupo = id_norm_b[fila]
+        puntero = punteros[grupo]
+        if puntero < finales[grupo]:
+            indice_b[fila] = orden_filas[puntero]
+            punteros[grupo] = puntero + 1
+        else:
+            cruzado_final[fila] = False
+            puntuacion_final[fila] = 0
+            desplazadas += 1
+
+    return indice_b, cruzado_final, puntuacion_final, desplazadas
+
+
+# ---------------------------------------------------------------------------
+# Entrada principal
+# ---------------------------------------------------------------------------
+
+
+def ejecutar_cruce(
+    serie_a: pl.Series,
+    serie_b: pl.Series,
+    config: ConfiguracionCruce | None = None,
+    progreso: CallbackProgreso | None = None,
+    *,
+    hilos_por_bloque: Callable[[], int] = todos_los_nucleos,
+) -> ResultadoCruce:
+    """Cruza ``serie_a`` contra ``serie_b`` y devuelve una fila por fila de A.
+
+    ``hilos_por_bloque`` da los hilos (``workers`` de rapidfuzz) de cada bloque. Por
+    defecto todos los núcleos, como siempre; la medición de la concurrencia
+    (``benchmark.py --concurrencia``) lo cambia para comparar las dos opciones de
+    núcleos de la spec de las dos colas (§5.2). El resultado no depende de él.
+    """
+    config = config or ConfiguracionCruce()
+    config.validar()
+    inicio_total = time.perf_counter()
+
+    def avisar(fase: str, hechas: int, total: int) -> None:
+        if progreso is not None:
+            progreso(fase, hechas, total)
+
+    if len(serie_a) == 0:
+        raise ColumnaSinDatos("La columna seleccionada del Archivo A no tiene ninguna fila.")
+
+    # --- Preparación ------------------------------------------------------
+    marca = time.perf_counter()
+    avisar("preparando", 0, len(serie_a))
+    lado_a = preparar_lado(serie_a, config.normalizacion)
+    lado_b = preparar_lado(serie_b, config.normalizacion)
+    segundos_preparacion = time.perf_counter() - marca
+
+    validos_a = indices_no_vacios(lado_a.textos)
+    validos_b = indices_no_vacios(lado_b.textos)
+    consultas = [lado_a.textos[posicion] for posicion in validos_a]
+    opciones = [lado_b.textos[posicion] for posicion in validos_b]
+
+    estadisticas = EstadisticasCruce(
+        filas_a=len(serie_a),
+        filas_b=len(serie_b),
+        unicos_a=lado_a.unicos_crudos,
+        unicos_b=lado_b.unicos_crudos,
+        unicos_normalizados_a=len(lado_a.textos),
+        unicos_normalizados_b=len(lado_b.textos),
+        vacios_a=int(np.count_nonzero(np.isin(lado_a.id_norm_por_fila, _vacios(lado_a.textos)))),
+        vacios_b=int(np.count_nonzero(np.isin(lado_b.id_norm_por_fila, _vacios(lado_b.textos)))),
+        segundos_preparacion=segundos_preparacion,
+    )
+
+    # --- Comparación ------------------------------------------------------
+    mejor_puntuacion_norm = np.zeros(len(lado_a.textos), dtype=np.uint8)
+    mejor_id_norm_b = np.full(len(lado_a.textos), -1, dtype=np.int64)
+    marca = time.perf_counter()
+
+    if consultas and opciones:
+        escala = ALGORITMOS[config.algoritmo]
+        total_consultas = len(consultas)
+
+        def avisar_comparacion(hechas: int) -> None:
+            avisar("comparando", hechas, total_consultas)
+
+        puntuaciones, posiciones = _comparar_fuerza_bruta(
+            consultas,
+            opciones,
+            escala,
+            config.umbral,
+            config.tamano_bloque,
+            avisar_comparacion,
+            hilos_por_bloque,
+        )
+        estadisticas.comparaciones = total_consultas * len(opciones)
+
+        mejor_puntuacion_norm[validos_a] = puntuaciones
+        mejor_id_norm_b[validos_a] = validos_b[posiciones]
+    else:
+        avisar("comparando", len(consultas), max(len(consultas), 1))
+
+    estadisticas.segundos_comparacion = time.perf_counter() - marca
+
+    # --- Resolución -------------------------------------------------------
+    marca = time.perf_counter()
+    avisar("resolviendo", 0, len(serie_a))
+    puntuacion_fila = mejor_puntuacion_norm[lado_a.id_norm_por_fila]
+    id_norm_b_fila = mejor_id_norm_b[lado_a.id_norm_por_fila]
+    cruzado = (puntuacion_fila >= config.umbral) & (id_norm_b_fila >= 0)
+
+    if config.permitir_multiples:
+        representante = _primera_aparicion(lado_b.id_norm_por_fila, len(lado_b.textos))
+        indice_b = np.where(cruzado, representante[np.maximum(id_norm_b_fila, 0)], -1)
+        cruzado = cruzado & (indice_b >= 0)
+        puntuacion_fila = np.where(cruzado, puntuacion_fila, 0).astype(np.uint8)
+    else:
+        indice_b, cruzado, puntuacion_fila, desplazadas = _asignar_uno_a_uno(
+            puntuacion_fila,
+            id_norm_b_fila,
+            cruzado,
+            lado_b.id_norm_por_fila,
+            len(lado_b.textos),
+        )
+        estadisticas.desplazadas_uno_a_uno = desplazadas
+
+    indice_b = np.where(cruzado, indice_b, -1)
+    estadisticas.cruzadas = int(np.count_nonzero(cruzado))
+    estadisticas.sin_cruce = int(len(serie_a) - estadisticas.cruzadas)
+
+    tabla = _construir_tabla(lado_b.crudos, indice_b, puntuacion_fila, cruzado)
+    estadisticas.segundos_resolucion = time.perf_counter() - marca
+    estadisticas.segundos_total = time.perf_counter() - inicio_total
+    avisar("resolviendo", len(serie_a), len(serie_a))
+
+    return ResultadoCruce(tabla=tabla, estadisticas=estadisticas, config=config)
+
+
+@dataclass
+class CandidatosB:
+    """El lado B listo para buscar el mejor candidato: sus textos normalizados no
+    vacíos, la fila de B de cada uno y los valores de B como texto (para mostrarlos)."""
+
+    opciones: list[str]
+    filas: np.ndarray
+    textos_b: list[str | None]
+
+
+def preparar_candidatos_b(serie_b: pl.Series, config: ConfiguracionCruce) -> CandidatosB:
+    lado_b = preparar_lado(serie_b, config.normalizacion)
+    validos_b = indices_no_vacios(lado_b.textos)
+    representante = _primera_aparicion(lado_b.id_norm_por_fila, len(lado_b.textos))
+    return CandidatosB(
+        opciones=[lado_b.textos[posicion] for posicion in validos_b],
+        filas=representante[validos_b] if len(validos_b) else np.empty(0, dtype=np.int64),
+        textos_b=a_texto(serie_b).to_list(),
+    )
+
+
+def mejores_candidatos(
+    valores_a: pl.Series, serie_b: pl.Series | CandidatosB, config: ConfiguracionCruce
+) -> list[tuple[int, int] | None]:
+    """Para cada valor de A, la fila de B más parecida y su puntuación.
+
+    Es para las filas que no llegaron al umbral: mostrar lo cerca que se quedaron
+    ayuda a decidir si el umbral era el adecuado. Sólo se llama con las pocas
+    filas de una página de la vista previa, nunca con la columna entera, así
+    que la comparación principal (que descarta por debajo del umbral, y es parte
+    de su rapidez) no cambia. Devuelve ``None`` para los valores vacíos.
+    """
+    lado_a = preparar_lado(valores_a, config.normalizacion)
+    candidatos = (
+        serie_b if isinstance(serie_b, CandidatosB) else preparar_candidatos_b(serie_b, config)
+    )
+    if len(lado_a.textos) == 0 or len(candidatos.opciones) == 0:
+        return [None] * len(valores_a)
+
+    matriz = process.cdist(
+        lado_a.textos,
+        candidatos.opciones,
+        scorer=ALGORITMOS[config.algoritmo],
+        workers=-1,
+        dtype=np.uint8,
+    )
+    mejor = matriz.argmax(axis=1)
+    puntuacion = matriz.max(axis=1)
+
+    salida: list[tuple[int, int] | None] = []
+    for id_norm in lado_a.id_norm_por_fila:
+        if not lado_a.textos[id_norm]:
+            salida.append(None)
+            continue
+        fila_b = int(candidatos.filas[mejor[id_norm]])
+        salida.append((fila_b, int(puntuacion[id_norm])))
+    return salida
+
+
+def _vacios(textos: list[str]) -> np.ndarray:
+    return np.fromiter(
+        (posicion for posicion, texto in enumerate(textos) if not texto),
+        dtype=np.int64,
+        count=sum(1 for texto in textos if not texto),
+    )
+
+
+def _construir_tabla(
+    crudos_b: pl.Series,
+    indice_b: np.ndarray,
+    puntuacion: np.ndarray,
+    cruzado: np.ndarray,
+) -> pl.DataFrame:
+    """Tabla ligera del cruce: una fila por fila de A."""
+    total = len(indice_b)
+    if len(crudos_b):
+        valores_b = crudos_b.gather(np.maximum(indice_b, 0)).to_list()
+    else:
+        valores_b = [""] * total
+
+    return pl.DataFrame(
+        {
+            "indice_a": np.arange(total, dtype=np.uint32),
+            "indice_b": np.where(cruzado, indice_b, -1),
+            "puntuacion": puntuacion.astype(np.uint8, copy=False),
+            "estado": np.where(cruzado, ESTADO_CRUZADO, ESTADO_SIN_CRUCE),
+            "valor_comparado_b": [
+                valor if marca else "" for valor, marca in zip(valores_b, cruzado, strict=True)
+            ],
+        }
+    ).with_columns(
+        pl.when(pl.col("indice_b") >= 0).then(pl.col("indice_b")).otherwise(None).alias("indice_b")
+    )

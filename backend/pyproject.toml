@@ -1,0 +1,41 @@
+# Configuración de herramientas. El proyecto no se empaqueta: se ejecuta
+# directamente con uvicorn desde este directorio.
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "C4", "RUF"]
+# Los mensajes están en español: los códigos de "carácter ambiguo" de RUF
+# saltarían en cada tilde y en cada comilla tipográfica.
+# N818: las excepciones se llaman en espanol (ArchivoVacio, ErrorAplicacion),
+# el sufijo "Error" del ingles no aplica.
+ignore = ["RUF001", "RUF002", "RUF003", "N818"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+# Que un aviso de obsolescencia de una dependencia rompa las pruebas: es la
+# forma de enterarnos al actualizar, no meses después.
+filterwarnings = [
+    "error::DeprecationWarning",
+    # Avisos de terceros que no podemos arreglar desde aquí: starlette sobre
+    # httpx en su cliente de pruebas, y starlette usando un alias de anyio que
+    # quedó obsoleto en anyio 4.15. Dejar de probar por esto sería peor.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+    "ignore:The anyio.abc.BlockingPortal alias is deprecated",
+    # fastapi (desde que pide opentelemetry-api) importa opentelemetry._logs, que
+    # opentelemetry-api 1.46 marca obsoleto. Sólo la API, sin SDK: no hace nada.
+    "ignore:The opentelemetry._logs module is deprecated",
+]
+
+[tool.mypy]
+# Sin python_version: mypy usa el interprete en uso. Fijarlo a 3.11 impide
+# analizar los stubs de numpy 2.5, escritos con sintaxis de 3.12.
+ignore_missing_imports = true
+disallow_untyped_defs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+exclude = "(\\.venv|tests)"

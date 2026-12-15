@@ -1,0 +1,47 @@
+# Túnel de Cloudflare de CRUCE_FUZZY (acceso desde fuera de la oficina). Lo instala
+# instalar.sh en /etc/systemd/system, sólo si se configuró el acceso por Cloudflare.
+# No se edita aquí en la Raspberry: actualizar.sh lo vuelve a copiar.
+#
+# El túnel NO depende de la aplicación (ninguna dependencia fuerte): si cruce-fuzzy
+# se cae o se actualiza, el túnel sigue y Cloudflare responde «no disponible» en
+# vez de cortarse la conexión; al volver la aplicación, todo sigue sin tocar nada.
+#
+# La credencial del túnel vive en /etc/cruce_fuzzy (sólo root) y systemd se la
+# entrega al proceso en un directorio privado (LoadCredential). La línea de órdenes
+# lleva sólo la ruta de ese directorio: su valor no aparece en la línea de órdenes
+# ni en el entorno que otros puedan leer.
+#
+# --no-autoupdate: cloudflared no se actualiza solo; lo actualiza apt (ver
+# 52cruce-fuzzy-actualizaciones). --loglevel warn: a nivel info escribe las
+# direcciones de cada petición, que llevan el identificador de sesión (regla 4 de
+# seguridad: los registros llevan metadatos, nunca datos). --metrics: sus métricas,
+# sólo en el propio equipo; instalar.sh, actualizar.sh y comprobar.sh miran /ready
+# (200 sólo si hay alguna conexión con Cloudflare): «en marcha» no es «conectado». En
+# el 20250 y no en el de serie de cloudflared (ni en los cuatro siguientes, que prueba
+# si está ocupado): ése lo tomaría cualquier otro cloudflared de la misma Raspberry.
+# --post-quantum: el intercambio de claves con Cloudflare es híbrido poscuántico
+# (X25519MLKEM768), garantizado, no «si se puede» (auditoría criptográfica de 12-2026: lo
+# que viaja hoy podría descifrarse mañana). Obliga a QUIC (UDP 7844): si la red de salida
+# bloquea UDP, el túnel no se pasa a HTTP/2 y no conecta. cloudflared lo llama experimental.
+
+[Unit]
+Description=Túnel de Cloudflare de CRUCE_FUZZY (acceso desde fuera)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+LoadCredential=tunel:/etc/cruce_fuzzy/tunel.token
+ExecStart=/usr/bin/cloudflared --no-autoupdate --loglevel warn --metrics 127.0.0.1:20250 tunnel run --post-quantum --token-file ${CREDENTIALS_DIRECTORY}/tunel
+Restart=on-failure
+RestartSec=5
+
+# Endurecido: no escribe en ningún sitio ni gana privilegios.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+# Dependencias de desarrollo (pruebas, linter, tipado).
+-r requirements.txt
+
+pytest==9.1.1
+ruff==0.16.5
+mypy==2.3.1
+httpx==0.28.1   # cliente de pruebas de la API (fases posteriores)
+maturin==1.16.0   # construye la rueda del escritor .xlsx en Rust (backend/rust/cruce_xlsx)
+ziglang==0.17.1   # enlazador para compilar desde Windows la rueda de Linux ARM (la Pi)

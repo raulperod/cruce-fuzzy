@@ -1,0 +1,712 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   CRUCE_FUZZY — sistema visual al estilo de Apple
+   ==========================================================================
+   Principios que guían cada valor de este archivo:
+
+   * Fuente del sistema (SF en Mac, Segoe en Windows): ya trae tamaño óptico,
+     tablas de espaciado y ajuste de legibilidad. Cero descargas, como exige
+     el proyecto.
+   * Colores semánticos con modo claro y oscuro: los componentes nunca usan un
+     color fijo, sólo estos tokens.
+   * Materiales translúcidos para la "cromática" que flota (cabecera, barra de
+     acciones): el contenido pasa por debajo en vez de ocupar una franja fija.
+   * Movimiento con resorte críticamente amortiguado (sin rebote): aquí no hay
+     gestos con inercia que justifiquen un rebote.
+   * Tres preferencias de accesibilidad respetadas: menos movimiento, menos
+     transparencia y más contraste. */
+
+@theme {
+  /* --- Fondos (systemGroupedBackground y secundarios) --------------------- */
+  --color-fondo: #f2f2f7;
+  --color-superficie: #ffffff;
+  --color-elevada: #ffffff;
+
+  /* --- Separadores ---------------------------------------------------------- */
+  --color-borde: #e5e5ea;
+  --color-borde-fuerte: #c7c7cc;
+
+  /* --- Texto (label / secondaryLabel) --------------------------------------- */
+  --color-tinta: #1d1d1f;
+  --color-tenue: #6e6e73;
+
+  /* --- Relleno para controles (tertiarySystemFill) --------------------------- */
+  --color-relleno: rgb(118 118 128 / 0.12);
+
+  /* --- Acento: el azul de acción de Apple en la web (contraste AA) ---------- */
+  --color-acento: #0071e3;
+  --color-acento-oscuro: #0058b0;
+  /* Rellenos con texto blanco encima (botón principal, paso activo). En claro
+     coinciden con el acento; en oscuro son un punto más profundos que el azul
+     de sistema, que con texto blanco se queda en 3,6:1. */
+  --color-acento-solido: #0071e3;
+  --color-acento-solido-activo: #0058b0;
+  --color-fallo-solido: #d70015;
+  --color-acento-suave: #e8f1fc;
+  --color-sobre-acento: #ffffff;
+
+  /* --- Un segundo tono para distinguir el otro trabajo (systemIndigo) -------- */
+  --color-indigo: #5856d6;
+  /* Mosaico de «Separar»: lleva el símbolo en blanco encima, así que es el
+     mismo verde oscuro en los dos temas (el verde de sistema no da contraste). */
+  --color-verde: #248a3d;
+  /* Mosaico de «Encontrar duplicados»: verde azulado, igual en los dos temas
+     por lo mismo (5,7:1 con el símbolo blanco). */
+  --color-verdeazulado: #0c727b;
+  /* Mosaico de «Comparar dos versiones» (6,2:1 con el símbolo blanco). */
+  --color-violeta: #8a3ab9;
+  /* Mosaico de «Unir varios archivos» (6,9:1 con el símbolo blanco). Hacia el
+     magenta, para no confundirse con el rojo de «Borrar». */
+  --color-frambuesa: #a3266f;
+  /* Mosaico de «Limpiar columnas»: ámbar oscuro (5,5:1 con el símbolo blanco),
+     a 43° de matiz del rojo de «Borrar» y a 72° de la frambuesa de Unir. */
+  --color-ambar: #945c00;
+  /* Mosaico de «Poner reglas de captura»: verde oliva (6,2:1 con el símbolo
+     blanco), a 78° de matiz: a 41° del ámbar de Limpiar, a 57° del verde de
+     «Separar» y a 84° del rojo de «Borrar». */
+  --color-oliva: #4a6b00;
+
+  /* --- Estados: versiones accesibles de los colores del sistema --------------- */
+  /* Un punto más oscuro que el verde de sistema: sobre su fondo suave, a 11 px,
+     el de sistema se quedaba en 3,9:1. */
+  --color-exito: #1f7a36;
+  --color-exito-suave: #e4f5e8;
+  --color-alerta: #c93400;
+  --color-alerta-suave: #fff1e3;
+  --color-fallo: #d70015;
+  --color-fallo-suave: #fdecee;
+
+  /* --- Interruptor encendido (systemGreen) ------------------------------------ */
+  --color-interruptor: #34c759;
+
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI",
+    system-ui, sans-serif;
+  --font-display:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display",
+    "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
+
+  /* Radios continuos: tarjetas grandes, controles medianos, piezas pequeñas. */
+  --radius-tarjeta: 0.875rem;
+  --radius-control: 0.5rem;
+
+  /* Resorte críticamente amortiguado (amortiguación 1.0, respuesta 0.4 s),
+     muestreado con linear(). Llega al 99,7 % en 500 ms. */
+  --ease-resorte: linear(
+    0,
+    0.06 5%,
+    0.186 10%,
+    0.329 15%,
+    0.466 20%,
+    0.584 25%,
+    0.682 30%,
+    0.76 35%,
+    0.821 40%,
+    0.903 50%,
+    0.949 60%,
+    0.973 70%,
+    0.986 80%,
+    1
+  );
+
+  /* Material de la cromática flotante. */
+  --color-material: rgb(255 255 255 / 0.72);
+}
+
+/* --- Modo oscuro: sólo se redefinen los tokens ---------------------------------
+   El tema lo resuelve SelectorTema (y public/tema-inicial.js antes de pintar):
+   «data-tema» vale siempre «claro» u «oscuro», también en modo automático. */
+
+:root[data-tema="oscuro"] {
+    --color-fondo: #000000;
+    --color-superficie: #1c1c1e;
+    --color-elevada: #2c2c2e;
+    --color-borde: #38383a;
+    --color-borde-fuerte: #48484a;
+    --color-tinta: #f5f5f7;
+    --color-tenue: #98989d;
+    --color-relleno: rgb(118 118 128 / 0.24);
+    --color-acento: #0a84ff;
+    --color-acento-oscuro: #409cff;
+    --color-acento-solido: #0a6cf0;
+    --color-acento-solido-activo: #0060d4;
+    --color-fallo-solido: #e0301e;
+    --color-acento-suave: rgb(10 132 255 / 0.18);
+    --color-indigo: #5e5ce6;
+    --color-exito: #30d158;
+    --color-exito-suave: rgb(48 209 88 / 0.16);
+    --color-alerta: #ff9f0a;
+    --color-alerta-suave: rgb(255 159 10 / 0.16);
+    --color-fallo: #ff453a;
+    --color-fallo-suave: rgb(255 69 58 / 0.16);
+    --color-interruptor: #30d158;
+    --color-material: rgb(28 28 30 / 0.72);
+}
+
+/* --- Tinte por tarea -------------------------------------------------------------
+   Cada trabajo tiene su color, como cada aplicación del Mac tiene el suyo: azul
+   para cruzar, índigo para consolidar, verde para separar, verde azulado para
+   encontrar duplicados, violeta para comparar dos versiones, frambuesa para
+   unir varios archivos, ámbar oscuro para limpiar columnas, verde oliva para poner
+   reglas de captura. No se pinta nada a mano: se redefinen los tokens de acento dentro de la tarea, y todo lo que es
+   interactivo (pasos, botón principal, enlaces, casillas, deslizador, anillo de
+   foco) toma ese color. Así se sabe en qué tarea se está sin leer la cabecera.
+   Todos los valores dan al menos 4,5:1 con su texto. */
+
+[data-tarea="consolidar"] {
+  --color-acento: #5856d6;
+  --color-acento-oscuro: #4240b3;
+  --color-acento-solido: #5856d6;
+  --color-acento-solido-activo: #4240b3;
+  --color-acento-suave: #eeeefc;
+}
+
+[data-tarea="separar"] {
+  --color-acento: #1f7a36;
+  --color-acento-oscuro: #186b2e;
+  --color-acento-solido: #1f7a36;
+  --color-acento-solido-activo: #186b2e;
+  --color-acento-suave: #e4f5e8;
+}
+
+/* #0c727b y no uno más claro: sobre su fondo suave el texto se quedaba en 4,3:1. */
+[data-tarea="duplicados"] {
+  --color-acento: #0c727b;
+  --color-acento-oscuro: #0a5f67;
+  --color-acento-solido: #0c727b;
+  --color-acento-solido-activo: #0a5f67;
+  --color-acento-suave: #e0f4f5;
+}
+
+/* 5,2:1 sobre su fondo suave y 6,2:1 sobre blanco. */
+[data-tarea="comparar"] {
+  --color-acento: #8a3ab9;
+  --color-acento-oscuro: #74309c;
+  --color-acento-solido: #8a3ab9;
+  --color-acento-solido-activo: #74309c;
+  --color-acento-suave: #f3e8fa;
+}
+
+/* 5,8:1 sobre su fondo suave; matiz a 29° del rojo de «Borrar». */
+[data-tarea="unir"] {
+  --color-acento: #a3266f;
+  --color-acento-oscuro: #8a1f5d;
+  --color-acento-solido: #a3266f;
+  --color-acento-solido-activo: #8a1f5d;
+  --color-acento-suave: #f9e6f1;
+}
+
+/* Ámbar oscuro: 5,5:1 con el texto blanco del botón, 4,9:1 como texto sobre su
+   fondo suave. Matiz 37°: a 43° del rojo de «Borrar» (#d70015) y a 72° de la
+   frambuesa de Unir. */
+[data-tarea="limpiar"] {
+  --color-acento: #945c00;
+  --color-acento-oscuro: #7a4c00;
+  --color-acento-solido: #945c00;
+  --color-acento-solido-activo: #7a4c00;
+  --color-acento-suave: #fbf1e0;
+}
+
+/* Verde oliva: 6,2:1 con el texto blanco del botón y 5,7:1 como texto sobre su
+   fondo suave. Matiz 78°: a 41° del ámbar de Limpiar (#945c00), a 57° del verde
+   de Separar y a 84° del rojo de «Borrar». */
+[data-tarea="reglas"] {
+  --color-acento: #4a6b00;
+  --color-acento-oscuro: #3c5700;
+  --color-acento-solido: #4a6b00;
+  --color-acento-solido-activo: #3c5700;
+  --color-acento-suave: #f6f7e4;
+}
+
+:root[data-tema="oscuro"] [data-tarea="consolidar"] {
+  --color-acento: #8583ff;
+  --color-acento-oscuro: #a9a7ff;
+  --color-acento-solido: #5250d6;
+  --color-acento-solido-activo: #4240b3;
+  --color-acento-suave: rgb(94 92 230 / 0.22);
+}
+
+:root[data-tema="oscuro"] [data-tarea="duplicados"] {
+  --color-acento: #40c8d4;
+  --color-acento-oscuro: #6fd8e1;
+  --color-acento-solido: #0c727b;
+  --color-acento-solido-activo: #0a5f67;
+  --color-acento-suave: rgb(64 200 212 / 0.16);
+}
+
+:root[data-tema="oscuro"] [data-tarea="comparar"] {
+  --color-acento: #c58af0;
+  --color-acento-oscuro: #d7aaf5;
+  --color-acento-solido: #8a3ab9;
+  --color-acento-solido-activo: #74309c;
+  --color-acento-suave: rgb(197 138 240 / 0.16);
+}
+
+:root[data-tema="oscuro"] [data-tarea="unir"] {
+  --color-acento: #ee7fbf;
+  --color-acento-oscuro: #f4a3d1;
+  --color-acento-solido: #a3266f;
+  --color-acento-solido-activo: #8a1f5d;
+  --color-acento-suave: rgb(238 127 191 / 0.16);
+}
+
+/* En oscuro, el texto y los enlaces van en un ámbar claro (9,4:1 sobre la
+   superficie, a 34° del rojo oscuro de «Borrar»); los rellenos con texto blanco
+   siguen en el oscuro. */
+:root[data-tema="oscuro"] [data-tarea="limpiar"] {
+  --color-acento: #f5b54a;
+  --color-acento-oscuro: #f8cb7f;
+  --color-acento-solido: #945c00;
+  --color-acento-solido-activo: #7a4c00;
+  --color-acento-suave: rgb(245 181 74 / 0.16);
+}
+
+/* En oscuro, el texto y los enlaces van en un oliva claro (10,4:1 sobre la
+   superficie #1c1c1e, matiz 75°); los rellenos con texto blanco siguen en el
+   oscuro (6,2:1). */
+:root[data-tema="oscuro"] [data-tarea="reglas"] {
+  --color-acento: #b4d84a;
+  --color-acento-oscuro: #c9e373;
+  --color-acento-solido: #4a6b00;
+  --color-acento-solido-activo: #3c5700;
+  --color-acento-suave: rgb(180 216 74 / 0.16);
+}
+
+:root[data-tema="oscuro"] [data-tarea="separar"] {
+  --color-acento: #30d158;
+  --color-acento-oscuro: #5fe07d;
+  --color-acento-solido: #1f7a36;
+  --color-acento-solido-activo: #186b2e;
+  --color-acento-suave: rgb(48 209 88 / 0.16);
+}
+
+/* --------------------------------------------------------------------------
+   Base
+   -------------------------------------------------------------------------- */
+
+@layer base {
+:root {
+  color-scheme: light;
+}
+
+:root[data-tema="oscuro"] {
+  color-scheme: dark;
+}
+
+html {
+  background-color: var(--color-fondo);
+  /* Cambiar de tema no debe ser un fogonazo. */
+  transition: background-color 300ms ease;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-optical-sizing: auto;
+  color: var(--color-tinta);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  /* El texto pequeño se lee mejor con un pelo de aire; los títulos lo
+     recuperan con su propio espaciado negativo más abajo. */
+  letter-spacing: -0.006em;
+}
+
+/* Espaciado específico por tamaño: nunca un único valor para todo. */
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  color: var(--color-tinta);
+}
+}
+
+@layer components {
+.titulo-grande {
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 3.5vw, 2.125rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.022em;
+}
+
+.titulo-1 {
+  font-family: var(--font-display);
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.titular {
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.014em;
+}
+
+.pie {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  letter-spacing: -0.003em;
+  color: var(--color-tenue);
+}
+
+.cifra {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* --------------------------------------------------------------------------
+   Materiales: la cromática flota sobre el contenido
+   -------------------------------------------------------------------------- */
+
+.material {
+  background-color: var(--color-material);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+/* El separador sólo aparece cuando de verdad hay contenido debajo. */
+.borde-desplazamiento {
+  box-shadow: 0 1px 0 0 transparent;
+  transition: box-shadow 200ms ease;
+}
+
+.borde-desplazamiento[data-desplazado="si"] {
+  box-shadow: 0 1px 0 0 var(--color-borde);
+}
+
+/* --------------------------------------------------------------------------
+   Movimiento
+   -------------------------------------------------------------------------- */
+
+/* Respuesta inmediata al presionar: la retroalimentación vive en el
+   pointer-down, no en el clic. */
+.pulsable {
+  transition:
+    transform 120ms ease-out,
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 200ms ease;
+}
+
+.pulsable:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: 60ms;
+}
+
+.pulsable-suave:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+@keyframes entrar-adelante {
+  from {
+    opacity: 0;
+    transform: translateX(1.25rem);
+  }
+}
+
+@keyframes entrar-atras {
+  from {
+    opacity: 0;
+    transform: translateX(-1.25rem);
+  }
+}
+
+@keyframes fundir {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Entradas cortas (180 ms) y con salida exponencial: es una herramienta que se
+   usa muchas veces al día, y medio segundo de página desvaída en cada paso se
+   notaba. El resorte se queda para lo que el usuario mueve (interruptores,
+   pastilla del control segmentado). */
+.revelar {
+  animation: aparecer 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(var(--orden, 0) * 25ms);
+}
+
+/* Avanzar entra desde la derecha; retroceder, desde la izquierda: el
+   contenido viene de donde está en la secuencia. */
+.paso[data-direccion="adelante"] {
+  animation: entrar-adelante 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.paso[data-direccion="atras"] {
+  animation: entrar-atras 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.desplegar {
+  animation: aparecer 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+/* --------------------------------------------------------------------------
+   Controles
+   -------------------------------------------------------------------------- */
+}
+
+@layer base {
+/* Casilla de verificación (estilo macOS): esquina suave, azul con marca. */
+input[type="checkbox"]:not(.interruptor) {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 0.3125rem;
+  border: 1px solid var(--color-borde-fuerte);
+  background: var(--color-superficie) center / 0.75rem no-repeat;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    transform 120ms ease-out;
+}
+
+input[type="checkbox"]:not(.interruptor):checked {
+  background-color: var(--color-acento);
+  border-color: var(--color-acento);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.6 9.6 3.6' fill='none' stroke='white' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+input[type="checkbox"]:not(.interruptor):active {
+  transform: scale(0.92);
+}
+
+/* Interruptor (el de Ajustes): para opciones de sí/no, no para elegir de
+   una lista. El disco se desliza con el resorte. */
+.interruptor {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 2.375rem;
+  height: 1.4375rem;
+  border-radius: 999px;
+  background: var(--color-relleno);
+  cursor: pointer;
+  transition: background-color 250ms ease;
+}
+
+.interruptor::before {
+  content: "";
+  position: absolute;
+  top: 0.125rem;
+  left: 0.125rem;
+  width: 1.1875rem;
+  height: 1.1875rem;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow:
+    0 2px 4px rgb(0 0 0 / 0.15),
+    0 0 0 0.5px rgb(0 0 0 / 0.04);
+  transition: transform 450ms var(--ease-resorte);
+}
+
+.interruptor:checked {
+  background: var(--color-interruptor);
+}
+
+.interruptor:checked::before {
+  transform: translateX(0.9375rem);
+}
+
+.interruptor:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+input[type="radio"] {
+  accent-color: var(--color-acento);
+}
+
+/* Deslizador: pista redondeada con la parte recorrida en azul (--valor) y
+   el disco blanco de Apple. */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 0.25rem;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--color-acento) 0%,
+    var(--color-acento) var(--valor, 50%),
+    var(--color-relleno) var(--valor, 50%),
+    var(--color-relleno) 100%
+  );
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow:
+    0 0.5px 4px rgb(0 0 0 / 0.12),
+    0 6px 13px rgb(0 0 0 / 0.12),
+    0 0 0 0.5px rgb(0 0 0 / 0.04);
+  transition: transform 120ms ease-out;
+}
+
+input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.08);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 1.5rem;
+  height: 1.5rem;
+  border: none;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow:
+    0 0.5px 4px rgb(0 0 0 / 0.12),
+    0 6px 13px rgb(0 0 0 / 0.12);
+}
+
+/* Menús desplegables: botón emergente con chevrón doble, como en macOS. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2rem !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3' fill='none' stroke='%238e8e93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 0.5rem;
+  color: var(--color-tinta);
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-acento) 28%, transparent);
+  color: var(--color-tinta);
+}
+
+/* Las superficies que no dibujamos también llevan la paleta. */
+input,
+textarea {
+  caret-color: var(--color-acento);
+}
+
+:root {
+  scrollbar-color: color-mix(in srgb, var(--color-tinta) 28%, transparent) transparent;
+}
+
+table {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Alerta modal: el velo oscurece y difumina lo de detrás, y la tarjeta se
+   materializa (escala y opacidad a la vez) en lugar de aparecer de golpe. */
+.dialogo::backdrop {
+  background: rgb(0 0 0 / 0.32);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.dialogo[open] {
+  animation: dialogo-entrar 380ms var(--ease-resorte) backwards;
+}
+
+.dialogo[open]::backdrop {
+  animation: fundir 220ms ease backwards;
+}
+
+@keyframes dialogo-entrar {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+/* Anillo de foco: halo suave del color de acento, sólo con teclado. */
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-acento) 45%, transparent);
+  outline-offset: 1px;
+}
+
+}
+
+/* --------------------------------------------------------------------------
+   Accesibilidad
+   -------------------------------------------------------------------------- */
+
+/* Menos movimiento no es "sin respuesta": los desplazamientos y resortes se
+   cambian por un fundido corto que sigue explicando qué pasó. */
+@layer components {
+@media (prefers-reduced-motion: reduce) {
+  .revelar,
+  .paso[data-direccion],
+  .desplegar,
+  .dialogo[open] {
+    animation: fundir 200ms ease backwards !important;
+    animation-delay: 0ms !important;
+  }
+
+  .pulsable:active:not(:disabled),
+  .pulsable-suave:active:not(:disabled),
+  input[type="checkbox"]:active {
+    transform: none;
+  }
+
+  .interruptor::before {
+    transition-duration: 0ms;
+  }
+}
+
+/* Menos transparencia: los materiales se vuelven sólidos. */
+@media (prefers-reduced-transparency: reduce) {
+  .material {
+    background-color: var(--color-superficie);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+}
+
+/* Más contraste (fuera de capas y después del modo oscuro, para ganarle): bordes definidos y texto secundario más oscuro. */
+@media (prefers-contrast: more) {
+  :root {
+    --color-borde: #8e8e93;
+    --color-borde-fuerte: #636366;
+    --color-tenue: #3a3a3c;
+  }
+
+  .material {
+    background-color: var(--color-superficie);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root[data-tema="oscuro"] {
+    --color-tenue: #c7c7cc;
+  }
+}

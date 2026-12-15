@@ -1,0 +1,28 @@
+[package]
+name = "cruce_xlsx"
+version = "0.1.0"
+edition = "2021"
+description = "Escritor .xlsx de CRUCE_FUZZY: escribe hojas enteras desde un flujo Arrow"
+publish = false
+
+[lib]
+name = "cruce_xlsx"
+# cdylib: el módulo de Python; rlib: para que `cargo test` pruebe el núcleo sin Python.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# abi3-py313: una sola rueda por plataforma para Python 3.13 (la Pi) y 3.14 (la PC).
+pyo3 = { version = "=0.30.1", features = ["abi3-py313"] }
+pyo3-arrow = { version = "=0.21.0", default-features = false }
+# Las de Arrow, las mismas que usa pyo3-arrow 0.21 (60.x).
+arrow-array = "=60.2.0"
+arrow-schema = "=60.2.0"
+rust_xlsxwriter = { version = "=0.104.0", features = ["constant_memory"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+
+[dev-dependencies]
+# Para leer en las pruebas el XML de la hoja escrita (la misma que usa rust_xlsxwriter).
+zip = { version = "=9.0.5", default-features = false, features = ["deflate"] }

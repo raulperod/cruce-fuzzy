@@ -1,0 +1,17 @@
+# Ajustes de CRUCE_FUZZY en esta Raspberry. Los lee el servicio al arrancar.
+#
+# Lo escribió instalar.sh una sola vez: ni volver a instalar ni actualizar lo
+# tocan. Si se cambia algo, hay que reiniciar el servicio:
+#   sudo systemctl restart cruce-fuzzy
+# Los demás ajustes posibles (siempre con el prefijo CRUCE_) están en el README,
+# «Configuración».
+#
+# Si la Raspberry cambia de IP, hay que cambiarla aquí (en CRUCE_HOSTS_PERMITIDOS)
+# y volver a ejecutar instalar.sh con la nueva, que rehace la configuración de Caddy.
+
+CRUCE_AUTENTICACION_ACTIVADA=true
+CRUCE_COOKIE_SEGURA=true
+CRUCE_DIRECTORIO_DATOS=/var/lib/cruce_fuzzy/datos
+CRUCE_DIRECTORIO_TEMPORAL=/var/lib/cruce_fuzzy/temporal
+# Entre comillas simples: sin ellas, systemd quitaría las comillas dobles de la lista.
+CRUCE_HOSTS_PERMITIDOS='["@@IP@@","127.0.0.1","localhost"]'

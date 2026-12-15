@@ -1,0 +1,306 @@
+"""Vista previa del resultado, generación del archivo y descarga."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import re
+from collections.abc import Callable
+from pathlib import Path
+
+import polars as pl
+from fastapi import APIRouter, status
+from fastapi.responses import FileResponse
+from starlette.types import Receive, Scope, Send
+
+from config import ajustes
+from errores import ColumnaInexistente, RecursoNoEncontrado
+from modelos.cruce import Progreso, RespuestaLanzamientoTarea
+from modelos.salida import (
+    DetalleFilaPrevia,
+    RespuestaSalida,
+    RespuestaVistaPrevia,
+    SeleccionColumnas,
+    SolicitudSalida,
+    SolicitudVistaPrevia,
+)
+from rutas.cruce import resultado_completado
+from rutas.dependencias import ApuntadorActual, SesionActual
+from rutas.generacion import (
+    huella_parquets,
+    lanzar_generacion,
+    progreso_generacion,
+    resultado_generacion,
+)
+from servicios.cruce_fuzzy import (
+    ESTADO_SIN_CRUCE,
+    ResultadoCruce,
+    mejores_candidatos,
+    preparar_candidatos_b,
+)
+from servicios.generacion_salida import construir_resultado, escribir, filtrar_tabla
+from servicios.peso import peso_descarga
+from servicios.sesiones import Sesion
+
+router = APIRouter(prefix="/sesion/{id_sesion}/cruce/{id_tarea}", tags=["salida"])
+router_descargas = APIRouter(prefix="/sesion/{id_sesion}/descargas", tags=["salida"])
+
+_PATRON_DESCARGA = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+_TIPOS = {
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "csv": "text/csv; charset=utf-8",
+    "zip": "application/zip",
+}
+
+
+def _validar_columnas(sesion: Sesion, seleccion: SeleccionColumnas) -> None:
+    for ranura, columnas in (("a", seleccion.columnas_a), ("b", seleccion.columnas_b)):
+        if not columnas:
+            continue
+        disponibles = set(sesion.archivo(ranura).nombres_columnas)
+        faltan = [nombre for nombre in columnas if nombre not in disponibles]
+        if faltan:
+            raise ColumnaInexistente(
+                f"Estas columnas no existen en el Archivo {ranura.upper()}: "
+                + ", ".join(faltan[:5])
+            )
+
+
+def _leer_columnas(sesion: Sesion, ranura: str, columnas: list[str]) -> pl.DataFrame:
+    """Lee del Parquet únicamente las columnas pedidas, con todas sus filas."""
+    if not columnas:
+        return pl.DataFrame()
+    return pl.read_parquet(sesion.ruta_parquet(ranura), columns=columnas)
+
+
+def _detalles_de_filas(
+    sesion: Sesion, resultado: ResultadoCruce, trozo: pl.DataFrame
+) -> list[DetalleFilaPrevia]:
+    """Repetidos y mejor candidato de las filas de una página de la vista previa.
+
+    Sólo se calcula para las filas que se van a mostrar: el mejor candidato de
+    una fila sin cruce sale de comparar esa fila con toda la columna de B, y
+    hacerlo para el archivo entero sería otro cruce completo.
+    """
+    tabla = resultado.tabla
+    usados = tabla.filter(pl.col("indice_b").is_not_null()).get_column("indice_b")
+    repetidos = set(usados.filter(usados.is_duplicated()).unique().to_list())
+
+    candidatos: dict[int, tuple[str, int]] = {}
+    sin_cruce = trozo.filter(pl.col("estado") == ESTADO_SIN_CRUCE)
+    if sin_cruce.height and resultado.columna_a and resultado.columna_b:
+        indices_a = sin_cruce.get_column("indice_a").cast(pl.UInt32)
+        columna_a = pl.read_parquet(
+            sesion.ruta_parquet("a"), columns=[resultado.columna_a]
+        ).to_series()
+        # B preparado se guarda con el resultado, atado a su archivo: si se vuelve a
+        # subir B o se cambia su hoja, la huella cambia y se prepara de nuevo.
+        huella = huella_parquets(sesion, ("b",))
+        guardado = resultado.candidatos_b
+        if guardado is None or guardado[0] != huella:
+            columna_b = pl.read_parquet(
+                sesion.ruta_parquet("b"), columns=[resultado.columna_b]
+            ).to_series()
+            guardado = (huella, preparar_candidatos_b(columna_b, resultado.config))
+            resultado.candidatos_b = guardado
+        preparado = guardado[1]
+        mejores = mejores_candidatos(columna_a.gather(indices_a), preparado, resultado.config)
+        for indice_a, mejor in zip(indices_a.to_list(), mejores, strict=True):
+            if mejor is not None:
+                candidatos[indice_a] = (preparado.textos_b[mejor[0]] or "", mejor[1])
+
+    detalles = []
+    for indice_a, indice_b in zip(
+        trozo.get_column("indice_a").to_list(), trozo.get_column("indice_b").to_list(), strict=True
+    ):
+        candidato = candidatos.get(indice_a)
+        detalles.append(
+            DetalleFilaPrevia(
+                repetido=indice_b is not None and indice_b in repetidos,
+                candidato=candidato[0] if candidato else None,
+                puntuacion_candidato=candidato[1] if candidato else None,
+            )
+        )
+    return detalles
+
+
+def _celdas_salida(resultado: ResultadoCruce, solicitud: SolicitudSalida) -> int:
+    """Filas × columnas del archivo que se va a generar, sin leer datos del Parquet.
+
+    Las columnas elegidas de cada lado más las tres del resultado (puntuación, estado
+    y valor comparado de B); las filas, las de la tabla del cruce ya filtrada.
+    """
+    filas = resultado.tabla.height
+    if solicitud.solo_sin_cruce:
+        filas = filtrar_tabla(resultado.tabla, estado=ESTADO_SIN_CRUCE).height
+    return filas * (len(solicitud.columnas_a) + len(solicitud.columnas_b) + 3)
+
+
+def _nombre_propuesto(sesion: Sesion, formato: str, solo_sin_cruce: bool) -> str:
+    base = Path(sesion.archivo("a").nombre_mostrado).stem[:60] or "resultado"
+    sufijo = "_sin_cruce" if solo_sin_cruce else ""
+    return f"cruce_{base}{sufijo}.{formato}"
+
+
+@router.post("/vista_previa", response_model=RespuestaVistaPrevia)
+async def vista_previa(
+    sesion: SesionActual, id_tarea: str, solicitud: SolicitudVistaPrevia
+) -> RespuestaVistaPrevia:
+    """Trozo del resultado con las columnas elegidas, filtrable por estado."""
+    resultado = resultado_completado(sesion, id_tarea)
+    _validar_columnas(sesion, solicitud)
+
+    def construir() -> RespuestaVistaPrevia:
+        estado = None if solicitud.estado == "TODOS" else solicitud.estado
+        filtrada = filtrar_tabla(resultado.tabla, estado=estado, umbral=resultado.config.umbral)
+        trozo = filtrar_tabla(
+            filtrada, limite=solicitud.limite, desplazamiento=solicitud.desplazamiento
+        )
+        marco = construir_resultado(
+            _leer_columnas(sesion, "a", solicitud.columnas_a),
+            _leer_columnas(sesion, "b", solicitud.columnas_b),
+            trozo,
+            solicitud.columnas_a,
+            solicitud.columnas_b,
+        )
+        return RespuestaVistaPrevia(
+            columnas=list(marco.columns),
+            filas=[
+                [None if valor is None else str(valor) for valor in fila]
+                for fila in marco.iter_rows()
+            ],
+            total=filtrada.height,
+            detalles=_detalles_de_filas(sesion, resultado, trozo),
+            umbral=resultado.config.umbral,
+        )
+
+    return await asyncio.to_thread(construir)
+
+
+@router.post(
+    "/salida", response_model=RespuestaLanzamientoTarea, status_code=status.HTTP_202_ACCEPTED
+)
+def generar_salida(
+    sesion: SesionActual, apuntador: ApuntadorActual, id_tarea: str, solicitud: SolicitudSalida
+) -> RespuestaLanzamientoTarea:
+    """Pone en cola la generación del archivo resultado (véase ``rutas/generacion.py``)."""
+    resultado = resultado_completado(sesion, id_tarea)
+    _validar_columnas(sesion, solicitud)
+    celdas = _celdas_salida(resultado, solicitud)
+
+    def generar(destino: Path) -> int:
+        estado = ESTADO_SIN_CRUCE if solicitud.solo_sin_cruce else None
+        tabla = filtrar_tabla(resultado.tabla, estado=estado)
+        marco = construir_resultado(
+            _leer_columnas(sesion, "a", solicitud.columnas_a),
+            _leer_columnas(sesion, "b", solicitud.columnas_b),
+            tabla,
+            solicitud.columnas_a,
+            solicitud.columnas_b,
+        )
+        escribir(marco, destino, solicitud.formato, max_filas=ajustes.max_filas_excel)
+        return marco.height
+
+    return lanzar_generacion(
+        apuntador,
+        sesion,
+        generar,
+        nombre=_nombre_propuesto(sesion, solicitud.formato, solicitud.solo_sin_cruce),
+        extension=f".{solicitud.formato}",
+        trabajo="cruzar",
+        detalle={
+            "archivos": [sesion.archivo("a").nombre_mostrado, sesion.archivo("b").nombre_mostrado],
+            "formato": solicitud.formato,
+        },
+        huella=lambda: huella_parquets(sesion, ("a", "b")),
+        mensaje_caducado=(
+            "Los archivos cambiaron mientras se preparaba la descarga: vuelva a cruzar."
+        ),
+        peso=peso_descarga(solicitud.formato, celdas),
+        cifra=celdas,
+    )
+
+
+@router.get("/salida/{id_generacion}/progreso", response_model=Progreso)
+def progreso_salida(sesion: SesionActual, id_generacion: str) -> Progreso:
+    return progreso_generacion(sesion, id_generacion, "cruzar")
+
+
+@router.get("/salida/{id_generacion}/resultado", response_model=RespuestaSalida)
+def resultado_salida(sesion: SesionActual, id_generacion: str) -> RespuestaSalida:
+    """El archivo ya generado, listo para descargar por /descargas/{id_generacion}."""
+    return resultado_generacion(sesion, id_generacion, "cruzar")
+
+
+class EntregaUnaVez(FileResponse):
+    """Un ``FileResponse`` que, al acabar, borra el archivo entregado **pase lo que pase**.
+
+    Con ``background``, Starlette sólo limpia si el envío termina sin error: una falla de
+    la red o del disco a mitad, o el servidor parándose durante la entrega, dejaban el
+    archivo (y su marca de «entregándose», que lo protege del barrido) hasta que
+    caducaba la sesión. Aquí la limpieza va en un ``finally``. Un cliente que se va
+    no llega a esto: uvicorn deja de enviar sin error y el envío termina normal.
+    """
+
+    def __init__(self, *args: object, al_terminar: Callable[[], None], **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)  # type: ignore[arg-type]
+        self._al_terminar = al_terminar
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._al_terminar()
+
+
+@router_descargas.get("/{id_descarga}")
+def descargar(sesion: SesionActual, apuntador: ApuntadorActual, id_descarga: str) -> FileResponse:
+    """Entrega el archivo generado y lo borra del disco a continuación.
+
+    Cada descarga se genera bajo demanda, así que volver a pedirla es cuestión
+    de repetir la generación; el archivo no se queda en el servidor esperando.
+
+    Es el único punto por el que sale un resultado: aquí se apunta
+    ``RESULTADO_DESCARGADO``, antes de entregarlo. Sin apunte (base ocupada),
+    503 y no se entrega ni se borra: se puede volver a pedir.
+    """
+    if not _PATRON_DESCARGA.match(id_descarga or ""):
+        raise RecursoNoEncontrado("La descarga solicitada no existe.")
+    with sesion.cerrojo_descargas:
+        descarga = sesion.descargas.get(id_descarga)
+        if descarga is None or not descarga.ruta.exists():
+            raise RecursoNoEncontrado(
+                "La descarga solicitada ya no está disponible. Vuelva a generarla."
+            )
+        # Desde aquí, el barrido de las generadas sin pedir no la toca.
+        descarga.sirviendo = True
+
+    def limpiar() -> None:
+        # Bajo el cerrojo de las descargas, como el barrido; y sólo la suya: si la
+        # entrada ya no es ésta, no es de esta entrega. Un archivo que Windows aún
+        # tiene abierto no se puede borrar: lo recogerá el fin de la sesión.
+        with sesion.cerrojo_descargas:
+            if sesion.descargas.get(id_descarga) is descarga:
+                del sesion.descargas[id_descarga]
+            with contextlib.suppress(OSError):
+                descarga.ruta.unlink(missing_ok=True)
+
+    extension = descarga.ruta.suffix.lstrip(".")
+    try:
+        apuntador.apuntar(
+            "RESULTADO_DESCARGADO",
+            trabajo=descarga.trabajo,
+            sesion=sesion.identificador,
+            detalle={"archivo": descarga.nombre, "formato": extension},
+        )
+    except BaseException:
+        # No se entrega: se puede volver a pedir (o barrer).
+        with sesion.cerrojo_descargas:
+            descarga.sirviendo = False
+        raise
+    return EntregaUnaVez(
+        path=descarga.ruta,
+        filename=descarga.nombre,
+        media_type=_TIPOS.get(extension, "application/octet-stream"),
+        al_terminar=limpiar,
+    )

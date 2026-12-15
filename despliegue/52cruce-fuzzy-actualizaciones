@@ -1,0 +1,19 @@
+// Actualizaciones automáticas de la Raspberry de CRUCE_FUZZY. Lo instala
+// instalar.sh en /etc/apt/apt.conf.d/ (junto con 20cruce-fuzzy-periodico).
+// No se edita aquí en la Raspberry: instalar.sh lo vuelve a copiar (actualizar.sh no).
+//
+// Además de lo de Debian (que unattended-upgrades ya trae), se actualiza
+// cloudflared desde el repositorio de Cloudflare: el túnel está expuesto a
+// internet y no se actualiza solo (--no-autoupdate), así que lo hace apt.
+// Y lo que salió de los backports de Debian (sólo Caddy, el de intercambio de claves
+// poscuántico): unattended-upgrades no los mira si no se le dice. El Caddy propio sigue
+// con el binario anterior hasta que se reinicia el servicio o la Raspberry.
+Unattended-Upgrade::Origins-Pattern {
+        "site=pkg.cloudflare.com";
+        "origin=Debian Backports,codename=${distro_codename}-backports,label=Debian Backports";
+};
+
+// Algunas actualizaciones (el núcleo) sólo valen tras reiniciar: se hace de
+// madrugada, cuando nadie trabaja. El servicio y el túnel arrancan solos.
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:00";

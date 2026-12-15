@@ -1,0 +1,160 @@
+/** Espejo de los esquemas pydantic del backend. */
+
+export type Ranura = "a" | "b";
+
+/** Qué trabajo sube a las ranuras A y B, o al base (`TrabajoRanuras` y `TrabajoBase`
+ * en `modelos/archivos.py`): para el registro de actividad, que no lo sabe de otra forma. */
+export type TrabajoRanuras = "cruzar" | "duplicados" | "comparar" | "limpiar" | "reglas";
+export type TrabajoBase = "consolidar" | "separar";
+
+export type Algoritmo =
+  | "ratio"
+  | "partial_ratio"
+  | "token_sort_ratio"
+  | "token_set_ratio"
+  | "WRatio";
+
+export interface InfoColumna {
+  nombre: string;
+  tipo: string;
+  no_nulos: number;
+  /** Valores distintos; aproximado en archivos de más de 100 000 filas. */
+  unicos: number;
+  unicos_exactos: boolean;
+  ejemplos: string[];
+}
+
+export interface VistaPreviaArchivo {
+  columnas: string[];
+  filas: (string | null)[][];
+}
+
+export interface InfoArchivo {
+  ranura: Ranura;
+  nombre_mostrado: string;
+  formato: string;
+  tamano_bytes: number;
+  filas: number;
+  columnas: InfoColumna[];
+  vista_previa: VistaPreviaArchivo;
+  hojas: string[];
+  hoja_activa: string | null;
+  codificacion: string | null;
+  delimitador: string | null;
+  avisos: string[];
+}
+
+export interface PerfilColumna {
+  nombre: string;
+  tipo: string;
+  total: number;
+  no_nulos: number;
+  vacios: number;
+  unicos: number;
+  longitud_media: number;
+  ejemplos: string[];
+}
+
+export interface OpcionesNormalizacion {
+  minusculas: boolean;
+  quitar_acentos: boolean;
+  colapsar_espacios: boolean;
+  quitar_puntuacion: boolean;
+}
+
+export interface SolicitudCruce {
+  columna_a: string;
+  columna_b: string;
+  umbral: number;
+  algoritmo: Algoritmo;
+  normalizacion: OpcionesNormalizacion;
+  permitir_multiples: boolean;
+}
+
+export interface RespuestaLanzamiento {
+  id_tarea: string;
+  estado: string;
+  unicos_a: number;
+  unicos_b: number;
+  segundos_estimados: number;
+  aviso: string | null;
+}
+
+export interface Progreso {
+  id_tarea: string;
+  estado: "pendiente" | "ejecutando" | "completado" | "error";
+  fase: string;
+  procesadas: number;
+  totales: number;
+  porcentaje: number;
+  segundos_transcurridos: number;
+  segundos_restantes: number | null;
+  codigo_error: string | null;
+  mensaje_error: string | null;
+}
+
+export interface ResumenCruce {
+  filas_a: number;
+  filas_b: number;
+  cruzadas: number;
+  sin_cruce: number;
+  /** Cruzadas por menos de 10 puntos sobre el umbral. */
+  dudosas: number;
+  porcentaje_cruce: number;
+  unicos_a: number;
+  unicos_b: number;
+  unicos_normalizados_a: number;
+  unicos_normalizados_b: number;
+  vacios_a: number;
+  vacios_b: number;
+  comparaciones: number;
+  desplazadas_uno_a_uno: number;
+  segundos_preparacion: number;
+  segundos_comparacion: number;
+  segundos_resolucion: number;
+  segundos_total: number;
+}
+
+export type FiltroEstado = "TODOS" | "CRUZADO" | "DUDOSO" | "SIN_CRUCE";
+
+export interface DetalleFilaPrevia {
+  /** Otra fila de A se cruzó con la misma fila de B. */
+  repetido: boolean;
+  /** Sólo en las filas sin cruce: lo más parecido que había en B. */
+  candidato: string | null;
+  puntuacion_candidato: number | null;
+}
+
+export interface RespuestaVistaPrevia {
+  columnas: string[];
+  filas: (string | null)[][];
+  total: number;
+  detalles: DetalleFilaPrevia[];
+  umbral: number;
+}
+
+/** Una tarea puesta en cola (`RespuestaLanzamientoTarea`): un trabajo o una
+ *  descarga generada en segundo plano. Se sigue con su progreso; el resultado de
+ *  una descarga generada es la `RespuestaSalida` de siempre. */
+export interface RespuestaLanzamientoTarea {
+  id_tarea: string;
+  estado: string;
+}
+
+export interface RespuestaSalida {
+  id_descarga: string;
+  nombre_archivo: string;
+  bytes: number;
+  filas: number;
+  segundos: number;
+}
+
+export interface InfoAlgoritmo {
+  nombre: Algoritmo;
+  descripcion: string;
+}
+
+export interface RespuestaSesion {
+  identificador: string;
+  expira_en_minutos: number;
+}

@@ -1,0 +1,83 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+/** Lo que devuelve una vista previa por páginas: sus filas y cuántas hay en total. */
+export interface PaginaDeFilas {
+  filas: unknown[];
+  total: number;
+}
+
+export const POR_PAGINA = 50;
+/** Lo más que se enseña en pantalla; el archivo descargado las lleva todas. */
+export const MAXIMO_EN_PANTALLA = 200;
+
+/**
+ * Una vista previa que se pide por partes.
+ *
+ * Al cambiar `clave` (otra tarea, otro filtro; `null`: todavía nada que pedir) se pide
+ * la primera página, una sola vez. «Ver más» pide sólo las filas siguientes y las añade:
+ * antes se volvía a pedir todo desde la primera fila con un límite mayor (llegar a 200
+ * eran 500 filas de ida), y al cambiar de filtro tras «Ver más» salía además una
+ * petición con el límite viejo que luego se tiraba. Mientras llega la primera página de
+ * una clave nueva se sigue enseñando la anterior, como hasta ahora.
+ */
+export function useVistaPorPartes<T extends PaginaDeFilas>(
+  clave: string | null,
+  pedir: (desplazamiento: number, limite: number) => Promise<T>,
+  alFallar: (error: unknown) => void,
+) {
+  const [estado, setEstado] = useState<{ clave: string; datos: T } | null>(null);
+  const [pidiendo, setPidiendo] = useState(false);
+  const pedirActual = useRef(pedir);
+  const fallarActual = useRef(alFallar);
+  const claveVigente = useRef<string | null>(clave);
+  useEffect(() => {
+    pedirActual.current = pedir;
+    fallarActual.current = alFallar;
+  });
+
+  useEffect(() => {
+    claveVigente.current = clave;
+    if (clave === null) return;
+    let vigente = true;
+    pedirActual
+      .current(0, POR_PAGINA)
+      .then((datos) => {
+        if (vigente) setEstado({ clave, datos });
+      })
+      .catch((error: unknown) => {
+        if (vigente) fallarActual.current(error);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [clave]);
+
+  const alDia = estado !== null && estado.clave === clave;
+  const yaHay = alDia ? estado.datos.filas.length : 0;
+  const puedeVerMas =
+    alDia && !pidiendo && yaHay < Math.min(estado.datos.total, MAXIMO_EN_PANTALLA);
+
+  const verMas = useCallback(() => {
+    if (!puedeVerMas || clave === null) return;
+    setPidiendo(true);
+    pedirActual
+      .current(yaHay, Math.min(POR_PAGINA, MAXIMO_EN_PANTALLA - yaHay))
+      .then((nuevas) => {
+        if (claveVigente.current !== clave) return;
+        setEstado((anterior) =>
+          anterior && anterior.clave === clave
+            ? {
+                clave,
+                datos: { ...nuevas, filas: [...anterior.datos.filas, ...nuevas.filas] },
+              }
+            : anterior,
+        );
+      })
+      .catch((error: unknown) => {
+        if (claveVigente.current === clave) fallarActual.current(error);
+      })
+      .finally(() => setPidiendo(false));
+  }, [puedeVerMas, clave, yaHay]);
+
+  return { datos: estado?.datos ?? null, verMas, puedeVerMas, pidiendo };
+}

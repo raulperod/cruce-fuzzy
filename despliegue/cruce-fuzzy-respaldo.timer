@@ -1,0 +1,14 @@
+# Lanza la copia de la base de usuarios una vez al día.
+# Persistent=true: si la Raspberry estaba apagada a esa hora, la copia se hace
+# al encenderla, en vez de saltarse ese día.
+
+[Unit]
+Description=Copia diaria de la base de usuarios de CRUCE_FUZZY
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

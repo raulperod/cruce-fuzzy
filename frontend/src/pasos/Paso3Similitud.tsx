@@ -1,0 +1,181 @@
+import { Play, RotateCw } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import Alerta from "../componentes/Alerta";
+import AvisoSinRespuesta from "../componentes/AvisoSinRespuesta";
+import BarraProgreso from "../componentes/BarraProgreso";
+import Boton from "../componentes/Boton";
+import OpcionesSimilitud, { ALGORITMOS, OpcionTarjeta } from "../componentes/OpcionesSimilitud";
+import { AccionPrincipal } from "../componentes/Pantalla";
+import Tarjeta from "../componentes/Tarjeta";
+import { useSondeo } from "../componentes/useSondeo";
+import { type Accion, type EstadoAsistente, enMarcha } from "../estado/asistente";
+import { ErrorApi, api } from "../servicios/api";
+import { duracion } from "../servicios/formato";
+
+interface Props {
+  estado: EstadoAsistente;
+  despachar: (accion: Accion) => void;
+}
+
+export default function Paso3Similitud({ estado, despachar }: Props) {
+  const [lanzando, setLanzando] = useState(false);
+  const [cancelando, setCancelando] = useState(false);
+
+  // Sondeo del progreso mientras el cruce está en marcha.
+  const corriendo = enMarcha(estado);
+  const sondeo = useSondeo({
+    sesion: estado.sesion,
+    idTarea: estado.idTarea,
+    activo: corriendo,
+    consultar: api.progreso,
+    recoger: api.resumen,
+    alProgresar: (progreso) => despachar({ tipo: "progreso", valor: progreso }),
+    alCompletar: (resumen) => despachar({ tipo: "resumen", valor: resumen }),
+    alCancelar: () => despachar({ tipo: "cruceCancelado" }),
+    alFallar: (progreso) =>
+      despachar({ tipo: "error", valor: progreso.mensaje_error ?? "El cruce terminó con un error." }),
+    alPerder: (mensaje) => despachar({ tipo: "crucePerdido", mensaje }),
+    sinContacto: "Se perdió el contacto con el cruce.",
+  });
+
+  // Cualquier cambio de tarea (otra lanzada, cancelada, soltada) deja «Cancelar»
+  // disponible: si la anterior terminó justo al darle clic, no se arrastra.
+  useEffect(() => {
+    setCancelando(false);
+  }, [estado.idTarea]);
+
+  async function lanzar() {
+    setLanzando(true);
+    despachar({ tipo: "error", valor: null });
+    try {
+      const respuesta = await api.lanzarCruce(estado.sesion!, {
+        columna_a: estado.columnas.a!,
+        columna_b: estado.columnas.b!,
+        umbral: estado.umbral,
+        algoritmo: estado.algoritmo,
+        normalizacion: estado.normalizacion,
+        permitir_multiples: estado.permitirMultiples,
+      });
+      despachar({
+        tipo: "cruceLanzado",
+        idTarea: respuesta.id_tarea,
+        aviso: respuesta.aviso,
+      });
+    } catch (error) {
+      despachar({
+        tipo: "error",
+        valor: error instanceof ErrorApi ? error.message : "No se pudo lanzar el cruce.",
+      });
+    } finally {
+      setLanzando(false);
+    }
+  }
+
+
+  async function cancelar() {
+    setCancelando(true);
+    try {
+      await api.cancelarCruce(estado.sesion!, estado.idTarea!);
+      // El sondeo verá la tarea cancelada y devolverá los ajustes.
+    } catch (error) {
+      setCancelando(false);
+      despachar({
+        tipo: "error",
+        valor: error instanceof ErrorApi ? error.message : "No se pudo cancelar el cruce.",
+      });
+    }
+  }
+
+  if (corriendo) {
+    return (
+      <div className="flex flex-col gap-4">
+        {estado.avisoCruce && <Alerta tono="aviso">{estado.avisoCruce}</Alerta>}
+        {sondeo.aviso && (
+          <AvisoSinRespuesta aviso={sondeo.aviso} onDejarDeEsperar={sondeo.dejarDeEsperar} />
+        )}
+        <BarraProgreso progreso={estado.progreso} />
+        <p className="pie text-center">
+          Puede dejar esta pantalla abierta; el cruce se está ejecutando en el servidor.
+        </p>
+        <AccionPrincipal>
+          <Boton tono="secundario" onClick={cancelar} cargando={cancelando}>
+            Cancelar el cruce
+          </Boton>
+        </AccionPrincipal>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <OpcionesSimilitud
+        umbral={estado.umbral}
+        algoritmo={estado.algoritmo}
+        normalizacion={estado.normalizacion}
+        onUmbral={(valor) => despachar({ tipo: "umbral", valor })}
+        onAlgoritmo={(valor) => despachar({ tipo: "algoritmo", valor })}
+        onNormalizacion={(clave, valor) => despachar({ tipo: "normalizacion", clave, valor })}
+        descripcionUmbral="Por debajo de este valor, la fila queda «sin cruce»."
+        ayudaUmbral="85 es un buen punto de partida: tolera errores de captura sin emparejar personas distintas. Baje a 75–80 si sus datos tienen muchas abreviaturas."
+        descripcionLimpieza="Se aplica a los dos archivos antes de comparar."
+        resumenExtra={estado.permitirMultiples ? "se permite repetir" : "uno a uno"}
+        extraCambiado={!estado.permitirMultiples}
+        extra={
+          <Tarjeta
+            titulo="Repetición de coincidencias"
+            descripcion="Qué hacer si varias filas de A apuntan a la misma fila de B."
+          >
+            <div role="radiogroup" aria-label="Repetición de coincidencias" className="flex flex-col gap-2.5">
+              <OpcionTarjeta
+                nombre="repeticion"
+                elegida={estado.permitirMultiples}
+                onElegir={() => despachar({ tipo: "permitirMultiples", valor: true })}
+                titulo="Permitir repetición"
+                ayuda="Una fila del Archivo B puede cruzarse con varias del A."
+              />
+              <OpcionTarjeta
+                nombre="repeticion"
+                elegida={!estado.permitirMultiples}
+                onElegir={() => despachar({ tipo: "permitirMultiples", valor: false })}
+                titulo="Asignación uno a uno"
+                ayuda="Cada fila de B se usa una sola vez; se reparten por puntuación descendente y las que se quedan sin pareja quedan «sin cruce»."
+              />
+            </div>
+          </Tarjeta>
+        }
+      />
+
+      {estado.progreso?.estado === "error" && (
+        <Alerta tono="error" titulo="El cruce no se completó">
+          {estado.progreso.mensaje_error}
+        </Alerta>
+      )}
+
+      {estado.resumen && (
+        <Alerta tono="exito" titulo="Ya hay un resultado">
+          El último cruce tardó {duracion(estado.resumen.segundos_total)}. Si cambió algún
+          ajuste, vuelva a ejecutarlo; si no, pase directamente al resultado.
+        </Alerta>
+      )}
+
+      <p className="pie text-center text-balance">
+        Se compararán <strong className="font-semibold text-tinta">{estado.columnas.a}</strong>{" "}
+        con <strong className="font-semibold text-tinta">{estado.columnas.b}</strong>, con un
+        umbral de <strong className="font-semibold text-tinta">{estado.umbral}</strong> y{" "}
+        {(ALGORITMOS[estado.algoritmo]?.titulo ?? estado.algoritmo).toLowerCase()}.
+      </p>
+
+      <AccionPrincipal>
+        <Boton
+          tono={estado.resumen ? "secundario" : "primario"}
+          onClick={lanzar}
+          cargando={lanzando}
+          icono={estado.resumen ? <RotateCw size={15} /> : <Play size={15} />}
+        >
+          {estado.resumen ? "Volver a ejecutar" : "Ejecutar el cruce"}
+        </Boton>
+      </AccionPrincipal>
+    </div>
+  );
+}

@@ -1,0 +1,61 @@
+# Entornos y dependencias
+backend/.venv/
+frontend/node_modules/
+# Entorno temporal para regenerar requirements-bloqueado.txt (véase CLAUDE.md)
+backend/.tmp/
+backend/cierre.txt
+
+# Construcción del frontend (se genera con `npm run build`)
+frontend/dist/
+
+# Cachés de herramientas
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.tsbuildinfo
+
+# Configuración local
+.env
+.claude/settings.local.json
+
+# Datos: nunca deben acabar en el repositorio
+*.csv
+*.xlsx
+*.xls
+*.parquet
+paquetes/
+# Los de ejemplos/ son ficticios (los genera crear_ejemplos.py) y el .zip también los lleva.
+!ejemplos/*.csv
+!ejemplos/*.xlsx
+
+# La base de usuarios (hashes de contraseñas, entradas, registro de actividad): esté
+# donde esté, como en empaquetar.ps1. Y el token del túnel de Cloudflare.
+backend/datos/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.token
+
+# Configuraciones guardadas de quien usa la aplicación (nombres de columna reales).
+saves/
+
+# Las copias de la base que baja bajar-copia-base.ps1 (hashes y registro de actividad)
+# y su bajar-copia.log, como en empaquetar.ps1.
+copias/
+
+# El registro de avance de los planes mientras se implementan (superpowers).
+.superpowers/
+
+# Copias generadas por empaquetar.bat
+respaldos/
+
+# Herramientas de diseño: instaladores y su estado de trabajo
+install_skills/
+.impeccable/
+
+# El escritor .xlsx en Rust: lo que compila cargo y las ruedas que construye maturin
+# (se reconstruyen; el código y su Cargo.lock sí van en git).
+backend/rust/cruce_xlsx/target/
+ruedas/

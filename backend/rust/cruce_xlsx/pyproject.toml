@@ -1,0 +1,13 @@
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "cruce-xlsx"
+version = "0.1.0"
+description = "Escritor .xlsx de CRUCE_FUZZY: escribe hojas enteras desde un flujo Arrow"
+requires-python = ">=3.13"
+
+[tool.maturin]
+module-name = "cruce_xlsx"
+features = ["pyo3/extension-module"]

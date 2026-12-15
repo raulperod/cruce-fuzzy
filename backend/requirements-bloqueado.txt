@@ -1,0 +1,54 @@
+# Versiones EXACTAS con las que se ha probado el proyecto, incluidas las
+# dependencias indirectas.
+#
+# Por qué existe este archivo: requirements.txt sólo fija lo que usamos
+# directamente. Las indirectas (anyio, starlette, click...) flotaban, y una
+# instalación fresca meses después trae versiones distintas de las probadas.
+# Pasó de verdad: anyio subió de 4.14.2 a 4.15.1, dejó obsoleto un alias que
+# usa starlette y la suite de pruebas dejó de arrancar.
+#
+# Cuándo usar cada uno:
+#   requirements.txt            para actualizar dependencias a propósito
+#   requirements-bloqueado.txt  para instalar y desplegar
+#
+# Instalación reproducible:
+#   .venv\Scripts\python.exe -m pip install -r requirements-bloqueado.txt
+#
+# Preparación sin internet:
+#   pip download -r requirements-bloqueado.txt -d paquetes
+#   pip install --no-index --find-links paquetes -r requirements-bloqueado.txt
+#
+# Para regenerarlo tras cambiar requirements.txt, en un entorno limpio:
+#   python -m venv .tmp && .tmp\Scripts\python.exe -m pip install -r requirements.txt
+#   .tmp\Scripts\python.exe -m pip freeze > requirements-bloqueado.txt
+# (y volver a añadir esta cabecera)
+
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+click==8.5.1
+et_xmlfile==2.0.0
+fastapi==0.165.1
+fastexcel==0.21.0
+h11==0.16.0
+httptools==0.9.0
+idna==3.21
+numpy==2.5.2
+openpyxl==3.1.5
+opentelemetry-api==1.46.1
+polars==1.44.1
+polars-runtime-32==1.44.1
+pydantic==2.13.4
+pydantic-settings==2.15.0
+pydantic_core==2.46.4
+python-dotenv==1.2.4
+python-multipart==0.0.34
+PyYAML==6.0.4
+RapidFuzz==3.14.5
+starlette==1.10.0
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+uvicorn==0.55.0
+watchfiles==1.3.0
+websockets==17.4
+xlsxwriter==3.2.9

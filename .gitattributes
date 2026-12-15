@@ -1,0 +1,29 @@
+# Saltos de línea fijos, pase lo que pase con core.autocrlf en cada equipo.
+#
+# Los scripts de Linux y todo despliegue/ van a la Raspberry: con saltos de Windows,
+# bash falla con «$'\r': command not found» y systemd lee «cruce\r» como usuario
+# (CLAUDE.md, «Estructura»). Los .bat, al revés: con saltos de Unix, cmd pierde la
+# primera letra de cada línea. test_scripts.py vigila los dos casos.
+# Lo demás de texto, también con saltos de Unix, en el repositorio y al sacarlo: con
+# core.autocrlf=true (lo normal en Windows) git lo convertiría a CRLF, y la lista de
+# Linux (requirements-bloqueado-linux.txt) no puede tenerlos (test_dependencias.py).
+# Antes del repositorio el proyecto mezclaba los dos.
+*               text=auto eol=lf
+
+*.sh            text eol=lf
+despliegue/**   text eol=lf
+*.bat           text eol=crlf
+*.ps1           text eol=crlf
+
+# Binarios: nunca se tocan.
+*.xlsx          binary
+*.xls           binary
+*.parquet       binary
+*.zip           binary
+*.png           binary
+*.ico           binary
+*.sqlite3       binary
+
+# Notas de la instalación propia (IPs, cuentas, riesgos aceptados): siguen en el repositorio
+# privado, pero no salen con «git archive», con el que se hace la copia pública.
+docs/privado/** export-ignore

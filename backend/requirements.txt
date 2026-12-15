@@ -1,0 +1,22 @@
+# Dependencias de ejecución. Versiones fijadas para que la instalación sea
+# reproducible y se pueda preparar sin internet:
+#   pip download -r requirements.txt -d paquetes
+#   pip install --no-index --find-links paquetes -r requirements.txt
+
+# --- Servicio web ---
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34
+pydantic==2.13.4
+pydantic-settings==2.15.0
+
+# --- Datos ---
+polars==1.44.1
+fastexcel==0.21.0        # lector de Excel (motor calamine): xlsx, xls, xlsb, ods
+XlsxWriter==3.2.9        # genera archivos nuevos
+openpyxl==3.1.5          # reescribe el archivo base conservando su formato
+numpy==2.5.2
+
+# --- Similitud ---
+RapidFuzz==3.14.5
+

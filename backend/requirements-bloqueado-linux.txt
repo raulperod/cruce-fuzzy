@@ -1,0 +1,51 @@
+# Versiones EXACTAS con las que se ha probado el proyecto, para Linux ARM de 64 bits
+# (Raspberry Pi 5, Raspberry Pi OS Trixie, Python 3.13). Incluye las dependencias
+# indirectas.
+#
+# Se DERIVA de requirements-bloqueado.txt (Windows): mismas versiones, y sólo
+# cambia lo que depende de la plataforma:
+#   + uvloop   uvicorn[standard] lo pide en todo sistema que no sea Windows
+# (backend/tests/test_dependencias.py lo comprueba.) No se edita a mano por su
+# cuenta: cuando cambie requirements-bloqueado.txt, se actualiza también este.
+#
+# Se instala sin resolver nada, con las versiones tal cual, y se comprueba después:
+#   pip install --no-deps -r requirements-bloqueado-linux.txt
+#   pip check
+#
+# Todo paquete debe tener rueda (.whl) para Linux ARM de 64 bits: en la Raspberry
+# no hay compilador. Se comprueba desde cualquier máquina, con:
+#   pip download --only-binary=:all: --no-deps --platform manylinux_2_28_aarch64
+#     --platform manylinux_2_17_aarch64 --platform manylinux2014_aarch64
+#     --python-version 3.13 --implementation cp
+#     -r requirements-bloqueado-linux.txt -d ruedas_arm
+
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+click==8.5.1
+et_xmlfile==2.0.0
+fastapi==0.165.1
+fastexcel==0.21.0
+h11==0.16.0
+httptools==0.9.0
+idna==3.21
+numpy==2.5.2
+openpyxl==3.1.5
+opentelemetry-api==1.46.1
+polars==1.44.1
+polars-runtime-32==1.44.1
+pydantic==2.13.4
+pydantic-settings==2.15.0
+pydantic_core==2.46.4
+python-dotenv==1.2.4
+python-multipart==0.0.34
+PyYAML==6.0.4
+RapidFuzz==3.14.5
+starlette==1.10.0
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+uvicorn==0.55.0
+uvloop==0.23.0
+watchfiles==1.3.0
+websockets==17.4
+xlsxwriter==3.2.9

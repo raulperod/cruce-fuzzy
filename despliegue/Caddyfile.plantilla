@@ -1,0 +1,71 @@
+# Configuración del Caddy propio de CRUCE_FUZZY (cruce-fuzzy-caddy.service, no el
+# caddy.service del sistema). instalar.sh la escribe en /etc/cruce_fuzzy-caddy/Caddyfile
+# a partir de despliegue/Caddyfile.plantilla: no se edita a mano, se rehace cada vez
+# que se instala o se actualiza.
+#
+# Por https (443) se sirve la aplicación, con un certificado de la autoridad
+# interna de Caddy. Por http (80) sólo el certificado raíz de la oficina, para
+# instalarlo en los PCs; todo lo demás se redirige a https. Nunca se sirve la
+# aplicación por http a otros equipos.
+{
+	# Sin API de administración: la de serie (localhost:2019) chocaría con la del
+	# Caddy del sistema si lo usa otro proyecto, y nada la necesita (se reinicia).
+	admin off
+	# No tocar el almacén de certificados del sistema de la Raspberry.
+	skip_install_trust
+	# Los PCs entran por IP y el navegador no manda nombre (SNI): este es el
+	# certificado que se les da.
+	default_sni @@IP@@
+	# Sin registro de accesos (ningún sitio lleva «log») ni el de errores de las
+	# peticiones, que en una falla escribe la dirección con el identificador de
+	# sesión. Los demás (certificados, arranque) siguen yendo al registro.
+	log default {
+		exclude http.log.error
+	}
+	servers {
+		timeouts {
+			# Una subida grande por una red lenta tarda: holgado.
+			read_body 15m
+			read_header 30s
+			idle 5m
+		}
+	}
+}
+
+https://@@IP@@ {
+	# Sólo en la IP de la oficina, no en todas: así no choca con otro programa que
+	# use el 443 en otra dirección de la Raspberry (Tailscale con «tailscale serve»
+	# lo abre en la suya). Caddy, sin esto, abre el puerto en todas y no arranca.
+	bind @@IP@@
+	tls internal
+	request_body {
+		# El tamaño máximo de subida de la aplicación más un margen.
+		max_size @@MAX_SUBIDA_MB@@MiB
+	}
+	# La interfaz, comprimida: unos 360 KB menos en cada carga desde una PC. Nunca
+	# /api: con datos y secretos (la cookie, un token) en la misma respuesta comprimida,
+	# el tamaño puede delatar lo que hay dentro (BREACH); y las descargas son un .xlsx o
+	# un .zip, que ya van comprimidos, o un .csv grande que la Raspberry tardaría en
+	# comprimir. Por el túnel comprime Cloudflare.
+	@interfaz not path /api /api/*
+	encode @interfaz zstd gzip
+	# Caddy conserva el Host (la aplicación lo compara con CRUCE_HOSTS_PERMITIDOS)
+	# y pone X-Forwarded-Proto, que la aplicación sólo cree si viene de 127.0.0.1.
+	reverse_proxy 127.0.0.1:8000 {
+		transport http {
+			# Generar una descarga grande puede tardar antes de la primera respuesta.
+			response_header_timeout 15m
+		}
+	}
+}
+
+http://@@IP@@ {
+	bind @@IP@@
+	handle /certificado-oficina.crt {
+		root * /var/lib/cruce_fuzzy/publico
+		file_server
+	}
+	handle {
+		redir https://{host}{uri} permanent
+	}
+}

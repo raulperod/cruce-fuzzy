@@ -1,0 +1,145 @@
+"""Pruebas de la normalización previa a la comparación."""
+
+from __future__ import annotations
+
+import polars as pl
+
+from servicios.normalizacion import (
+    OpcionesNormalizacion,
+    a_texto,
+    normalizar_serie,
+    normalizar_texto,
+)
+
+TODO = OpcionesNormalizacion()
+NADA = OpcionesNormalizacion(
+    minusculas=False, quitar_acentos=False, colapsar_espacios=False, quitar_puntuacion=False
+)
+
+
+def test_normalizacion_completa() -> None:
+    assert normalizar_texto("  José   PÉREZ-Muñoz, S.A. ") == "jose perez munoz s a"
+
+
+def test_minusculas_aislado() -> None:
+    opciones = OpcionesNormalizacion(
+        minusculas=True, quitar_acentos=False, colapsar_espacios=False, quitar_puntuacion=False
+    )
+    assert normalizar_texto("JOSÉ PÉREZ", opciones) == "josé pérez"
+
+
+def test_quitar_acentos_incluye_enye() -> None:
+    opciones = OpcionesNormalizacion(
+        minusculas=False, quitar_acentos=True, colapsar_espacios=False, quitar_puntuacion=False
+    )
+    assert normalizar_texto("MUÑOZ ÁÉÍÓÚ Ü", opciones) == "MUNOZ AEIOU U"
+
+
+def test_puntuacion_se_convierte_en_espacio() -> None:
+    opciones = OpcionesNormalizacion(
+        minusculas=False, quitar_acentos=False, colapsar_espacios=True, quitar_puntuacion=True
+    )
+    # Separar es mejor que pegar: "MARIA-JOSE" no debe volverse "MARIAJOSE".
+    assert normalizar_texto("MARIA-JOSE", opciones) == "MARIA JOSE"
+
+
+def test_colapsar_espacios() -> None:
+    opciones = OpcionesNormalizacion(
+        minusculas=False, quitar_acentos=False, colapsar_espacios=True, quitar_puntuacion=False
+    )
+    assert normalizar_texto("ANA    LOPEZ\tGARCIA") == "ana lopez garcia"
+    assert normalizar_texto("ANA    LOPEZ", opciones) == "ANA LOPEZ"
+
+
+def test_sin_ninguna_opcion_solo_recorta() -> None:
+    assert normalizar_texto("  José  PÉREZ  ", NADA) == "José  PÉREZ"
+
+
+def test_nulos_y_vacios() -> None:
+    serie = pl.Series("valor", ["Ana", None, "   "], dtype=pl.String)
+    assert normalizar_serie(serie, TODO).to_list() == ["ana", "", ""]
+
+
+def test_normalizar_serie_conserva_longitud() -> None:
+    serie = pl.Series("valor", [f"Nombre {numero}" for numero in range(100)])
+    assert len(normalizar_serie(serie, TODO)) == 100
+
+
+def test_a_texto_flotantes_enteros() -> None:
+    serie = pl.Series("clave", [1234.0, 5678.0, None])
+    assert a_texto(serie).to_list() == ["1234", "5678", ""]
+
+
+def test_a_texto_flotantes_con_decimales() -> None:
+    serie = pl.Series("importe", [12.5, 3.25])
+    assert a_texto(serie).to_list() == ["12.5", "3.25"]
+
+
+def test_a_texto_enteros_y_texto() -> None:
+    assert a_texto(pl.Series("n", [1, 2, None])).to_list() == ["1", "2", ""]
+    assert a_texto(pl.Series("t", ["a", None])).to_list() == ["a", ""]
+
+
+def test_fechas_en_texto_con_formatos_mezclados() -> None:
+    """La falla real: una columna de fechas con una sola celda escrita como
+    texto se lee entera como texto, y las demás llegan como
+    «2026-10-01 00:00:00». Con un formato para toda la columna no se
+    reconocía ninguna, y cada fecha salía como un cambio."""
+    import datetime as dt
+
+    from servicios.normalizacion import canonizar_par
+
+    base = pl.Series([dt.datetime(2026, 10, 1), dt.datetime(2026, 10, 6)])
+    nueva = pl.Series(["2026-10-01 00:00:00", "06/10/2026"])
+    canon_base, canon_nueva = canonizar_par(base, nueva)
+    assert canon_base.to_list() == canon_nueva.to_list() == ["2026-10-01", "2026-10-06"]
+
+
+def test_fecha_con_hora_contra_el_mismo_texto() -> None:
+    """Revisión final: el texto «2026-01-01 09:00:00» se leía como fecha y se
+    le quitaba la hora; contra la misma fecha con hora salía como cambio (y en
+    Consolidar se habría escrito encima de la celda de fecha)."""
+    import datetime as dt
+
+    from servicios.normalizacion import canonizar_par
+
+    base = pl.Series([dt.datetime(2026, 1, 1, 9), dt.datetime(2026, 1, 2, 10)])
+    nueva = pl.Series(["2026-01-01 09:00:00", "2026-01-02 10:00:00"])
+    canon_base, canon_nueva = canonizar_par(base, nueva)
+    assert canon_base.to_list() == canon_nueva.to_list()
+
+
+def test_fecha_contra_texto_con_hora_es_cambio() -> None:
+    """Y al revés: añadirle una hora a una fecha sí es un cambio."""
+    import datetime as dt
+
+    from servicios.normalizacion import canonizar_par
+
+    base = pl.Series([dt.date(2026, 1, 1)])
+    nueva = pl.Series(["2026-01-01 15:00:00"])
+    canon_base, canon_nueva = canonizar_par(base, nueva)
+    assert canon_base.to_list() != canon_nueva.to_list()
+
+
+def test_una_hora_no_cambia_el_texto_de_las_demas_fechas() -> None:
+    """El formato se decidía para toda la columna: una sola fecha con hora
+    hacía que todas salieran con hora y no coincidieran con la otra versión."""
+    import datetime as dt
+
+    from servicios.normalizacion import canonizar_par
+
+    base = pl.Series([dt.datetime(2026, 1, 1), dt.datetime(2026, 1, 2)])
+    nueva = pl.Series([dt.datetime(2026, 1, 1), dt.datetime(2026, 1, 2, 14, 30)])
+    canon_base, canon_nueva = canonizar_par(base, nueva)
+    assert canon_base[0] == canon_nueva[0] == "2026-01-01"
+    assert canon_base[1] != canon_nueva[1]
+
+
+def test_decimal_entero_por_valor() -> None:
+    """«5.0» y «5» son lo mismo aunque en la columna haya otros decimales."""
+    from servicios.normalizacion import canonizar_par
+
+    canon_base, canon_nueva = canonizar_par(pl.Series([5.0, 5.5]), pl.Series([5.0, 6.0]))
+    assert canon_base[0] == canon_nueva[0]
+    canon_base, canon_nueva = canonizar_par(pl.Series([100.0, 99.5]), pl.Series(["100", "99.5"]))
+    assert canon_base.to_list() == canon_nueva.to_list()

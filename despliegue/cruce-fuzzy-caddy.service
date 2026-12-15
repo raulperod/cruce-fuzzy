@@ -1,0 +1,56 @@
+# El Caddy propio de CRUCE_FUZZY: el https de la oficina, delante de la aplicación.
+# Es el programa caddy del paquete de Debian, pero un proceso aparte del caddy.service
+# del sistema, con su configuración (/etc/cruce_fuzzy-caddy/Caddyfile, que escribe
+# instalar.sh) y su autoridad de certificados (/var/lib/cruce_fuzzy-caddy): así la
+# Raspberry puede llevar otro proyecto con el Caddy del sistema sin que uno pise al otro.
+# La instalan instalar.sh y actualizar.sh; no se edita a mano (véase el README).
+#
+# Restart=on-failure: el Caddyfile escucha sólo en la IP de la oficina (bind) y, si al
+# arrancar la Raspberry todavía no la tiene, Caddy no puede abrir el puerto. Lo vuelve a
+# intentar cada 5 s hasta que la tenga.
+
+[Unit]
+Description=CRUCE_FUZZY: Caddy (https de la oficina)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+# Un usuario propio y efímero, no «caddy»: la clave privada de la autoridad (root.key)
+# firma certificados en los que confían los PCs de la oficina, y con User=caddy la podía
+# leer cualquier proceso de ese usuario, también el caddy.service del sistema, que en la
+# Raspberry sirve a otro proyecto. Con DynamicUser la carpeta de estado pasa a
+# /var/lib/private/cruce_fuzzy-caddy (0700 de root, sólo se entra desde la unidad), con un
+# enlace en /var/lib/cruce_fuzzy-caddy: RAIZ_CADDY (comun.sh) sigue valiendo. Una
+# instalación de antes la tiene en /var/lib/cruce_fuzzy-caddy como carpeta normal y
+# systemd, al arrancar, la mueve entera a la privada (rename, en el mismo disco) y le
+# cambia el dueño al usuario efímero: la autoridad es la misma, no se regenera, y los PCs
+# no tienen que volver a instalar el certificado. Si ya existiera la privada, no mueve
+# nada y la unidad no arranca, en vez de crear otra autoridad.
+# DynamicUser implica ProtectSystem=strict (todo de sólo lectura salvo la carpeta de
+# estado: el Caddyfile y /var/lib/cruce_fuzzy/publico sólo se leen), ProtectHome=read-only,
+# un /tmp propio, RemoveIPC, NoNewPrivileges y RestrictSUIDSGID. Aquí no se pone ninguno
+# de ellos más flojo (un ProtectSystem=full rebajaría el strict).
+DynamicUser=yes
+# Caddy guarda su autoridad y sus certificados en $XDG_DATA_HOME/caddy: aparte de los
+# del Caddy del sistema (/var/lib/caddy).
+Environment=XDG_DATA_HOME=/var/lib/cruce_fuzzy-caddy
+Environment=XDG_CONFIG_HOME=/var/lib/cruce_fuzzy-caddy/config
+# El usuario efímero no tiene carpeta personal, y Caddy no arranca sin HOME («Error
+# obtaining home directory, please define environment variable HOME»), aunque guarde todo
+# en las XDG de arriba: pasó en la Pi real al pasar a DynamicUser.
+Environment=HOME=/var/lib/cruce_fuzzy-caddy
+StateDirectory=cruce_fuzzy-caddy
+StateDirectoryMode=0700
+ExecStart=/usr/bin/caddy run --config /etc/cruce_fuzzy-caddy/Caddyfile --adapter caddyfile
+TimeoutStopSec=5s
+LimitNOFILE=1048576
+LimitNPROC=512
+# Los puertos 80 y 443 sin ser root: una capacidad del entorno, que NoNewPrivileges no
+# quita (sólo impide ganar privilegios al ejecutar otro programa).
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,22 @@
+# Copia de la base de usuarios. La lanza cruce-fuzzy-respaldo.timer una vez al
+# día; guarda las 7 más recientes en /var/lib/cruce_fuzzy/respaldos. Se puede
+# lanzar a mano con: sudo systemctl start cruce-fuzzy-respaldo.service
+
+[Unit]
+Description=Copia diaria de la base de usuarios de CRUCE_FUZZY
+
+[Service]
+Type=oneshot
+User=cruce
+Group=cruce
+WorkingDirectory=/opt/cruce_fuzzy/backend
+EnvironmentFile=/etc/cruce_fuzzy/entorno
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/cruce_fuzzy/venv/bin/python -m herramientas.respaldo --carpeta /var/lib/cruce_fuzzy/respaldos
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/cruce_fuzzy
+UMask=0077

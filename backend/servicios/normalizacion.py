@@ -1,0 +1,213 @@
+"""Normalización de texto previa a la comparación difusa.
+
+Todas las operaciones se expresan como expresiones de polars para que se
+apliquen de forma vectorizada sobre la serie completa. El cruce las aplica
+únicamente sobre los valores *únicos* de cada columna, no sobre todas las filas.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import polars as pl
+
+# Marcas diacríticas combinantes que deja la descomposición NFD.
+_DIACRITICOS = r"[\u0300-\u036f]"
+# Todo lo que no sea letra, número o espacio se considera puntuación.
+_PUNTUACION = r"[^\p{L}\p{N}\s]"
+_ESPACIOS = r"\s+"
+
+
+@dataclass(frozen=True)
+class OpcionesNormalizacion:
+    """Pasos de normalización aplicables antes de comparar."""
+
+    minusculas: bool = True
+    quitar_acentos: bool = True
+    colapsar_espacios: bool = True
+    quitar_puntuacion: bool = True
+
+
+def expresion_normalizacion(
+    columna: pl.Expr, opciones: OpcionesNormalizacion | None = None
+) -> pl.Expr:
+    """Devuelve la expresión polars que normaliza ``columna``.
+
+    El orden es deliberado: primero se baja a minúsculas, después se quitan los
+    acentos (``MUÑOZ`` → ``munoz``), la puntuación se sustituye por un espacio
+    (``MARÍA-JOSÉ`` → ``maria jose``, no ``mariajose``) y por último se colapsan
+    los espacios sobrantes.
+    """
+    opciones = opciones or OpcionesNormalizacion()
+    expr = columna.cast(pl.String).fill_null("")
+
+    if opciones.minusculas:
+        expr = expr.str.to_lowercase()
+    if opciones.quitar_acentos:
+        expr = expr.str.normalize("NFD").str.replace_all(_DIACRITICOS, "")
+    if opciones.quitar_puntuacion:
+        expr = expr.str.replace_all(_PUNTUACION, " ")
+    if opciones.colapsar_espacios:
+        expr = expr.str.replace_all(_ESPACIOS, " ")
+    return expr.str.strip_chars()
+
+
+def normalizar_serie(serie: pl.Series, opciones: OpcionesNormalizacion | None = None) -> pl.Series:
+    """Normaliza una serie completa y devuelve una serie de texto."""
+    marco = serie.rename("valor").to_frame()
+    resultado = marco.select(expresion_normalizacion(pl.col("valor"), opciones))
+    return resultado.to_series().rename(serie.name or "valor")
+
+
+def normalizar_texto(valor: str | None, opciones: OpcionesNormalizacion | None = None) -> str:
+    """Normaliza un único valor. Pensado para pruebas y casos sueltos."""
+    return normalizar_serie(pl.Series("valor", [valor], dtype=pl.String), opciones)[0]
+
+
+def a_texto(serie: pl.Series) -> pl.Series:
+    """Convierte cualquier serie a texto de forma predecible.
+
+    Los flotantes cuyos valores son todos enteros se convierten a entero antes
+    de pasar a texto, para que un identificador leído de Excel como ``1234.0``
+    se compare como ``1234``.
+    """
+    if serie.dtype == pl.String:
+        return serie.fill_null("")
+
+    if serie.dtype in (pl.Float32, pl.Float64):
+        sin_nulos = serie.drop_nulls()
+        finitos = sin_nulos.filter(sin_nulos.is_finite())
+        enteros = len(finitos) > 0 and bool((finitos == finitos.round(0)).all())
+        maximo = finitos.abs().max()
+        # 2**53 es el mayor entero que un flotante representa sin perder precisión.
+        if enteros and isinstance(maximo, int | float) and float(maximo) < 2**53:
+            serie = serie.cast(pl.Int64, strict=False)
+
+    return serie.cast(pl.String, strict=False).fill_null("")
+
+
+# ---------------------------------------------------------------------------
+# Texto comparable (usado por la consolidación)
+# ---------------------------------------------------------------------------
+
+_FORMATOS_FECHA = ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d")
+
+
+def _es_temporal(tipo: pl.DataType) -> bool:
+    return tipo in (pl.Date, pl.Datetime, pl.Time) or isinstance(tipo, pl.Datetime)
+
+
+def _fecha_a_texto(serie: pl.Series) -> pl.Series:
+    """Fecha en ISO, sin la hora cuando es medianoche.
+
+    Valor a valor: decidirlo para toda la columna hacía que una sola fecha con
+    hora pusiera la hora a todas, y entonces ninguna coincidía con la otra
+    versión, que las tenía sin hora.
+    """
+    if serie.dtype == pl.Date:
+        return serie.dt.strftime("%Y-%m-%d").fill_null("")
+    if serie.dtype == pl.Time:
+        return serie.dt.strftime("%H:%M:%S").fill_null("")
+    valor = pl.col("valor")
+    medianoche = (valor.dt.hour() + valor.dt.minute() + valor.dt.second()) == 0
+    return (
+        serie.rename("valor")
+        .to_frame()
+        .select(
+            pl.when(medianoche)
+            .then(valor.dt.strftime("%Y-%m-%d"))
+            .otherwise(valor.dt.strftime("%Y-%m-%d %H:%M:%S"))
+            .fill_null("")
+        )
+        .to_series()
+    )
+
+
+# Lo que entrega el lector cuando una columna de fechas tiene alguna celda
+# escrita como texto: toda la columna pasa a texto y las fechas de verdad
+# llegan así.
+_FORMATOS_FECHA_HORA = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M:%S%.f")
+
+
+def _texto_a_fecha(serie: pl.Series) -> pl.Series | None:
+    """Intenta leer una columna de texto como fechas. None si no encaja.
+
+    Cada valor puede venir en un formato distinto: en una columna mixta, la
+    mayoría llega como «2026-10-01 00:00:00» y la escrita a mano como
+    «06/10/2026». Exigir un único formato para toda la columna hacía que no
+    se reconociera ninguna, y cada fecha salía como un cambio falso.
+    """
+    texto = a_texto(serie).str.strip_chars()
+    if not (texto != "").any():
+        return None
+    # Se conserva la hora: quitársela hacía que «2026-01-01 09:00:00» igualase a
+    # una fecha sin hora (un cambio real oculto) y no a la misma con hora (un
+    # cambio falso, que Consolidar habría escrito encima de la fecha).
+    candidatas = [
+        texto.str.to_date(formato, strict=False).cast(pl.Datetime("us"))
+        for formato in _FORMATOS_FECHA
+    ] + [
+        texto.str.to_datetime(formato, strict=False, time_unit="us")
+        for formato in _FORMATOS_FECHA_HORA
+    ]
+    convertida = pl.select(pl.coalesce(candidatas)).to_series()
+    if convertida.filter(texto != "").null_count() > 0:
+        return None
+    return _fecha_a_texto(convertida)
+
+
+def _decimal_a_texto(serie: pl.Series) -> pl.Series:
+    """Cada decimal entero como entero («5.0» → «5»), valor a valor.
+
+    ``a_texto`` lo decide para toda la columna (es lo que conviene al cruce),
+    pero al comparar dos versiones un solo decimal con fracción hacía que
+    «5.0» de un lado y «5» del otro salieran como un cambio.
+    """
+    valor = pl.col("valor")
+    entero = valor.is_finite() & (valor == valor.round(0)) & (valor.abs() < 2**53)
+    return (
+        serie.rename("valor")
+        .to_frame()
+        .select(
+            pl.when(entero)
+            .then(valor.cast(pl.Int64).cast(pl.String))
+            .otherwise(valor.cast(pl.String))
+            .fill_null("")
+        )
+        .to_series()
+    )
+
+
+def a_texto_canonico(serie: pl.Series) -> pl.Series:
+    """Forma textual estable de una columna, para comparar dos versiones."""
+    if _es_temporal(serie.dtype):
+        return _fecha_a_texto(serie)
+    if serie.dtype in (pl.Float32, pl.Float64):
+        return _decimal_a_texto(serie)
+    return a_texto(serie).str.strip_chars()
+
+
+def texto_para_mostrar(serie: pl.Series) -> pl.Series:
+    """El valor como se lee en un informe: las fechas sin microsegundos (y sin
+    la hora si es medianoche); el resto, tal como venía."""
+    if _es_temporal(serie.dtype):
+        return _fecha_a_texto(serie)
+    return a_texto(serie)
+
+
+def canonizar_par(base: pl.Series, nueva: pl.Series) -> tuple[pl.Series, pl.Series]:
+    """Lleva dos columnas a una forma comparable entre sí.
+
+    Si una de las dos es una fecha, se intenta interpretar la otra también como
+    fecha: así ``2026-09-01`` guardada como fecha y ``01/09/2026`` escrita a
+    mano no aparecen como un cambio que en realidad no existe.
+    """
+    if _es_temporal(base.dtype) and not _es_temporal(nueva.dtype):
+        convertida = _texto_a_fecha(nueva)
+        if convertida is not None:
+            return _fecha_a_texto(base), convertida
+    if _es_temporal(nueva.dtype) and not _es_temporal(base.dtype):
+        convertida = _texto_a_fecha(base)
+        if convertida is not None:
+            return convertida, _fecha_a_texto(nueva)
+    return a_texto_canonico(base), a_texto_canonico(nueva)
