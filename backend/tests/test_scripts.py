@@ -2361,7 +2361,7 @@ def test_empaquetar_incluye_despliegue_sin_cambiar_bytes(tmp_path: Path) -> None
     """El .zip que se lleva a la Raspberry: con los .sh y despliegue/ tal cual (un
     salto de Windows rompería bash) y sin la base de usuarios."""
     paquete = _empaquetar(RAIZ / "empaquetar.ps1", tmp_path)
-    proyecto = RAIZ.name
+    proyecto = "CRUCE_FUZZY"  # fijo en empaquetar.ps1, se llame como se llame la carpeta
     with zipfile.ZipFile(paquete) as archivo_zip:
         entradas = archivo_zip.namelist()
         esperados = [*RAIZ.glob("*.sh"), *(p for p in DESPLIEGUE.iterdir() if p.is_file())]
@@ -2443,9 +2443,9 @@ def test_empaquetar_deja_fuera_la_base_y_las_configuraciones(tmp_path: Path) -> 
     with zipfile.ZipFile(_empaquetar(tmp_path / "PROYECTO" / "empaquetar.ps1", salida)) as z:
         entradas = set(z.namelist())
         for nombre in ("instalar.sh", "despliegue/comun.sh", "despliegue/Caddyfile.plantilla"):
-            assert z.read(f"PROYECTO/{nombre}") == archivos[nombre]
+            assert z.read(f"CRUCE_FUZZY/{nombre}") == archivos[nombre]
     assert entradas == {
-        f"PROYECTO/{nombre}"
+        f"CRUCE_FUZZY/{nombre}"
         for nombre in archivos
         if not nombre.startswith(
             (
@@ -2471,7 +2471,7 @@ def test_el_zip_no_lleva_tokens(tmp_path: Path) -> None:
     with zipfile.ZipFile(_empaquetar(tmp_path / "PROYECTO" / "empaquetar.ps1", salida)) as z:
         entradas = z.namelist()
     assert not [e for e in entradas if e.lower().endswith(".token")]
-    assert "PROYECTO/despliegue/comun.sh" in entradas
+    assert "CRUCE_FUZZY/despliegue/comun.sh" in entradas
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="empaquetar.ps1 es de Windows")
@@ -2484,10 +2484,10 @@ def test_empaquetar_deja_la_interfaz_construida_al_final(tmp_path: Path) -> None
 
     with zipfile.ZipFile(_empaquetar(tmp_path / "PROYECTO" / "empaquetar.ps1", salida)) as z:
         entradas = z.namelist()
-    _interfaz_al_final(entradas, "PROYECTO")
+    _interfaz_al_final(entradas, "CRUCE_FUZZY")
     assert entradas[-2:] == [
-        "PROYECTO/frontend/dist/assets/index.js",
-        "PROYECTO/frontend/dist/index.html",
+        "CRUCE_FUZZY/frontend/dist/assets/index.js",
+        "CRUCE_FUZZY/frontend/dist/index.html",
     ]
 
 
@@ -2962,9 +2962,9 @@ def test_zip_lleva_las_ruedas_y_no_target(tmp_path: Path) -> None:
         entradas = z.namelist()
         for nombre, contenido in archivos.items():
             if nombre.startswith("ruedas/"):
-                assert z.read(f"PROYECTO/{nombre}") == contenido
+                assert z.read(f"CRUCE_FUZZY/{nombre}") == contenido
     assert not [e for e in entradas if "/target/" in e]
-    assert len([e for e in entradas if e.startswith("PROYECTO/ruedas/")]) == 3
+    assert len([e for e in entradas if e.startswith("CRUCE_FUZZY/ruedas/")]) == 3
 
 
 def _construir_falso(raiz: Path, codigo_salida: int) -> None:
@@ -3000,7 +3000,7 @@ def test_empaquetar_recompila_si_el_rust_es_mas_nuevo(tmp_path: Path) -> None:
     salida.mkdir()
 
     with zipfile.ZipFile(_empaquetar(raiz / "empaquetar.ps1", salida)) as z:
-        contenidos = {e: z.read(e) for e in z.namelist() if e.startswith("PROYECTO/ruedas/")}
+        contenidos = {e: z.read(e) for e in z.namelist() if e.startswith("CRUCE_FUZZY/ruedas/")}
     assert any("0.2.0" in e for e in contenidos)
 
 
@@ -3324,156 +3324,161 @@ def test_iniciar_sh_instala_la_rueda_en_arm() -> None:
     assert not any(linea.startswith("fallar") and "rueda" in linea for linea in codigo)
 
 
-# --- actualizar-publico.ps1 ------------------------------------------------------------
+# --- hooks de git (.githooks) ----------------------------------------------------------
 
-ACTUALIZAR_PUBLICO = RAIZ / "actualizar-publico.ps1"
-
-
-def _git(carpeta: Path, *argumentos: str) -> str:
-    return subprocess.run(
-        ["git", "-C", str(carpeta), *argumentos],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=True,
-    ).stdout
+HOOKS = RAIZ / ".githooks"
+_LO_PRIVADO = "10.20.30.40"
 
 
-def _repos_de_mentira(tmp_path: Path) -> tuple[Path, Path]:
-    """Un privado con docs/privado (su lista y una nota) y el script, y un público
-    (desnudo) con un commit viejo que tiene un archivo que el privado ya no tiene."""
-    privado = tmp_path / "privado"
-    (privado / "docs" / "privado").mkdir(parents=True)
-    (privado / "README.md").write_text("# Versión nueva\n", encoding="utf-8")
-    (privado / ".gitattributes").write_text("docs/privado export-ignore\n", encoding="utf-8")
-    (privado / "docs" / "privado" / "vigilar-publico.txt").write_text(
-        "# lo privado\n10\\.20\\.30\\.40\n", encoding="utf-8"
-    )
-    (privado / "docs" / "privado" / "nota.md").write_text("Pi en 10.20.30.40\n", encoding="utf-8")
-    shutil.copy2(ACTUALIZAR_PUBLICO, privado / ACTUALIZAR_PUBLICO.name)
-    _git(privado, "init", "-q", "-b", "main")
-    _git(privado, "add", "-A")
-    _git(privado, "commit", "-q", "-m", "privado")
-
-    publico = tmp_path / "publico.git"
-    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(publico))
-    semilla = tmp_path / "semilla"
-    _git(tmp_path, "clone", "-q", str(publico), str(semilla))
-    (semilla / "README.md").write_text("# Versión vieja\n", encoding="utf-8")
-    (semilla / "borrado.txt").write_text("ya no está en el privado\n", encoding="utf-8")
-    _git(semilla, "add", "-A")
-    _git(semilla, "commit", "-q", "-m", "primera versión pública")
-    _git(semilla, "push", "-q", "origin", "HEAD:main")
-    return privado, publico
-
-
-def _actualizar_publico(
-    privado: Path, publico: Path, *opciones: str
+def _git(
+    carpeta: Path, *argumentos: str, comprobar: bool = True
 ) -> subprocess.CompletedProcess[str]:
     entorno = dict(os.environ)
     for clave, valor in (("NAME", "Prueba"), ("EMAIL", "prueba@ejemplo.invalid")):
         entorno[f"GIT_AUTHOR_{clave}"] = valor
         entorno[f"GIT_COMMITTER_{clave}"] = valor
     return subprocess.run(
-        [
-            "powershell",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            str(privado / ACTUALIZAR_PUBLICO.name),
-            "-Remoto",
-            str(publico),
-            *opciones,
-        ],
-        env=entorno,
+        ["git", "-C", str(carpeta), *argumentos],
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=180,
-        check=False,
+        env=entorno,
+        timeout=120,
+        check=comprobar,
     )
 
 
-def _commits(publico: Path) -> int:
-    return int(_git(publico, "rev-list", "--count", "main").strip())
+def _repo_con_hooks(
+    tmp_path: Path, lista: str | None = "# lo privado\n10\\.20\\.30\\.40\n"
+) -> Path:
+    """Un repositorio con los hooks del proyecto y una lista fuera de él (si se da)."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "core.hooksPath", HOOKS.as_posix())
+    if lista is not None:
+        archivo = tmp_path / "vigilar-publico.txt"
+        archivo.write_text(lista, encoding="utf-8")
+        _git(repo, "config", "cruce.listaPrivada", archivo.as_posix())
+    return repo
 
 
-def test_actualizar_publico_es_un_ps1_de_windows() -> None:
-    """Con BOM y saltos de Windows (como los demás .ps1), sin contraseñas, y sin la lista
-    de lo privado escrita dentro: el script también se publica."""
-    contenido = ACTUALIZAR_PUBLICO.read_bytes()
-    assert contenido.startswith(b"\xef\xbb\xbf")
-    assert b"\n" not in contenido.replace(b"\r\n", b"")
-    texto = contenido.decode("utf-8-sig")
-    assert "vigilar-publico.txt" in texto
-    assert "archive" in texto
-    assert not re.search(r"(?i)password|contrase\w*\s*=", texto)
-    lista = RAIZ / "docs" / "privado" / "vigilar-publico.txt"
-    if lista.exists():
-        for patron in lista.read_text(encoding="utf-8").splitlines():
-            if patron.strip() and not patron.lstrip().startswith("#"):
-                assert not re.search(patron, texto, re.IGNORECASE), "el script cita lo privado"
+def _commits(repo: Path, rama: str = "HEAD") -> int:
+    resultado = _git(repo, "rev-list", "--count", rama, comprobar=False)
+    return int(resultado.stdout.strip()) if resultado.returncode == 0 else 0
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="actualizar-publico.ps1 es de Windows")
-def test_actualizar_publico_sin_subir_no_cambia_nada(tmp_path: Path) -> None:
-    privado, publico = _repos_de_mentira(tmp_path)
-    resultado = _actualizar_publico(privado, publico)
-    assert resultado.returncode == 0, resultado.stdout + resultado.stderr
-    assert "repita con -Subir" in resultado.stdout
-    assert "README.md" in resultado.stdout
-    assert _commits(publico) == 1
+def test_los_hooks_son_de_unix_y_no_citan_lo_privado() -> None:
+    """Saltos de Unix (los ejecuta el bash de Git), shebang y set -euo pipefail; y ni ellos
+    ni nada del repositorio contienen lo de la lista, si está configurada en este clon."""
+    for nombre in ("pre-commit", "commit-msg", "pre-push"):
+        contenido = (HOOKS / nombre).read_bytes()
+        assert b"\r" not in contenido, nombre
+        assert contenido.startswith(b"#!/usr/bin/env bash\n"), nombre
+        assert b"set -euo pipefail" in contenido, nombre
+    assert b"\r" not in (HOOKS / "comun.sh").read_bytes()
+    ruta = subprocess.run(
+        ["git", "-C", str(RAIZ), "config", "--get", "cruce.listaPrivada"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    if not ruta or not Path(ruta).exists():
+        pytest.skip("este clon no tiene configurada la lista de lo privado")
+    patrones = [
+        linea
+        for linea in Path(ruta).read_text(encoding="utf-8").splitlines()
+        if linea.strip() and not linea.lstrip().startswith("#")
+    ]
+    hallados = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(RAIZ),
+            "grep",
+            "-I",
+            "-l",
+            "-i",
+            "-E",
+            *(argumento for p in patrones for argumento in ("-e", p)),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert hallados.returncode == 1, "archivos con algo de la lista: " + hallados.stdout
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="actualizar-publico.ps1 es de Windows")
-def test_actualizar_publico_sube_sin_lo_privado(tmp_path: Path) -> None:
-    """Un commit más encima del público, con lo del privado y sin docs/privado; lo que el
-    privado ya no tiene desaparece. Repetido sin cambios, no hace otro commit."""
-    privado, publico = _repos_de_mentira(tmp_path)
-    resultado = _actualizar_publico(privado, publico, "-Subir")
-    assert resultado.returncode == 0, resultado.stdout + resultado.stderr
-    assert _commits(publico) == 2
-    archivos = set(_git(publico, "ls-tree", "-r", "--name-only", "main").split())
-    assert archivos == {".gitattributes", "README.md", "actualizar-publico.ps1"}
-    assert _git(publico, "show", "main:README.md") == "# Versión nueva\n"
-    version = _git(privado, "rev-parse", "--short", "HEAD").strip()
-    assert version in _git(publico, "log", "-1", "--format=%s", "main")
-
-    otra = _actualizar_publico(privado, publico, "-Subir")
-    assert otra.returncode == 0, otra.stdout + otra.stderr
-    assert "No hay nada que subir" in otra.stdout
-    assert _commits(publico) == 2
+def test_pre_commit_frena_lo_de_la_lista(tmp_path: Path) -> None:
+    """Dice el archivo y la línea, nunca el texto, y no hace el commit."""
+    repo = _repo_con_hooks(tmp_path)
+    (repo / "notas.md").write_text(f"uno\nla Pi está en {_LO_PRIVADO}\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    resultado = _git(repo, "commit", "-q", "-m", "notas", comprobar=False)
+    assert resultado.returncode != 0
+    assert "notas.md, línea 2" in resultado.stderr
+    assert _LO_PRIVADO not in resultado.stdout + resultado.stderr
+    assert _commits(repo) == 0
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="actualizar-publico.ps1 es de Windows")
-def test_actualizar_publico_no_sube_lo_de_la_lista(tmp_path: Path) -> None:
-    """Un archivo con lo que dice la lista privada: no sube nada, y dice el archivo y la
-    línea sin repetir el texto."""
-    privado, publico = _repos_de_mentira(tmp_path)
-    (privado / "notas.md").write_text("uno\nla Pi está en 10.20.30.40\n", encoding="utf-8")
-    _git(privado, "add", "-A")
-    _git(privado, "commit", "-q", "-m", "se coló la IP")
-    resultado = _actualizar_publico(privado, publico, "-Subir")
-    assert resultado.returncode == 1
-    assert "notas.md, línea 2" in resultado.stdout
-    assert "10.20.30.40" not in resultado.stdout + resultado.stderr
-    assert _commits(publico) == 1
+def test_pre_commit_frena_un_nombre_de_archivo(tmp_path: Path) -> None:
+    repo = _repo_con_hooks(tmp_path)
+    (repo / f"pi-{_LO_PRIVADO}.txt").write_text("nada\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    resultado = _git(repo, "commit", "-q", "-m", "archivo", comprobar=False)
+    assert resultado.returncode != 0
+    assert "nombre de un archivo" in resultado.stderr
+    assert _LO_PRIVADO not in resultado.stderr
+    assert _commits(repo) == 0
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="actualizar-publico.ps1 es de Windows")
-def test_actualizar_publico_exige_el_arbol_limpio_y_la_lista(tmp_path: Path) -> None:
-    privado, publico = _repos_de_mentira(tmp_path)
-    (privado / "README.md").write_text("# Sin commit\n", encoding="utf-8")
-    sucio = _actualizar_publico(privado, publico, "-Subir")
-    assert sucio.returncode == 1
-    assert "cambios sin commit" in sucio.stdout
-    _git(privado, "checkout", "--", "README.md")
+def test_lo_limpio_pasa_y_el_mensaje_tambien_se_mira(tmp_path: Path) -> None:
+    repo = _repo_con_hooks(tmp_path)
+    (repo / "README.md").write_text("# Ejemplo con usuario@IP-DE-LA-PI\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    bien = _git(repo, "commit", "-q", "-m", "limpio", comprobar=False)
+    assert bien.returncode == 0, bien.stderr
+    assert _commits(repo) == 1
 
-    (privado / "docs" / "privado" / "vigilar-publico.txt").unlink()
-    _git(privado, "commit", "-q", "-am", "sin lista")
-    sin_lista = _actualizar_publico(privado, publico, "-Subir")
-    assert sin_lista.returncode == 1
-    assert "vigilar-publico.txt" in sin_lista.stdout
-    assert _commits(publico) == 1
+    (repo / "README.md").write_text("# Otro\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    mensaje = _git(repo, "commit", "-q", "-m", f"probado en {_LO_PRIVADO}", comprobar=False)
+    assert mensaje.returncode != 0
+    assert "el mensaje coincide" in mensaje.stderr
+    assert _LO_PRIVADO not in mensaje.stderr
+    assert _commits(repo) == 1
+
+
+@pytest.mark.parametrize("lista", [None, "# sólo comentarios\n\n"], ids=["sin-lista", "vacia"])
+def test_sin_lista_no_hay_commit(tmp_path: Path, lista: str | None) -> None:
+    repo = _repo_con_hooks(tmp_path, lista)
+    (repo / "README.md").write_text("# Ejemplo\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    resultado = _git(repo, "commit", "-q", "-m", "limpio", comprobar=False)
+    assert resultado.returncode != 0
+    assert "lista de lo que no debe publicarse" in resultado.stderr
+    assert _commits(repo) == 0
+
+
+def test_pre_push_frena_lo_que_entro_con_no_verify(tmp_path: Path) -> None:
+    """La última red: un commit hecho saltándose los hooks no se sube; lo limpio, sí."""
+    repo = _repo_con_hooks(tmp_path)
+    remoto = tmp_path / "remoto.git"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remoto))
+    _git(repo, "remote", "add", "origin", str(remoto))
+    (repo / "README.md").write_text("# Ejemplo\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "limpio")
+    primera = _git(repo, "push", "-q", "origin", "main", comprobar=False)
+    assert primera.returncode == 0, primera.stderr
+    assert _commits(remoto, "main") == 1
+
+    (repo / "notas.md").write_text(f"la Pi: {_LO_PRIVADO}\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "--no-verify", "-m", "se coló")
+    segunda = _git(repo, "push", "-q", "origin", "main", comprobar=False)
+    assert segunda.returncode != 0
+    assert "notas.md, línea 1" in segunda.stderr
+    assert _LO_PRIVADO not in segunda.stderr
+    assert _commits(remoto, "main") == 1

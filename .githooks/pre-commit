@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Antes de cada commit: que nada de lo que entra coincida con la lista privada ni parezca
+# un secreto (véase comun.sh).
+set -euo pipefail
+. "$(dirname "$0")/comun.sh"
+
+patrones="$(mktemp)"
+trap 'rm -f "$patrones"' EXIT
+preparar_patrones "$patrones"
+
+fallos=0
+while IFS= read -r -d '' archivo; do
+    if printf '%s\n' "$archivo" | grep -q -i -E -f "$patrones"; then
+        echo "  - el nombre de un archivo coincide con la lista (su ruta no se muestra)." >&2
+        fallos=1
+    fi
+    for linea in $(git show ":$archivo" | lineas_privadas "$patrones"); do
+        echo "  - $archivo, línea $linea" >&2
+        fallos=1
+    done
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ "$fallos" -ne 0 ]; then
+    echo "No se hizo el commit: esas líneas coinciden con la lista de lo que no debe publicarse." >&2
+    exit 1
+fi
+pasar_gitleaks git --pre-commit --staged || {
+    echo "No se hizo el commit." >&2
+    exit 1
+}

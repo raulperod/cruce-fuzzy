@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# El mensaje del commit también se publica: que no coincida con la lista privada.
+set -euo pipefail
+. "$(dirname "$0")/comun.sh"
+
+patrones="$(mktemp)"
+trap 'rm -f "$patrones"' EXIT
+preparar_patrones "$patrones"
+
+lineas="$(lineas_privadas "$patrones" < "$1" | tr '\n' ' ')"
+if [ -n "$lineas" ]; then
+    echo "No se hizo el commit: el mensaje coincide con la lista de lo que no debe publicarse (líneas: $lineas)." >&2
+    exit 1
+fi

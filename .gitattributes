@@ -23,8 +23,3 @@ despliegue/**   text eol=lf
 *.png           binary
 *.ico           binary
 *.sqlite3       binary
-
-# Notas de la instalación propia (IPs, cuentas, riesgos aceptados): siguen en el repositorio
-# privado, pero no salen con «git archive», con el que se hace la copia pública.
-# Sin «/**»: así queda fuera la carpeta entera, no sólo sus archivos.
-docs/privado export-ignore

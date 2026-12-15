@@ -55,7 +55,10 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $raiz = $PSScriptRoot
-$nombreProyecto = Split-Path $raiz -Leaf
+# Fijo, no el nombre de la carpeta: el README (y quien instala en la Raspberry) espera
+# CRUCE_FUZZY_<fecha>_<hora>.zip con la carpeta CRUCE_FUZZY dentro, y el clon del
+# repositorio puede llamarse de otra forma (cruce-fuzzy, el de GitHub).
+$nombreProyecto = 'CRUCE_FUZZY'
 $carpetaRustProyecto = Join-Path $raiz 'backend\rust'
 
 $carpetasExcluidas = @(
