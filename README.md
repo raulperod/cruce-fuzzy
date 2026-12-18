@@ -3201,6 +3201,6 @@ Si algo coincide, dicen el archivo y la línea, nunca el texto encontrado.
 
 ## Licencia
 
-Copyright 2026 raulperod. Se distribuye con la [licencia Apache 2.0](LICENSE): se puede
+Copyright (c) 2026 raulperod. Se distribuye con la [licencia MIT](LICENSE): se puede
 usar, cambiar y redistribuir, también con fines comerciales, conservando el aviso de
 copyright y la licencia, y sin ninguna garantía.
