@@ -320,7 +320,7 @@ def lanzar(
         trabajo="unir",
         detalle=nombres_para_apunte(nombres),
         cifras=cifras,
-        # Medido: 10 archivos, 100 000 filas, 0,07 s (CLAUDE.md, cifras de referencia).
+        # Medido: 10 archivos, 100 000 filas, 0,07 s (rendimiento.md, cifras de referencia).
         peso=LIGERO,
     )
     registro.info("unión encolada: %d archivos", len(ranuras))

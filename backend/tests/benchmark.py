@@ -296,7 +296,7 @@ def ejecutar_limpiar(tamanos: list[int]) -> None:
 
 
 LIMITE_CLOUDFLARE = 100.0  # segundos hasta el primer byte; después, un 524
-MARGEN_CLOUDFLARE = 80.0  # el margen de CLAUDE.md: por encima, demasiado cerca del corte
+MARGEN_CLOUDFLARE = 80.0  # el de rendimiento.md: por encima, demasiado cerca del corte
 
 
 def _marcas_corte(segundos: float) -> str:
@@ -439,7 +439,7 @@ def _miles(cifra: float) -> str:
 def pico_memoria_mb() -> tuple[float, float | None]:
     """El pico de memoria **total** del proceso hasta ahora, en MB (no un incremento).
 
-    CLAUDE.md, «Sobre medir la memoria»: para dimensionar vale el total. Sin
+    docs/convenciones/rendimiento.md, «Sobre medir la memoria»: para dimensionar vale el total. Sin
     dependencias nuevas: en Windows, ``GetProcessMemoryInfo`` (lo mismo que leería
     psutil, que no está instalado); en Linux, ``ru_maxrss``. Devuelve (pico de la
     memoria residente, pico de la memoria privada comprometida o ``None`` en Linux).

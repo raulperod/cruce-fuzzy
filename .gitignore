@@ -1,7 +1,7 @@
 # Entornos y dependencias
 backend/.venv/
 frontend/node_modules/
-# Entorno temporal para regenerar requirements-bloqueado.txt (véase CLAUDE.md)
+# Entorno temporal para regenerar requirements-bloqueado.txt (véase docs/convenciones/dependencias.md)
 backend/.tmp/
 backend/cierre.txt
 

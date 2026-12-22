@@ -3106,7 +3106,7 @@ python -m venv .tmp ; .tmp\Scripts\python.exe -m pip install -r requirements.txt
 Pegue el resultado bajo la cabecera de `requirements-bloqueado.txt` y borre
 `.tmp`. Se usa `Set-Content -Encoding ascii` y no `>` porque PowerShell agrega
 una marca de orden de bytes al redirigir, y esa marca deja la primera línea del
-archivo ilegible para pip. El procedimiento completo está en [CLAUDE.md](CLAUDE.md#dependencias).
+archivo ilegible para pip. El procedimiento completo está en [docs/convenciones/dependencias.md](docs/convenciones/dependencias.md).
 
 ---
 

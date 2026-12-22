@@ -212,7 +212,7 @@ def lanzar(
         trabajo="comparar",
         detalle={"archivos": [original.nombre_mostrado, nueva.nombre_mostrado]},
         cifras=cifras,
-        # Medido: 300 000 filas, 0,33 s (CLAUDE.md, cifras de referencia).
+        # Medido: 300 000 filas, 0,33 s (rendimiento.md, cifras de referencia).
         peso=LIGERO,
     )
     registro.info(

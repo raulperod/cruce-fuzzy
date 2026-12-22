@@ -1540,7 +1540,7 @@ def test_iniciar_sh_en_127_y_sin_usuarios() -> None:
     assert "comun.sh" not in texto
     assert "id -u" not in texto
     assert not any(re.match(r"(if !? *)?sudo\b", linea) for linea in codigo)
-    # Puerto al azar comprobado libre, como iniciar.bat (no el puerto 0: CLAUDE.md).
+    # Puerto al azar comprobado libre, como iniciar.bat (no el 0: dependencias.md).
     assert "20000" in texto and "65000" in texto
     assert "no sustituye al servicio" in texto
 

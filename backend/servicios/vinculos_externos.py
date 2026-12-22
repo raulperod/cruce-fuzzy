@@ -18,7 +18,7 @@ una que apunte a otra parte del libro no se lleva, y entonces el libro sale como
 guardó openpyxl.
 
 La copia lleva así lo mismo que el original que se subió: la ruta del otro libro y los
-valores que Excel guardó de él (CLAUDE.md, «Decisiones ya tomadas»).
+valores que Excel guardó de él (docs/convenciones/decisiones.md).
 """
 
 from __future__ import annotations
