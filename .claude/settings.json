@@ -1,0 +1,49 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(//**/.env)",
+      "Read(//**/*.token)",
+      "PowerShell(Get-Content *.env*)",
+      "PowerShell(Get-Content *.token*)",
+      "Edit(//**/*.sqlite3)",
+      "Edit(//**/backend/datos/**)",
+      "Edit(//**/copias/**)",
+      "Bash(git reset *--hard*)",
+      "PowerShell(git reset *--hard*)",
+      "Bash(git clean *)",
+      "PowerShell(git clean *)",
+      "Bash(git restore *)",
+      "PowerShell(git restore *)",
+      "Bash(git checkout -- *)",
+      "PowerShell(git checkout -- *)",
+      "Bash(git stash drop *)",
+      "PowerShell(git stash drop *)",
+      "Bash(git stash clear *)",
+      "PowerShell(git stash clear *)",
+      "Bash(git push *--force*)",
+      "PowerShell(git push *--force*)",
+      "Bash(git push -f *)",
+      "PowerShell(git push -f *)",
+      "Bash(git push * -f*)",
+      "PowerShell(git push * -f*)",
+      "Bash(git push * +*)",
+      "PowerShell(git push * +*)",
+      "Bash(git * --no-verify*)",
+      "PowerShell(git * --no-verify*)",
+      "Bash(git *core.hooksPath*)",
+      "PowerShell(git *core.hooksPath*)",
+      "Bash(git *cruce.listaPrivada*)",
+      "PowerShell(git *cruce.listaPrivada*)",
+      "Bash(gh repo delete *)",
+      "PowerShell(gh repo delete *)",
+      "Bash(gh repo edit *--visibility*)",
+      "PowerShell(gh repo edit *--visibility*)"
+    ],
+    "ask": [
+      "Bash(ssh *)",
+      "PowerShell(ssh *)",
+      "Bash(scp *)",
+      "PowerShell(scp *)"
+    ]
+  }
+}
