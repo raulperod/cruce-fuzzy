@@ -8,7 +8,7 @@ name: Pruebas
 
 on:
   push:
-    branches: [main, pruebas-interfaz]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
