@@ -1,7 +1,6 @@
 import { Download } from "lucide-react";
 import { useState } from "react";
 
-import { limpiezaSinBlancos } from "../componentes/Abreviaturas";
 import Alerta from "../componentes/Alerta";
 import Boton from "../componentes/Boton";
 import { GuardarConfiguracion } from "../componentes/Configuracion";
@@ -22,6 +21,7 @@ import {
   depuracionDe,
   sinDecision,
 } from "../estado/duplicados";
+import { limpiezaParaGuardar } from "../servicios/abreviaturas";
 import { ErrorApi, apiDuplicados } from "../servicios/api";
 import { hoy } from "../servicios/configuracion";
 import { duracion, numero, plural } from "../servicios/formato";
@@ -438,7 +438,7 @@ export default function PasoResultado({ estado, despachar, onEnMarcha }: Props) 
                 ...(estado.columnaExacta ? { columna_exacta: estado.columnaExacta } : {}),
                 umbral: estado.umbral,
                 algoritmo: estado.algoritmo,
-                normalizacion: limpiezaSinBlancos(estado.normalizacion),
+                normalizacion: limpiezaParaGuardar(estado.normalizacion),
                 regla,
                 ...(columnaFecha ? { columna_fecha: columnaFecha } : {}),
               },

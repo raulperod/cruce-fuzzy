@@ -13,17 +13,6 @@ import { CLASE_CAMPO } from "./reglas/campos";
 /** El mismo tope que en el servidor, que es quien decide. */
 const MAXIMO = 200;
 
-const vacia = (equivalencia: Equivalencia) =>
-  !equivalencia.abreviatura.trim() && !equivalencia.significado.trim();
-
-/** Lo que se envía o se guarda: sin las filas que se quedaron en blanco. */
-export function limpiezaSinBlancos(normalizacion: OpcionesNormalizacion): OpcionesNormalizacion {
-  return {
-    ...normalizacion,
-    equivalencias: (normalizacion.equivalencias ?? []).filter((e) => !vacia(e)),
-  };
-}
-
 // La lista no cambia mientras corre el servidor: se pide una vez, al abrirla. Si falla, se
 // olvida para volver a pedirla.
 let promesa: Promise<ClaseDeAbreviaturas[]> | null = null;
@@ -48,6 +37,7 @@ export default function Abreviaturas({ normalizacion, onActivar, onEquivalencias
   const [abierta, setAbierta] = useState(false);
   const [lista, setLista] = useState<ClaseDeAbreviaturas[] | "falla" | null>(null);
   const filas = useRef<HTMLUListElement>(null);
+  const anadir = useRef<HTMLDivElement>(null);
   const anadida = useRef(false);
 
   useEffect(() => {
@@ -94,7 +84,12 @@ export default function Abreviaturas({ normalizacion, onActivar, onEquivalencias
             {lista === "falla" ? (
               <p className="pie mt-2">No se pudo cargar la lista. Ciérrela y vuelva a abrirla.</p>
             ) : (
-              <div className="mt-3 max-h-72 space-y-4 overflow-y-auto pr-2" tabIndex={0}>
+              <div
+                role="region"
+                aria-label="Abreviaturas incluidas"
+                tabIndex={0}
+                className="mt-3 max-h-72 space-y-4 overflow-y-auto pr-2"
+              >
                 {(lista ?? []).map((clase) => (
                   <section key={clase.nombre}>
                     <h4 className="text-sm font-semibold">{clase.nombre}</h4>
@@ -147,7 +142,11 @@ export default function Abreviaturas({ normalizacion, onActivar, onEquivalencias
                     <Boton
                       tono="peligro"
                       icono={<Trash2 size={14} />}
-                      onClick={() => onEquivalencias(propias.filter((_, i) => i !== indice))}
+                      onClick={() => {
+                        onEquivalencias(propias.filter((_, i) => i !== indice));
+                        // La fila desaparece con su botón: el foco no se queda en el aire.
+                        anadir.current?.querySelector("button")?.focus();
+                      }}
                     >
                       <span className="sr-only">Quitar la abreviatura {indice + 1}</span>
                     </Boton>
@@ -155,17 +154,19 @@ export default function Abreviaturas({ normalizacion, onActivar, onEquivalencias
                 ))}
               </ul>
             )}
-            <Boton
-              tono="secundario"
-              icono={<Plus size={14} />}
-              disabled={propias.length >= MAXIMO}
-              onClick={() => {
-                anadida.current = true;
-                onEquivalencias([...propias, { abreviatura: "", significado: "" }]);
-              }}
-            >
-              Añadir una abreviatura
-            </Boton>
+            <div ref={anadir}>
+              <Boton
+                tono="secundario"
+                icono={<Plus size={14} />}
+                disabled={propias.length >= MAXIMO}
+                onClick={() => {
+                  anadida.current = true;
+                  onEquivalencias([...propias, { abreviatura: "", significado: "" }]);
+                }}
+              >
+                Añadir una abreviatura
+              </Boton>
+            </div>
           </div>
         </div>
       )}

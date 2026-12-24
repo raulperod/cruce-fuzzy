@@ -17,6 +17,7 @@ import type {
   ReglaConservar,
   ResumenDuplicados,
 } from "../tipos/duplicados";
+import { mismasEquivalencias } from "../servicios/abreviaturas";
 import {
   exactasSinDecidir,
   fusionarResolucion,
@@ -215,7 +216,10 @@ export function reductor(estado: EstadoDuplicados, accion: Accion): EstadoDuplic
     case "equivalencias":
       return {
         ...estado,
-        ...sinResultado(),
+        // Agregar una fila en blanco no cambia lo que se compara.
+        ...(mismasEquivalencias(accion.valor, estado.normalizacion.equivalencias ?? [])
+          ? {}
+          : sinResultado()),
         normalizacion: { ...estado.normalizacion, equivalencias: accion.valor },
       };
 

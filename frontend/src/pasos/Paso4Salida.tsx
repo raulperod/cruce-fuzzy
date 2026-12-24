@@ -1,7 +1,6 @@
 import { Download, FileDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { limpiezaSinBlancos } from "../componentes/Abreviaturas";
 import Alerta from "../componentes/Alerta";
 import Boton from "../componentes/Boton";
 import EsperaGeneracion from "../componentes/EsperaGeneracion";
@@ -21,6 +20,7 @@ import {
   conDecision,
   sinDecision,
 } from "../estado/asistente";
+import { limpiezaParaGuardar } from "../servicios/abreviaturas";
 import { ErrorApi, api } from "../servicios/api";
 import { duracion, numero, plural, porcentaje } from "../servicios/formato";
 import type {
@@ -524,7 +524,7 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
                   : {}),
                 umbral: estado.umbral,
                 algoritmo: estado.algoritmo,
-                normalizacion: limpiezaSinBlancos(estado.normalizacion),
+                normalizacion: limpiezaParaGuardar(estado.normalizacion),
                 permitir_multiples: estado.permitirMultiples,
                 salida_a: salidaA,
                 salida_b: salidaB,

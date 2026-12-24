@@ -191,12 +191,23 @@ def buscar_candidatos(
         if not palabras:
             return [], False
         textos = pl.Series(opciones, dtype=pl.String)
+
+        def contiene(palabra: str) -> np.ndarray:
+            return textos.str.contains(palabra, literal=True).to_numpy()
+
         for palabra in palabras:
-            contiene = textos.str.contains(palabra, literal=True)
-            completa = normalizar_texto(palabra, config.normalizacion)
-            if completa != palabra:
-                contiene |= textos.str.contains(completa, literal=True)
-            admitidas &= contiene.to_numpy()
+            formas = {palabra}
+            if config.normalizacion.abreviaturas:
+                # Las palabras completas van siempre en minúsculas y sin acentos.
+                formas |= {
+                    normalizar_texto(palabra, config.normalizacion),
+                    normalizar_texto(palabra),
+                }
+            admitidas &= np.any([contiene(forma) for forma in formas], axis=0)
+        if config.normalizacion.abreviaturas:
+            # Y todo junto: «No.» sólo es «número» con su cifra detrás.
+            completas = normalizar_texto(busqueda, config.normalizacion).split()
+            admitidas |= np.all([contiene(palabra) for palabra in completas], axis=0)
     elif not texto_a:
         return [], False
 

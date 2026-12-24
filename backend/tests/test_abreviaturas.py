@@ -33,6 +33,8 @@ def con(*propias: tuple[str, str], **opciones: bool) -> OpcionesNormalizacion:
         ("Esc. Sec. Tec. No. 3", "Escuela Secundaria Técnica Número 3"),
         ("Esc. Prim. Nº3 Gral. Obregón", "Escuela Primaria Número 3 General Obregón"),
         ("Lote N° 3", "Lote Núm. 3"),
+        ("M.ª Elena Soto", "María Elena Soto"),
+        ("No. 3 No.4 (Nº 5)", "Número 3 Número 4 (Número 5)"),
     ],
 )
 def test_la_abreviatura_se_compara_como_la_palabra(abreviado: str, completo: str) -> None:
@@ -50,7 +52,19 @@ def test_sin_quitar_la_puntuacion_tambien_se_reconoce() -> None:
 
 
 @pytest.mark.parametrize(
-    "texto", ["mario macias", "j perez", "c 5 de mayo", "no aplica", "secretos colima", "", "a  b"]
+    "texto",
+    [
+        "mario macias",
+        "j perez",
+        "c 5 de mayo",
+        "calle 4 n 120",
+        "no aplica",
+        "no3",
+        "ave maria",
+        "secretos colima",
+        "",
+        "a  b",
+    ],
 )
 def test_lo_que_no_es_una_abreviatura_se_queda(texto: str) -> None:
     opciones = con(colapsar_espacios=False)
@@ -71,6 +85,43 @@ def test_las_propias_mandan() -> None:
     assert normalizar_texto("X1", con(("x1", "Esc. Prim."))) == "escuela primaria"
     # «no» propia: deja de ser «número».
     assert normalizar_texto("No. 3", con(("No", "Noroeste"))) == "noroeste 3"
+
+
+@pytest.mark.parametrize(
+    ("propias", "uno", "otro"),
+    [
+        # Lo que da la lista también pasa por las propias.
+        ([("Profesor", "Maestro")], "Prof. Juan", "Profesor Juan"),
+        ([("Francisco", "Paco")], "Fco. Ruiz", "Paco Ruiz"),
+        ([("SEP", "Sría. de Ed. Pública"), ("Ed", "Educación")], "SEP", "Sría. de Ed. Pública"),
+        ([("ESC3", "Escuela No. 3")], "ESC3", "Esc. Número 3"),
+        # En círculo: las dos son la misma, sin dar vueltas.
+        ([("Pepe", "José"), ("José", "Pepe")], "Pepe Ruiz", "José Ruiz"),
+        ([("N", "Norte")], "Calle 4 N 120", "Calle 4 Norte 120"),
+        ([("Nº", "Noroeste")], "Nº 3", "Noroeste 3"),
+        ([("N°", "Noroeste")], "N° 3", "Noroeste 3"),
+    ],
+)
+def test_las_propias_se_combinan(propias: list[tuple[str, str]], uno: str, otro: str) -> None:
+    for opciones in (con(*propias), con(*propias, minusculas=False, quitar_acentos=False)):
+        assert normalizar_texto(uno, opciones) == normalizar_texto(otro, opciones)
+
+
+def test_la_n_propia_no_quita_el_numero() -> None:
+    assert normalizar_texto("N° 3 N 4", con(("N", "Norte"))) == "numero 3 norte 4"
+
+
+def test_un_significado_largo_sin_pasar_a_minusculas() -> None:
+    opciones = con(("SEP", "Secretaría de Educación Pública"), minusculas=False)
+    largo = "SECRETARÍA DE EDUCACIÓN PÚBLICA"
+    assert normalizar_texto("SEP", opciones) == normalizar_texto(largo, opciones)
+
+
+def test_encadenar_demasiadas_se_rechaza() -> None:
+    """Cada una lleva dos veces la siguiente: completas serían 2¹⁰⁰ palabras."""
+    cadena = tuple((f"x{i}", f"x{i + 1} x{i + 1}") for i in range(100))
+    with pytest.raises(ConfiguracionInvalida, match="demasiadas"):
+        comprobar(cadena)
 
 
 @pytest.mark.parametrize(
@@ -141,6 +192,23 @@ def test_el_buscador_encuentra_lo_que_se_va_escribiendo(busqueda: str, filas: li
         "x", preparar_candidatos_b(B, config), config, busqueda=busqueda, limite=5
     )
     assert [fila for fila, _ in parejas] == filas
+
+
+@pytest.mark.parametrize(
+    "busqueda", ["No. 3", "no 3", "Nº 3", "Sec. Tec. No. 3", "tec 3", "numero 3"]
+)
+def test_el_buscador_encuentra_un_numero(busqueda: str) -> None:
+    config = ConfiguracionCruce(normalizacion=SI)
+    escuelas = preparar_candidatos_b(pl.Series(["Esc. Sec. Tec. No. 3", "Esc. Prim. 8"]), config)
+    parejas, _ = buscar_candidatos("x", escuelas, config, busqueda=busqueda, limite=5)
+    assert [fila for fila, _ in parejas] == [0]
+
+
+def test_el_buscador_sin_pasar_a_minusculas() -> None:
+    config = ConfiguracionCruce(normalizacion=con(minusculas=False))
+    preparado = preparar_candidatos_b(pl.Series(["FRANCISCO RUIZ"]), config)
+    for busqueda in ("FRANC", "RUI"):
+        assert buscar_candidatos("x", preparado, config, busqueda=busqueda, limite=5)[0]
 
 
 def test_en_duplicados() -> None:

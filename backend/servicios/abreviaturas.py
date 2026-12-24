@@ -3,7 +3,7 @@
 La lista incluida lleva **un solo significado por abreviatura**, el más corriente en
 padrones y listados de México; quien use otro lo cambia con las suyas, que mandan. Quedan
 fuera las que no se pueden saber: las iniciales sueltas («J.» es José, Juan o Javier) y
-«C.» (ciudadano o calle).
+«C.» (ciudadano o calle); también «Mdz.» (Méndez o Mendoza) y «Ave.» («Ave María»).
 
 Aquí todo va en su forma comparable: minúsculas, sin acentos ni signos.
 """
@@ -41,7 +41,7 @@ _NOMBRES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Juárez", ("jrz",)),
     ("López", ("lpz",)),
     ("Martínez", ("mtz", "mtnz", "mtnez")),
-    ("Méndez", ("mdz", "mndz", "mndez")),
+    ("Méndez", ("mndz", "mndez")),
     ("Pérez", ("prz",)),
     ("Ramírez", ("rmz", "rmrz", "rmirez")),
     ("Rodríguez", ("rdz", "rdgz", "rdguez", "rguez", "rodz")),
@@ -52,7 +52,7 @@ _NOMBRES: tuple[tuple[str, tuple[str, ...]], ...] = (
 _DOMICILIOS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Andador", ("andr",)),
     ("Apartado", ("apdo",)),
-    ("Avenida", ("av", "ave", "avda")),
+    ("Avenida", ("av", "avda")),
     ("Boulevard", ("blvd", "blvr", "bvd", "bulevar")),
     ("Callejón", ("cjon",)),
     ("Calzada", ("calz",)),
@@ -123,8 +123,10 @@ CLASES = (
     ("Escuelas y dependencias", _ESCUELAS),
 )
 
-# «No. 3», «Nº3», «N° 3»: sólo delante de una cifra, porque «no» también es una palabra.
-NUMERO_ANTES_DE_CIFRA = r"(?i)(^|\s)(?:n[º°]\s*|no\b\.?\s*|n\.?\s+)(\d)"
+# Se buscan antes de quitar los signos: sin ellos, «N° 3» y «N 3» (Norte) serían iguales.
+_ANTES_DE_CIFRA = r"(?i)(^|\W)(?:{})\s*(\d)"
+# Más de lo que cabe en un significado: sólo se llega encadenando unas con otras.
+_MAX_PALABRAS = 100
 _SIGNOS = re.compile(r"[^\w\s]|_")
 
 
@@ -146,10 +148,30 @@ _INCLUIDAS = {
 }
 
 
+def antes_de_limpiar(equivalencias: Sequence[Equivalencia]) -> list[tuple[str, str]]:
+    """Patrón y reemplazo de lo que sólo se reconoce con sus signos: «M.ª», y «No. 3»,
+    «Nº3» o «N° 3» delante de una cifra, porque «no» también es una palabra. La forma que
+    esté entre las propias se deja para ellas."""
+    propias = {abreviatura.strip().lower().rstrip(".") for abreviatura, _ in equivalencias}
+    formas = {"no": r"no\b\.?", "nº": r"n\.?º", "n°": r"n\.?°"}
+    libres = [patron for forma, patron in formas.items() if forma not in propias]
+    cambios = [(r"(?i)\bm\.\s?ª", "mª")]
+    if libres:
+        cambios.append((_ANTES_DE_CIFRA.format("|".join(libres)), "${1}numero ${2}"))
+    return cambios
+
+
 def _propias(equivalencias: Sequence[Equivalencia]) -> dict[str, list[str]]:
     propias: dict[str, list[str]] = {}
+    previos = [
+        (re.compile(patron), re.sub(r"\$\{(\d)\}", r"\\g<\1>", nuevo))
+        for patron, nuevo in antes_de_limpiar(equivalencias)
+    ]
     for abreviatura, significado in equivalencias:
-        palabras, completas = palabras_de(abreviatura), palabras_de(significado)
+        completo = significado
+        for patron, nuevo in previos:
+            completo = patron.sub(nuevo, completo)
+        palabras, completas = palabras_de(abreviatura), palabras_de(completo)
         if not abreviatura.strip():
             raise ConfiguracionInvalida(f"Falta la abreviatura de «{significado}».")
         if len(palabras) != 1:
@@ -169,19 +191,37 @@ def _propias(equivalencias: Sequence[Equivalencia]) -> dict[str, list[str]]:
 
 def comprobar(equivalencias: Sequence[Equivalencia]) -> None:
     """Falla, diciendo cuál, si alguna de las propias no se puede usar."""
-    _propias(equivalencias)
+    tabla(equivalencias)
 
 
 def tabla(equivalencias: Sequence[Equivalencia]) -> dict[str, str]:
-    """Abreviatura → lo que se pone en su lugar. Las propias mandan sobre la lista, y su
-    significado puede llevar otras abreviaturas de ella («Esc. Prim.»)."""
+    """Abreviatura → lo que se pone en su lugar.
+
+    Las propias mandan sobre la lista, y se siguen hasta el final: con «Profesor =
+    Maestro», «Prof.» también es «maestro». Si se quedara a medias, una pareja que ya
+    coincidía dejaría de hacerlo.
+    """
     propias = _propias(equivalencias)
-    completa = dict(_INCLUIDAS)
-    for abreviatura, palabras in propias.items():
-        completa[abreviatura] = " ".join(
-            palabra
-            if palabra == abreviatura or palabra in propias
-            else _INCLUIDAS.get(palabra, palabra)
-            for palabra in palabras
-        )
-    return completa
+
+    def seguir(palabra: str, camino: tuple[str, ...], cuenta: list[int]) -> list[str]:
+        if palabra in camino:
+            # En círculo («Pepe = José», «José = Pepe»): la misma para todas las del círculo.
+            return [min(camino[camino.index(palabra) :])]
+        siguientes = propias.get(palabra)
+        if siguientes is None and palabra in _INCLUIDAS:
+            siguientes = [_INCLUIDAS[palabra]]
+        if siguientes is None or siguientes == [palabra]:
+            cuenta[0] += 1
+            if cuenta[0] > _MAX_PALABRAS:
+                raise ConfiguracionInvalida(
+                    f"El significado de la abreviatura «{(*camino, palabra)[0]}» usa demasiadas "
+                    "de las otras. Escríbalo completo."
+                )
+            return [palabra]
+        return [
+            final
+            for siguiente in siguientes
+            for final in seguir(siguiente, (*camino, palabra), cuenta)
+        ]
+
+    return {palabra: " ".join(seguir(palabra, (), [0])) for palabra in _INCLUIDAS | propias}

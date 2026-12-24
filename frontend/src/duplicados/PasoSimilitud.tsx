@@ -2,7 +2,6 @@ import { Play, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import Alerta from "../componentes/Alerta";
-import { limpiezaSinBlancos } from "../componentes/Abreviaturas";
 import AvisoSinRespuesta from "../componentes/AvisoSinRespuesta";
 import BarraProgreso from "../componentes/BarraProgreso";
 import Boton from "../componentes/Boton";
@@ -10,6 +9,7 @@ import OpcionesSimilitud, { ALGORITMOS } from "../componentes/OpcionesSimilitud"
 import { AccionPrincipal } from "../componentes/Pantalla";
 import { useSondeo } from "../componentes/useSondeo";
 import { type Accion, type EstadoDuplicados, enMarcha } from "../estado/duplicados";
+import { limpiezaSinBlancos } from "../servicios/abreviaturas";
 import { ErrorApi, apiDuplicados } from "../servicios/api";
 
 interface Props {

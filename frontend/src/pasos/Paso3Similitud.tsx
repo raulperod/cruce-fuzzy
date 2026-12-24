@@ -2,7 +2,6 @@ import { Play, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import Alerta from "../componentes/Alerta";
-import { limpiezaSinBlancos } from "../componentes/Abreviaturas";
 import AvisoSinRespuesta from "../componentes/AvisoSinRespuesta";
 import BarraProgreso from "../componentes/BarraProgreso";
 import Boton from "../componentes/Boton";
@@ -11,6 +10,7 @@ import { AccionPrincipal } from "../componentes/Pantalla";
 import Tarjeta from "../componentes/Tarjeta";
 import { useSondeo } from "../componentes/useSondeo";
 import { type Accion, type EstadoAsistente, enMarcha } from "../estado/asistente";
+import { limpiezaSinBlancos } from "../servicios/abreviaturas";
 import { ErrorApi, api } from "../servicios/api";
 import { duracion } from "../servicios/formato";
 

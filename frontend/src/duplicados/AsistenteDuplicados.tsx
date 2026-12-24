@@ -25,6 +25,7 @@ import {
   puedeAvanzar,
   reductor,
 } from "../estado/duplicados";
+import { mismasEquivalencias } from "../servicios/abreviaturas";
 import { apiConfiguracion } from "../servicios/api";
 import {
   leerArchivoConfiguracion,
@@ -57,7 +58,6 @@ const DESCARTAN = new Set<Accion["tipo"]>([
   "umbral",
   "algoritmo",
   "normalizacion",
-  "equivalencias",
 ]);
 
 const DESCRIPCIONES: Record<Paso, string> = {
@@ -100,12 +100,17 @@ export default function AsistenteDuplicados({
   }, []);
   // Siempre la misma función, como `despachar`: hay efectos en los pasos que dependen de
   // ella, y con una nueva en cada dibujo pedirían lo mismo sin parar.
+  const equivalencias = estado.normalizacion.equivalencias ?? [];
   const despacharAjuste = useCallback(
     (accion: Accion) => {
-      if (DESCARTAN.has(accion.tipo)) descartando(() => despachar(accion));
+      const descarta =
+        accion.tipo === "equivalencias"
+          ? !mismasEquivalencias(accion.valor, equivalencias)
+          : DESCARTAN.has(accion.tipo);
+      if (descarta) descartando(() => despachar(accion));
       else despachar(accion);
     },
-    [descartando],
+    [descartando, equivalencias],
   );
 
   // --- Configuración guardada --------------------------------------------
