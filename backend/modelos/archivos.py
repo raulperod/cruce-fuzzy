@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from config import ajustes
 
 Ranura = Literal["a", "b"]
 
@@ -71,9 +73,26 @@ class PerfilColumna(BaseModel):
 
 
 class SolicitudHoja(BaseModel):
-    """Cambio de hoja de un libro de Excel ya cargado."""
+    """Cambio de hoja, o de la fila de los nombres de las columnas, de un archivo ya
+    cargado. Sin ``hoja`` se queda la de ahora; sin ``fila_cabecera`` se propone otra vez."""
 
-    hoja: str = Field(min_length=1, max_length=200)
+    hoja: str | None = Field(default=None, min_length=1, max_length=200)
+    fila_cabecera: int | None = Field(default=None, ge=1, le=ajustes.max_filas_cabecera)
+
+    @model_validator(mode="after")
+    def _algo_que_cambiar(self) -> SolicitudHoja:
+        if self.hoja is None and self.fila_cabecera is None:
+            raise ValueError("Indique la hoja o la fila de los nombres de las columnas.")
+        return self
+
+
+class RespuestaPrimerasFilas(BaseModel):
+    """Las primeras filas tal como están en el archivo, para elegir la de los nombres."""
+
+    filas: list[list[str | None]]
+    # Cuántas columnas más hay a la derecha de las que se enseñan.
+    columnas_fuera: int
+    fila_cabecera: int
 
 
 class RespuestaSesion(BaseModel):

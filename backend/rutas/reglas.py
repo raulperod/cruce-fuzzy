@@ -30,7 +30,7 @@ from modelos.reglas import (
     RespuestaRevisarReglas,
 )
 from modelos.salida import RespuestaSalida
-from rutas.dependencias import ApuntadorActual, SesionActual
+from rutas.dependencias import ApuntadorActual, SesionActual, exigir_fila_uno
 from rutas.generacion import (
     huella_parquets,
     lanzar_generacion,
@@ -73,6 +73,7 @@ def _validar(archivo: ArchivoSesion, opciones: OpcionesReglas) -> PlanReglas:
     Se hace antes de poner nada en cola ni apuntar: un error sale al lanzar, con el
     envoltorio de siempre, y no a mitad de la tarea.
     """
+    exigir_fila_uno(archivo)
     if archivo.filas < 1:
         raise ConfiguracionInvalida(SIN_FILAS)
     cabeceras = archivo.nombres_columnas

@@ -37,7 +37,7 @@ from modelos.comparacion import (
 )
 from modelos.cruce import Progreso, RespuestaLanzamientoTarea
 from modelos.salida import RespuestaSalida, RespuestaVistaPrevia
-from rutas.dependencias import ApuntadorActual, SesionActual, lanzar_trabajo
+from rutas.dependencias import ApuntadorActual, SesionActual, exigir_fila_uno, lanzar_trabajo
 from rutas.generacion import lanzar_generacion, progreso_generacion, resultado_generacion
 from servicios.comparacion import (
     ConfiguracionComparacion,
@@ -162,6 +162,7 @@ def lanzar(
 ) -> RespuestaLanzamientoTarea:
     """Pone en cola la comparación y devuelve el identificador para seguirla."""
     original, nueva = _versiones(sesion)
+    exigir_fila_uno(original, nueva)
     if solicitud.columna_clave_original not in original.nombres_columnas:
         raise ColumnaInexistente(
             f"La columna '{solicitud.columna_clave_original}' no está en la versión original."

@@ -27,6 +27,7 @@ from modelos.archivos import (
     InfoArchivo,
     PerfilColumna,
     Ranura,
+    RespuestaPrimerasFilas,
     SolicitudHoja,
     TrabajoRanuras,
     VistaPrevia,
@@ -37,6 +38,7 @@ from servicios.lectura_archivos import (
     guardar_parquet,
     leer_archivo,
     perfil_columna,
+    primeras_filas,
     vista_previa,
 )
 from servicios.sesiones import ArchivoSesion, Sesion, sanear_nombre
@@ -366,6 +368,44 @@ def a_modelo(info: ArchivoSesion) -> InfoArchivo:
     )
 
 
+def releer(sesion: Sesion, actual: ArchivoSesion, solicitud: SolicitudHoja) -> ArchivoSesion:
+    """Lee otra vez un archivo con otra hoja u otra fila de nombres. Si no se puede, el
+    archivo sigue como estaba: el Parquet se escribe después de leer."""
+    return procesar_archivo(
+        sesion,
+        actual.ranura,
+        actual.extension,
+        actual.nombre_mostrado,
+        actual.tamano_bytes,
+        solicitud.hoja or actual.hoja_activa,
+        fila_cabecera=solicitud.fila_cabecera,
+    )
+
+
+_COLUMNAS_A_LA_VISTA = 12
+_LARGO_A_LA_VISTA = 60
+
+
+def responder_primeras_filas(sesion: Sesion, archivo: ArchivoSesion) -> RespuestaPrimerasFilas:
+    filas = primeras_filas(
+        sesion.ruta_origen(archivo.ranura, archivo.extension),
+        archivo.hoja_activa,
+        ajustes.max_filas_cabecera,
+    )
+
+    def corto(valor: str | None) -> str | None:
+        if valor is None or len(valor) <= _LARGO_A_LA_VISTA:
+            return valor
+        return valor[: _LARGO_A_LA_VISTA - 1] + "…"
+
+    ancho = max((len(fila) for fila in filas), default=0)
+    return RespuestaPrimerasFilas(
+        filas=[[corto(valor) for valor in fila[:_COLUMNAS_A_LA_VISTA]] for fila in filas],
+        columnas_fuera=max(0, ancho - _COLUMNAS_A_LA_VISTA),
+        fila_cabecera=archivo.fila_cabecera,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Rutas
 # ---------------------------------------------------------------------------
@@ -396,26 +436,24 @@ async def subir_archivo(
 async def cambiar_hoja(
     ranura: Ranura, sesion: SesionActual, solicitud: SolicitudHoja
 ) -> InfoArchivo:
-    """Relee el archivo ya subido tomando otra hoja del libro.
+    """Relee el archivo ya subido tomando otra hoja del libro u otra fila de nombres.
 
     Reescribe el Parquet de la ranura: bajo ``cerrojo_publicar``, como publicar una
     subida, para que una subida a la vez no deje los datos de la hoja vieja con la
     descripción del archivo nuevo.
     """
 
-    def releer() -> ArchivoSesion:
+    def cambiar() -> ArchivoSesion:
         with sesion.cerrojo_publicar:
-            actual = sesion.archivo(ranura)
-            return procesar_archivo(
-                sesion,
-                ranura,
-                actual.extension,
-                actual.nombre_mostrado,
-                actual.tamano_bytes,
-                solicitud.hoja,
-            )
+            return releer(sesion, sesion.archivo(ranura), solicitud)
 
-    return a_modelo(await asyncio.to_thread(releer))
+    return a_modelo(await asyncio.to_thread(cambiar))
+
+
+@router.get("/{ranura}/primeras-filas", response_model=RespuestaPrimerasFilas)
+def ver_primeras_filas(ranura: Ranura, sesion: SesionActual) -> RespuestaPrimerasFilas:
+    """Las primeras filas sin interpretar, para elegir la de los nombres."""
+    return responder_primeras_filas(sesion, sesion.archivo(ranura))
 
 
 @router.get("/{ranura}", response_model=InfoArchivo)

@@ -28,7 +28,7 @@ from errores import (
     ResultadoCaducado,
     TareaNoTerminada,
 )
-from modelos.archivos import InfoArchivo, SolicitudHoja
+from modelos.archivos import InfoArchivo, RespuestaPrimerasFilas, SolicitudHoja
 from modelos.cruce import Progreso, RespuestaLanzamientoTarea
 from modelos.salida import RespuestaSalida, RespuestaVistaPrevia
 from modelos.union import (
@@ -46,13 +46,15 @@ from modelos.union import (
 )
 from rutas.archivos import (
     a_modelo,
-    procesar_archivo,
+    releer,
+    responder_primeras_filas,
     retirar_archivo,
     subir_provisional,
 )
 from rutas.dependencias import (
     ApuntadorActual,
     SesionActual,
+    exigir_fila_uno,
     lanzar_trabajo,
     nombres_para_apunte,
 )
@@ -173,16 +175,13 @@ def _comprobar_tope_union(sesion: Sesion) -> None:
 async def cambiar_hoja(sesion: SesionActual, ranura: str, solicitud: SolicitudHoja) -> InfoArchivo:
     """Relee uno de los archivos tomando otra hoja del libro."""
     actual = sesion.archivo(_ranura(sesion, ranura))
-    info = await asyncio.to_thread(
-        procesar_archivo,
-        sesion,
-        ranura,
-        actual.extension,
-        actual.nombre_mostrado,
-        actual.tamano_bytes,
-        solicitud.hoja,
-    )
-    return a_modelo(info)
+    return a_modelo(await asyncio.to_thread(releer, sesion, actual, solicitud))
+
+
+@router.get("/archivos/{ranura}/primeras-filas", response_model=RespuestaPrimerasFilas)
+def ver_primeras_filas(sesion: SesionActual, ranura: str) -> RespuestaPrimerasFilas:
+    """Las primeras filas sin interpretar, para elegir la de los nombres."""
+    return responder_primeras_filas(sesion, sesion.archivo(_ranura(sesion, ranura)))
 
 
 @router.delete("/archivos/{ranura}", status_code=status.HTTP_204_NO_CONTENT)
@@ -494,6 +493,7 @@ def con_formato(
             f"{ajustes.max_filas_excel:,}. Descárguelo en CSV.".replace(",", " ")
         )
     primero = sesion.archivo(sesion.union.archivos[0])
+    exigir_fila_uno(primero)
     # openpyxl guarda cada celda en memoria: un archivo enorme agotaría el
     # servidor, que es uno para todas las sesiones. Cuenta lo que se escribe (todas
     # las filas unidas) y, además, el primer libro entero, que openpyxl carga con

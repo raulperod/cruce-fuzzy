@@ -600,18 +600,6 @@ def test_un_dato_de_otro_tipo_despues_de_mil_filas_no_se_pierde(tmp_path: Path) 
     assert datos["FOLIO"].dtype.is_numeric()
 
 
-@pytest.mark.parametrize("arriba", [0, 1, 3])
-def test_filas_vacias_encima_de_la_cabecera(tmp_path: Path, arriba: int) -> None:
-    filas: list[list[object]] = [[]] * arriba + [["ID", "B"], [1, "x"]]
-    libro = crear_xlsx(tmp_path / "a.xlsx", {"Otra": [["z"]], "Hoja": filas})
-    assert lectura.hay_filas_vacias_arriba(libro, "Hoja") is (arriba > 0)
-    texto = "\r\n" * arriba + "ID,B\r\n1,x\r\n"
-    csv = tmp_path / "a.csv"
-    for codificacion in ("utf-8-sig", "cp1252"):
-        csv.write_bytes(texto.encode(codificacion))
-        assert lectura.hay_filas_vacias_arriba(csv, None) is (arriba > 0)
-
-
 # --- La fila de los nombres de columna -------------------------------------------------
 
 _T = ["ID", "NOMBRE", "CORREO", "ALTA"]

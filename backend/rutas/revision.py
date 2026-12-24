@@ -37,7 +37,7 @@ from modelos.revision import (
     SolicitudSalidaRevision,
 )
 from modelos.salida import RespuestaSalida
-from rutas.dependencias import ApuntadorActual, SesionActual, lanzar_trabajo
+from rutas.dependencias import ApuntadorActual, SesionActual, exigir_fila_uno, lanzar_trabajo
 from rutas.generacion import (
     huella_parquets,
     lanzar_generacion,
@@ -46,7 +46,6 @@ from rutas.generacion import (
 )
 from servicios.escritura_base import escribir_revision_marcada
 from servicios.generacion_salida import escribir_libro_xlsx
-from servicios.lectura_archivos import hay_filas_vacias_arriba
 from servicios.normalizacion import sin_dato, texto_para_mostrar
 from servicios.peso import (
     LIGERO,
@@ -109,16 +108,6 @@ def _comprobar_archivo(sesion: Sesion, resultado: ResultadoRevision) -> None:
         raise ResultadoCaducado(_CADUCADO)
 
 
-def _comprobar_cabecera(sesion: Sesion, archivo: ArchivoSesion) -> None:
-    """Que la cabecera esté en la fila 1: con filas vacías encima, que el lector se salta,
-    cada problema se señalaría en la fila de otra persona."""
-    if hay_filas_vacias_arriba(sesion.ruta_origen(RANURA, archivo.extension), archivo.hoja_activa):
-        raise ConfiguracionInvalida(
-            "El archivo tiene filas vacías encima de los nombres de las columnas, y así no se "
-            "puede decir en qué fila está cada problema. Quite esas filas y vuelva a subirlo."
-        )
-
-
 def _celdas_de_la_copia(sesion: Sesion, archivo: ArchivoSesion) -> CeldasDeCopia:
     """Las de la copia marcada; un error en lenguaje llano si no se puede hacer."""
     if archivo.extension != ".xlsx":
@@ -142,7 +131,7 @@ def _celdas_de_la_copia(sesion: Sesion, archivo: ArchivoSesion) -> CeldasDeCopia
 def columnas(sesion: SesionActual) -> RespuestaColumnasRevision:
     """Las columnas del archivo, con lo que se propone revisar en cada una."""
     archivo = sesion.archivo(RANURA)
-    _comprobar_cabecera(sesion, archivo)
+    exigir_fila_uno(archivo)
     datos = _leer(sesion)
     propuestas, comparacion = proponer(datos)
     try:
@@ -199,7 +188,7 @@ def lanzar(
     huella = huella_parquets(sesion, (RANURA,))
     existentes = list(pl.read_parquet_schema(sesion.ruta_parquet(RANURA)))
     validar(pedidas, comparacion, existentes)
-    _comprobar_cabecera(sesion, archivo)
+    exigir_fila_uno(archivo)
     usadas = {columna.nombre for columna in pedidas if columna.pide_algo}
     usadas |= set(comparacion.columnas() if comparacion else [])
     en_orden = [nombre for nombre in existentes if nombre in usadas]

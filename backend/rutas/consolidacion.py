@@ -37,7 +37,7 @@ from errores import (
     TareaCancelada,
     TareaNoTerminada,
 )
-from modelos.archivos import InfoArchivo, SolicitudHoja, TrabajoBase
+from modelos.archivos import InfoArchivo, RespuestaPrimerasFilas, SolicitudHoja, TrabajoBase
 from modelos.consolidacion import (
     AlternativaSalida,
     CambioSalida,
@@ -64,8 +64,9 @@ from modelos.reglas import OpcionesReglas
 from modelos.salida import RespuestaSalida
 from rutas.archivos import (
     a_modelo,
-    procesar_archivo,
     publicar_subida,
+    releer,
+    responder_primeras_filas,
     retirar_archivo,
     subir_provisional,
 )
@@ -73,6 +74,7 @@ from rutas.dependencias import (
     Apuntador,
     ApuntadorActual,
     SesionActual,
+    exigir_fila_uno,
     lanzar_trabajo,
     nombres_para_apunte,
 )
@@ -410,20 +412,18 @@ async def cambiar_hoja_base(sesion: SesionActual, solicitud: SolicitudHoja) -> I
     _ocupar(sesion, "hoja")
     try:
         actual = _base(sesion)
-        info = await asyncio.to_thread(
-            procesar_archivo,
-            sesion,
-            RANURA_BASE,
-            actual.extension,
-            actual.nombre_mostrado,
-            actual.tamano_bytes,
-            solicitud.hoja,
-        )
+        info = await asyncio.to_thread(releer, sesion, actual, solicitud)
         sesion.consolidacion.informe = None
         _descartar_copia_anterior(sesion)
     finally:
         _liberar(sesion, "hoja")
     return a_modelo(info)
+
+
+@router.get("/base/primeras-filas", response_model=RespuestaPrimerasFilas)
+def ver_primeras_filas_base(sesion: SesionActual) -> RespuestaPrimerasFilas:
+    """Las primeras filas del base sin interpretar, para elegir la de los nombres."""
+    return responder_primeras_filas(sesion, _base(sesion))
 
 
 @router.post("/aportaciones", response_model=InfoArchivo)
@@ -591,6 +591,7 @@ async def _calcular_ocupada(sesion: Sesion, solicitud: SolicitudInforme) -> Resu
     # publica (no los incluye a todos) y aplicar no podría saber cuáles leyó.
     estado = sesion.consolidacion
     ranuras = list(estado.aportaciones)
+    exigir_fila_uno(_base(sesion), *[sesion.archivo(ranura) for ranura in ranuras])
 
     def trabajo() -> Informe:
         return calcular_informe(
@@ -1124,6 +1125,7 @@ def _empaquetar_zip(generados: list[ArchivoGenerado], destino_zip: Path) -> list
 
 def _validar_columnas_separar(sesion: Sesion, columnas: list[str]) -> Any:
     info_base = _base(sesion)
+    exigir_fila_uno(info_base)
     if len(columnas) == 2 and columnas[0] == columnas[1]:
         raise ConfiguracionInvalida("Elija dos columnas distintas para separar.")
     for columna in columnas:

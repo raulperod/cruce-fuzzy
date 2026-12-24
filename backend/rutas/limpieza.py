@@ -35,7 +35,7 @@ from modelos.limpieza import (
     ResumenColumnaSalida,
     SolicitudLimpieza,
 )
-from rutas.dependencias import ApuntadorActual, SesionActual, lanzar_trabajo
+from rutas.dependencias import ApuntadorActual, SesionActual, exigir_fila_uno, lanzar_trabajo
 from servicios.escritura_base import escribir_limpieza
 from servicios.generacion_salida import escribir_csv_limpio, escribir_xlsx
 from servicios.limpieza import (
@@ -222,6 +222,7 @@ async def lanzar(
 ) -> RespuestaLanzamientoTarea:
     """Pone en cola la limpieza y devuelve el identificador para seguirla."""
     archivo = sesion.archivo(RANURA)
+    exigir_fila_uno(archivo)
     pedidas = _opciones(solicitud)
     await asyncio.to_thread(_validar, sesion, pedidas)
     con_openpyxl = _copia_con_openpyxl(archivo, solicitud)

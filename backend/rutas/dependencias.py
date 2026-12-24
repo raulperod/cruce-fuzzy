@@ -13,6 +13,7 @@ from config import ajustes
 from errores import (
     AccesoDenegado,
     CambioDeContrasenaPendiente,
+    ConfiguracionInvalida,
     ErrorAplicacion,
     NoAutenticado,
     OrigenNoPermitido,
@@ -21,7 +22,7 @@ from errores import (
 )
 from servicios.acceso import actividad, almacenes
 from servicios.actividad import Apunte, Resultado, cola_apuntes, sumar_perdido, validar
-from servicios.sesiones import MotivoRetirada, Sesion, gestor
+from servicios.sesiones import ArchivoSesion, MotivoRetirada, Sesion, gestor
 from servicios.tareas import AlTerminar, Peso, Tarea, registro_tareas
 from servicios.usuarios import AlEscribir, Usuario
 
@@ -37,6 +38,16 @@ def nombre_cookie() -> str:
     (las pruebas, un servidor de prueba por http) el prefijo no se admitiría: el nombre
     de siempre. Se lee en cada petición, como el ajuste."""
     return f"__Host-{COOKIE_ENTRADA}" if ajustes.cookie_segura else COOKIE_ENTRADA
+
+
+def exigir_fila_uno(*archivos: ArchivoSesion) -> None:
+    """En una tarea que aún supone los nombres en la fila 1: con otra escribiría o
+    señalaría filas equivocadas."""
+    if any(archivo.fila_cabecera != 1 for archivo in archivos):
+        raise ConfiguracionInvalida(
+            "En esta tarea, los nombres de las columnas tienen que estar en la fila 1. "
+            "Quite lo que hay encima y vuelva a subirlo."
+        )
 
 
 _METODOS_QUE_NO_CAMBIAN = frozenset({"GET", "HEAD", "OPTIONS"})

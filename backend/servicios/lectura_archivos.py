@@ -735,28 +735,6 @@ def leer_excel(
     )
 
 
-def hay_filas_vacias_arriba(ruta: Path, hoja: str | None) -> bool:
-    """Si la primera fila de la hoja (o línea del CSV) está vacía.
-
-    Los lectores se saltan esas filas, y entonces la cabecera no está en la fila 1: quien
-    señale filas por su número tiene que saberlo."""
-    if detectar_formato(ruta) == FORMATO_CSV:
-        with ruta.open("rb") as fichero:
-            muestra = fichero.read(_BYTES_MUESTRA)
-        texto = muestra.decode(detectar_codificacion(muestra), errors="replace")
-        return texto.lstrip("\ufeff").startswith(("\r", "\n"))
-    libro = _abrir_libro(ruta)
-    try:
-        primera = libro.load_sheet(
-            hoja or libro.sheet_names[0], header_row=None, skip_rows=0, n_rows=1, dtypes="string"
-        ).to_polars()
-    except Exception as error:
-        raise ArchivoCorrupto(
-            "No se pudo leer la primera fila de la hoja.", detalle=str(error)[:300]
-        ) from error
-    return primera.is_empty() or all(valor is None for valor in primera.row(0))
-
-
 # ---------------------------------------------------------------------------
 # Entrada única
 # ---------------------------------------------------------------------------

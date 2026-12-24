@@ -36,7 +36,13 @@ from modelos.duplicados import (
     SolicitudVistaPreviaDuplicados,
 )
 from modelos.salida import RespuestaSalida
-from rutas.dependencias import Apuntador, ApuntadorActual, SesionActual, lanzar_trabajo
+from rutas.dependencias import (
+    Apuntador,
+    ApuntadorActual,
+    SesionActual,
+    exigir_fila_uno,
+    lanzar_trabajo,
+)
 from rutas.generacion import (
     huella_parquets,
     lanzar_generacion,
@@ -171,6 +177,7 @@ async def lanzar(
 ) -> RespuestaLanzamientoDuplicados:
     """Pone en cola la búsqueda y devuelve el identificador para seguirla."""
     _columna_valida(sesion, solicitud.columna)
+    exigir_fila_uno(sesion.archivo(RANURA))
     columnas = [solicitud.columna]
     if solicitud.columna_exacta is not None:
         _columna_valida(sesion, solicitud.columna_exacta)

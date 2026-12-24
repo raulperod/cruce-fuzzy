@@ -330,24 +330,6 @@ def test_pesos(
 # --- De la revisión final ------------------------------------------------------------
 
 
-@pytest.mark.parametrize("extension", ["xlsx", "csv"])
-def test_filas_vacias_encima_de_la_cabecera(
-    cliente: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extension: str
-) -> None:
-    """Se señalaría la fila de otra persona: se dice antes de revisar."""
-    if extension == "xlsx":
-        ruta = crear_xlsx(tmp_path / "a.xlsx", {"Datos": [[], [], *FILAS]})
-    else:
-        ruta = tmp_path / "a.csv"
-        ruta.write_text("\n\n" + "\n".join(",".join(f) for f in FILAS), encoding="utf-8")
-    _, base = con_archivo(cliente, ruta)
-    apuntes = capturar_apuntes(monkeypatch)
-    for respuesta in (cliente.get(f"{base}/columnas"), cliente.post(base, json=CUERPO)):
-        assert error(respuesta) == (400, "CONFIGURACION_INVALIDA")
-        assert "vacías" in respuesta.json()["error"]["mensaje"]
-    assert "TRABAJO_LANZADO" not in apuntes
-
-
 def test_un_caracter_de_control_no_impide_la_copia(
     cliente: TestClient, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
