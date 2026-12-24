@@ -162,6 +162,22 @@ def test_resolver_no_registra_nombres_de_columna(
         assert nombre not in texto
 
 
+def test_resolver_cruce_con_columnas_exactas(
+    cliente: TestClient,  # noqa: F811
+    archivos: tuple[Path, Path],  # noqa: F811
+) -> None:
+    sesion = crear_sesion(cliente)
+    subir_cruce(cliente, sesion, "a", archivos[0])
+    subir_cruce(cliente, sesion, "b", archivos[1])
+    datos = cruce_de_ejemplo()
+    datos["cruce"].update(columna_exacta_a="clave", columna_exacta_b="Expediente")
+    respuesta = resolver(cliente, sesion, "cruce", datos)
+    assert respuesta.status_code == 200
+    campos = por_campo(respuesta)
+    assert campos[("columna_exacta_a", None)]["columna"] == "CLAVE"
+    assert campos[("columna_exacta_b", None)]["columna"] == "EXPEDIENTE"
+
+
 def test_resolver_tarea_duplicados(cliente: TestClient, archivos: tuple[Path, Path]) -> None:  # noqa: F811
     sesion = crear_sesion(cliente)
     subir_cruce(cliente, sesion, "a", archivos[0])

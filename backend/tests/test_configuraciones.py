@@ -649,3 +649,51 @@ def test_resolver_separar_con_reglas_usa_la_base() -> None:
     ]
     assert all(c.resolucion.estado == "encontrada" for c in campos)
     assert opciones_de(configuracion)["reglas"]["proteger"] is True
+
+
+# --- Cruzar: las columnas exactas -----------------------------------------------
+
+
+def test_cruce_admite_columnas_exactas() -> None:
+    configuracion = leer_configuracion(
+        archivo_cruce(cruce__columna_exacta_a="NACIMIENTO", cruce__columna_exacta_b="FECHA_NAC"),
+        "cruce",
+    )
+    assert configuracion.cruce is not None
+    assert configuracion.cruce.columna_exacta_a == "NACIMIENTO"
+    assert configuracion.cruce.columna_exacta_b == "FECHA_NAC"
+
+
+def test_un_cruce_guardado_antes_no_lleva_columnas_exactas() -> None:
+    configuracion = leer_configuracion(archivo_cruce(), "cruce")
+    assert configuracion.cruce is not None
+    assert configuracion.cruce.columna_exacta_a is None
+    assert configuracion.cruce.columna_exacta_b is None
+    campos = {campo.campo for campo in resolver(configuracion, {})}
+    assert campos == {"columna_a", "columna_b", "salida_a", "salida_b"}
+
+
+@pytest.mark.parametrize("campo", ["columna_exacta_a", "columna_exacta_b"])
+def test_cruce_rechaza_una_sola_columna_exacta(campo: str) -> None:
+    assert "cruce" in mensaje_de(archivo_cruce(**{f"cruce__{campo}": "NACIMIENTO"}))
+
+
+def test_cruce_empareja_las_columnas_exactas() -> None:
+    configuracion = leer_configuracion(
+        archivo_cruce(cruce__columna_exacta_a="NACIMIENTO", cruce__columna_exacta_b="NACIMIENTO"),
+        "cruce",
+    )
+
+    def exactas(a: list[str], b: list[str]) -> list[tuple[str, str | None]]:
+        campos = {c.campo: c.resolucion for c in resolver(configuracion, {"a": a, "b": b})}
+        return [
+            (campos[campo].estado, campos[campo].columna)
+            for campo in ("columna_exacta_a", "columna_exacta_b")
+        ]
+
+    # Cada una se busca sólo en su archivo.
+    assert exactas(["Nacimiento"], ["NACIMIENTOS"]) == [
+        ("encontrada", "Nacimiento"),
+        ("sugerida", "NACIMIENTOS"),
+    ]
+    assert exactas(["NACIMIENTO"], ["OTRA"]) == [("encontrada", "NACIMIENTO"), ("ausente", None)]

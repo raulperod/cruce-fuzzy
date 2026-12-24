@@ -184,10 +184,18 @@ def _campos(configuracion: ArchivoConfiguracion) -> list[tuple[str, int | None, 
     hay que buscarlo (especificación, 4.2)."""
     if configuracion.cruce is not None:
         cruce = configuracion.cruce
+        # Las exactas, sólo si se guardaron: las dos o ninguna.
+        exacta_a: list[tuple[str, int | None, str, Origen]] = []
+        exacta_b: list[tuple[str, int | None, str, Origen]] = []
+        if cruce.columna_exacta_a is not None and cruce.columna_exacta_b is not None:
+            exacta_a = [("columna_exacta_a", None, cruce.columna_exacta_a, "a")]
+            exacta_b = [("columna_exacta_b", None, cruce.columna_exacta_b, "b")]
         return [
             ("columna_a", None, cruce.columna_a, "a"),
+            *exacta_a,
             *[("salida_a", i, nombre, "a") for i, nombre in enumerate(cruce.salida_a)],
             ("columna_b", None, cruce.columna_b, "b"),
+            *exacta_b,
             *[("salida_b", i, nombre, "b") for i, nombre in enumerate(cruce.salida_b)],
         ]
     if configuracion.consolidar is not None:

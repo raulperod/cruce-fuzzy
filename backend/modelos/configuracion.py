@@ -28,6 +28,9 @@ MayusculasLimpieza = Literal["sin_cambio", "mayusculas", "minusculas", "titulo"]
 class ConfiguracionCruce(BaseModel):
     columna_a: NombreColumna
     columna_b: NombreColumna
+    # Las dos o ninguna; un archivo guardado antes de que existieran no las lleva.
+    columna_exacta_a: NombreColumna | None = None
+    columna_exacta_b: NombreColumna | None = None
     umbral: int = Field(ge=0, le=100)
     algoritmo: Algoritmo
     normalizacion: OpcionesNormalizacionEntrada = Field(
@@ -36,6 +39,12 @@ class ConfiguracionCruce(BaseModel):
     permitir_multiples: bool = True
     salida_a: list[NombreColumna] = Field(default_factory=list, max_length=500)
     salida_b: list[NombreColumna] = Field(default_factory=list, max_length=500)
+
+    @model_validator(mode="after")
+    def _exacta_en_los_dos(self) -> Self:
+        if (self.columna_exacta_a is None) != (self.columna_exacta_b is None):
+            raise ValueError("la columna que debe coincidir exacta va en los dos archivos")
+        return self
 
 
 class ConfiguracionConsolidar(BaseModel):
