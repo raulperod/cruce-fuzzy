@@ -11,6 +11,9 @@ export type Tarea = "cruce" | "consolidar" | "separar" | "duplicados" | "compara
 export interface ConfiguracionCruce {
   columna_a: string;
   columna_b: string;
+  /** Las dos o ninguna; sin ellas, no van en el archivo. */
+  columna_exacta_a?: string;
+  columna_exacta_b?: string;
   umbral: number;
   algoritmo: Algoritmo;
   normalizacion: OpcionesNormalizacion;

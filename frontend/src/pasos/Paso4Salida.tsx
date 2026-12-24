@@ -193,6 +193,8 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
         {resumen.vacios_a > 0 && ` · ${numero(resumen.vacios_a)} filas de A sin valor`}
         {resumen.desplazadas_uno_a_uno > 0 &&
           ` · ${numero(resumen.desplazadas_uno_a_uno)} filas quedaron sin pareja por la asignación uno a uno`}
+        {(resumen.sin_exacta_a > 0 || resumen.sin_exacta_b > 0) &&
+          ` · ${plural(resumen.sin_exacta_a, "fila", "filas")} de A y ${numero(resumen.sin_exacta_b)} de B sin dato en la columna exacta`}
       </p>
 
       <Tarjeta
@@ -227,6 +229,11 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
           filas={previa?.filas ?? []}
           detalles={previa?.detalles}
           umbral={previa?.umbral ?? estado.umbral}
+          columnasExactas={
+            estado.columnasExactas.a && estado.columnasExactas.b
+              ? { a: estado.columnasExactas.a, b: estado.columnasExactas.b }
+              : undefined
+          }
           resaltarEstado
           vacio={
             filtro === "DUDOSO"
@@ -317,6 +324,12 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
               cruce: {
                 columna_a: estado.columnas.a ?? "",
                 columna_b: estado.columnas.b ?? "",
+                ...(estado.columnasExactas.a && estado.columnasExactas.b
+                  ? {
+                      columna_exacta_a: estado.columnasExactas.a,
+                      columna_exacta_b: estado.columnasExactas.b,
+                    }
+                  : {}),
                 umbral: estado.umbral,
                 algoritmo: estado.algoritmo,
                 normalizacion: estado.normalizacion,

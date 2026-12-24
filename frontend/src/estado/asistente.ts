@@ -31,6 +31,8 @@ export interface EstadoAsistente {
   sesion: string | null;
   archivos: Record<Ranura, InfoArchivo | null>;
   columnas: Record<Ranura, string | null>;
+  /** Opcionales, las dos o ninguna: las que además tienen que coincidir exactas. */
+  columnasExactas: Record<Ranura, string | null>;
   perfiles: Record<Ranura, PerfilColumna | null>;
   umbral: number;
   algoritmo: Algoritmo;
@@ -54,6 +56,7 @@ export const estadoInicial: EstadoAsistente = {
   sesion: null,
   archivos: { a: null, b: null },
   columnas: { a: null, b: null },
+  columnasExactas: { a: null, b: null },
   perfiles: { a: null, b: null },
   umbral: 85,
   algoritmo: "token_sort_ratio",
@@ -79,6 +82,7 @@ export type Accion =
   | { tipo: "sesion"; valor: string }
   | { tipo: "archivo"; ranura: Ranura; valor: InfoArchivo | null }
   | { tipo: "columna"; ranura: Ranura; valor: string | null }
+  | { tipo: "columnaExacta"; ranura: Ranura; valor: string | null }
   | { tipo: "perfil"; ranura: Ranura; valor: PerfilColumna | null }
   | { tipo: "umbral"; valor: number }
   | { tipo: "algoritmo"; valor: Algoritmo }
@@ -118,6 +122,7 @@ export function reductor(estado: EstadoAsistente, accion: Accion): EstadoAsisten
         archivos,
         configuracion: olvidarLado(estado.configuracion, accion.ranura),
         columnas: { ...estado.columnas, [accion.ranura]: null },
+        columnasExactas: { ...estado.columnasExactas, [accion.ranura]: null },
         perfiles: { ...estado.perfiles, [accion.ranura]: null },
         idTarea: null,
         progreso: null,
@@ -133,10 +138,26 @@ export function reductor(estado: EstadoAsistente, accion: Accion): EstadoAsisten
     case "columna":
       return {
         ...estado,
+        // El resultado que hubiera ya no es de estas columnas: dejarlo permitía
+        // guardar con él una configuración que no le corresponde.
+        ...sinResultado(),
         // Elegir a mano cuenta como confirmar lo que se hubiera sugerido.
         configuracion: confirmar(estado.configuracion, `columna_${accion.ranura}`),
         columnas: { ...estado.columnas, [accion.ranura]: accion.valor },
+        // La misma columna no puede compararse por parecido y exacta a la vez.
+        columnasExactas:
+          accion.valor !== null && accion.valor === estado.columnasExactas[accion.ranura]
+            ? { ...estado.columnasExactas, [accion.ranura]: null }
+            : estado.columnasExactas,
         perfiles: { ...estado.perfiles, [accion.ranura]: null },
+      };
+
+    case "columnaExacta":
+      return {
+        ...estado,
+        ...sinResultado(),
+        configuracion: confirmar(estado.configuracion, `columna_exacta_${accion.ranura}`),
+        columnasExactas: { ...estado.columnasExactas, [accion.ranura]: accion.valor },
       };
 
     case "perfil":
@@ -212,6 +233,16 @@ export function reductor(estado: EstadoAsistente, accion: Accion): EstadoAsisten
           siguiente.columnas = { ...siguiente.columnas, [ranura]: comparar };
           siguiente.perfiles = { ...siguiente.perfiles, [ranura]: null };
         }
+        const exacta = propuesta(aplicar.find((c) => c.campo === `columna_exacta_${ranura}`));
+        if (exacta !== undefined) {
+          siguiente.columnasExactas = { ...siguiente.columnasExactas, [ranura]: exacta };
+        }
+        if (comparar !== undefined || exacta !== undefined) {
+          Object.assign(siguiente, sinResultado());
+          if (siguiente.columnasExactas[ranura] === siguiente.columnas[ranura]) {
+            siguiente.columnasExactas = { ...siguiente.columnasExactas, [ranura]: null };
+          }
+        }
         const salida = aplicar
           .filter((c) => c.campo === `salida_${ranura}`)
           .map(propuesta)
@@ -280,6 +311,19 @@ export function enMarcha(estado: EstadoAsistente): boolean {
   return Boolean(estado.idTarea) && !estado.resumen && estado.progreso?.estado !== "error";
 }
 
+/** Se eligió la columna exacta de un archivo y no la del otro. */
+export function faltaUnaExacta(estado: EstadoAsistente): boolean {
+  return Boolean(estado.columnasExactas.a) !== Boolean(estado.columnasExactas.b);
+}
+
+/** Lo que se olvida cuando el resultado deja de corresponder a lo elegido. */
+function sinResultado(): Pick<
+  EstadoAsistente,
+  "idTarea" | "progreso" | "avisoCruce" | "resumen"
+> {
+  return { idTarea: null, progreso: null, avisoCruce: null, resumen: null };
+}
+
 /** Indica si se puede avanzar desde el paso indicado. */
 export function puedeAvanzar(estado: EstadoAsistente, paso: Paso): boolean {
   switch (paso) {
@@ -288,6 +332,7 @@ export function puedeAvanzar(estado: EstadoAsistente, paso: Paso): boolean {
     case 2:
       return (
         Boolean(estado.columnas.a && estado.columnas.b) &&
+        !faltaUnaExacta(estado) &&
         porConfirmar(estado.configuracion, CAMPOS_CRUCE).length === 0
       );
     case 3:
@@ -312,7 +357,8 @@ function olvidarLado(
   ranura: "a" | "b",
 ): ConfiguracionEnUso | null {
   if (!configuracion) return configuracion;
-  const delLado = (campo: string) => campo === `columna_${ranura}` || campo === `salida_${ranura}`;
+  const delLado = (campo: string) =>
+    [`columna_${ranura}`, `columna_exacta_${ranura}`, `salida_${ranura}`].includes(campo);
   return {
     ...configuracion,
     columnas: configuracion.columnas.map((c) =>
@@ -323,7 +369,7 @@ function olvidarLado(
 }
 
 /** Campos de cruce que hay que confirmar si llegan sugeridos. */
-export const CAMPOS_CRUCE = ["columna_a", "columna_b"];
+export const CAMPOS_CRUCE = ["columna_a", "columna_b", "columna_exacta_a", "columna_exacta_b"];
 
 export function claveDeColumna(ranura: "a" | "b"): string {
   return claveCampo(`columna_${ranura}`, null);

@@ -65,6 +65,9 @@ export interface OpcionesNormalizacion {
 export interface SolicitudCruce {
   columna_a: string;
   columna_b: string;
+  /** Las dos o ninguna: sólo cruzan las filas con el mismo dato en ellas. */
+  columna_exacta_a: string | null;
+  columna_exacta_b: string | null;
   umbral: number;
   algoritmo: Algoritmo;
   normalizacion: OpcionesNormalizacion;
@@ -109,6 +112,9 @@ export interface ResumenCruce {
   vacios_b: number;
   comparaciones: number;
   desplazadas_uno_a_uno: number;
+  /** Con columna exacta: filas sin dato en ella, que por eso no cruzan. */
+  sin_exacta_a: number;
+  sin_exacta_b: number;
   segundos_preparacion: number;
   segundos_comparacion: number;
   segundos_resolucion: number;
@@ -123,6 +129,11 @@ export interface DetalleFilaPrevia {
   /** Sólo en las filas sin cruce: lo más parecido que había en B. */
   candidato: string | null;
   puntuacion_candidato: number | null;
+  /** Con columna exacta, por qué no cruzó la fila; nulo si no fue por ella. */
+  motivo: "sin_dato_a" | "sin_dato_b" | "exacto_distinto" | null;
+  /** Los dos valores, sólo con «exacto_distinto». */
+  exacto_a: string | null;
+  exacto_b: string | null;
 }
 
 export interface RespuestaVistaPrevia {

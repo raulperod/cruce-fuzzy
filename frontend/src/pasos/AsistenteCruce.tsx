@@ -19,6 +19,7 @@ import {
   type Paso,
   enMarcha,
   estadoInicial,
+  faltaUnaExacta,
   puedeAvanzar,
   reductor,
 } from "../estado/asistente";
@@ -62,7 +63,8 @@ export default function AsistenteCruce({
   const [estado, despachar] = useReducer(
     reductor,
     estadoInicial,
-    (inicial) => leerGuardado<EstadoAsistente>("cruce") ?? inicial,
+    // Sobre el inicial: lo guardado por una versión anterior no trae los campos nuevos.
+    (inicial) => ({ ...inicial, ...leerGuardado<EstadoAsistente>("cruce") }),
   );
   const [ranura, setRanura] = useState<HTMLDivElement | null>(null);
   const direccion = useDireccionPaso(estado.paso);
@@ -225,7 +227,9 @@ export default function AsistenteCruce({
               ? "Cargue los dos archivos para continuar"
               : porConfirmar(estado.configuracion, CAMPOS_CRUCE).length > 0
                 ? `Confirme ${plural(porConfirmar(estado.configuracion, CAMPOS_CRUCE).length, "columna sugerida", "columnas sugeridas")}`
-                : "Elija una columna de cada archivo"}
+                : estado.columnas.a && estado.columnas.b && faltaUnaExacta(estado)
+                  ? "Elija la columna exacta en los dos archivos, o en ninguno"
+                  : "Elija una columna de cada archivo"}
           </PistaAccion>
         )}
         {estado.paso < 3 && (

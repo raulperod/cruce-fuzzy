@@ -52,6 +52,8 @@ export default function Paso3Similitud({ estado, despachar }: Props) {
       const respuesta = await api.lanzarCruce(estado.sesion!, {
         columna_a: estado.columnas.a!,
         columna_b: estado.columnas.b!,
+        columna_exacta_a: estado.columnasExactas.a,
+        columna_exacta_b: estado.columnasExactas.b,
         umbral: estado.umbral,
         algoritmo: estado.algoritmo,
         normalizacion: estado.normalizacion,
@@ -164,6 +166,14 @@ export default function Paso3Similitud({ estado, despachar }: Props) {
         con <strong className="font-semibold text-tinta">{estado.columnas.b}</strong>, con un
         umbral de <strong className="font-semibold text-tinta">{estado.umbral}</strong> y{" "}
         {(ALGORITMOS[estado.algoritmo]?.titulo ?? estado.algoritmo).toLowerCase()}.
+        {estado.columnasExactas.a && estado.columnasExactas.b && (
+          <>
+            {" "}
+            Sólo cruzarán las filas con el mismo valor en{" "}
+            <strong className="font-semibold text-tinta">{estado.columnasExactas.a}</strong> y{" "}
+            <strong className="font-semibold text-tinta">{estado.columnasExactas.b}</strong>.
+          </>
+        )}
       </p>
 
       <AccionPrincipal>

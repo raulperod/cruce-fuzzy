@@ -11,6 +11,8 @@ interface Props {
   umbral?: number;
   /** Lo que ayuda a juzgar cada fila del cruce, alineado con `filas`. */
   detalles?: DetalleFilaPrevia[];
+  /** Las columnas que tenían que coincidir exactas en el cruce, para decir el motivo. */
+  columnasExactas?: { a: string; b: string };
   vacio?: string;
   /** Resultado de «Encontrar duplicados»: las cuatro primeras columnas son las
    *  añadidas (grupo, parecido, revisar, fila) y las filas se sombrean un
@@ -73,6 +75,22 @@ function sombreadas(filas: (string | null)[][]): boolean[] {
   });
 }
 
+/** Por qué la columna exacta dejó sin cruce a una fila; nulo si no fue por ella. */
+function textoMotivo(
+  detalle: DetalleFilaPrevia | undefined,
+  exactas: { a: string; b: string } | undefined,
+): string | null {
+  if (!detalle?.motivo || !exactas) return null;
+  switch (detalle.motivo) {
+    case "sin_dato_a":
+      return `sin dato en ${exactas.a}`;
+    case "sin_dato_b":
+      return `la de B no tiene dato en ${exactas.b}`;
+    case "exacto_distinto":
+      return `${exactas.a} no coincide: ${detalle.exacto_a} y ${detalle.exacto_b}`;
+  }
+}
+
 /** Tabla de sólo lectura. El desbordamiento horizontal se queda dentro. */
 export default function TablaVistaPrevia({
   columnas,
@@ -80,6 +98,7 @@ export default function TablaVistaPrevia({
   resaltarEstado = false,
   umbral,
   detalles,
+  columnasExactas,
   vacio = "No hay filas que mostrar.",
   agrupar = false,
   cambios = false,
@@ -133,6 +152,7 @@ export default function TablaVistaPrevia({
         <tbody>
           {filas.map((fila, indiceFila) => {
             const detalle = detalles?.[indiceFila];
+            const motivo = textoMotivo(detalle, columnasExactas);
             const sinCruce = columnaEstado >= 0 && fila[columnaEstado] === "SIN_CRUCE";
             const puntuacion = columnaPuntuacion >= 0 ? Number(fila[columnaPuntuacion]) : NaN;
             const dudosa =
@@ -199,11 +219,16 @@ export default function TablaVistaPrevia({
                         )}
                       </span>
                     );
-                  } else if (indiceColumna === columnaComparado && sinCruce && detalle?.candidato) {
+                  } else if (indiceColumna === columnaComparado && sinCruce && (detalle?.candidato || motivo)) {
                     // Lo más parecido que había, para juzgar si el umbral fue justo.
                     contenido = (
                       <span className="text-tenue">
-                        lo más parecido: «{detalle.candidato}»
+                        {detalle?.candidato && (
+                          <span className="block truncate">
+                            lo más parecido: «{detalle.candidato}»
+                          </span>
+                        )}
+                        {motivo && <span className="block truncate text-alerta">{motivo}</span>}
                       </span>
                     );
                   } else if (
@@ -214,7 +239,10 @@ export default function TablaVistaPrevia({
                     contenido = (
                       <span className="text-tenue">
                         {detalle.puntuacion_candidato}
-                        {umbral !== undefined && `, no llegó a ${umbral}`}
+                        {/* Pudo llegar y no cruzar: por la columna exacta o por el uno a uno. */}
+                        {umbral !== undefined &&
+                          detalle.puntuacion_candidato < umbral &&
+                          `, no llegó a ${umbral}`}
                       </span>
                     );
                   } else if (valor === null || valor === "") {
@@ -234,8 +262,15 @@ export default function TablaVistaPrevia({
                       key={indiceColumna}
                       className="max-w-[22rem] truncate px-3 py-2 text-tinta tabular-nums"
                       title={
-                        indiceColumna === columnaComparado && sinCruce && detalle?.candidato
-                          ? `Lo más parecido en B: ${detalle.candidato}`
+                        indiceColumna === columnaComparado &&
+                        sinCruce &&
+                        (detalle?.candidato || motivo)
+                          ? [
+                              detalle?.candidato && `Lo más parecido en B: ${detalle.candidato}`,
+                              motivo,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")
                           : (valor ?? "")
                       }
                     >
