@@ -71,6 +71,9 @@ Depurar los duplicados (`--depurar`, 100 000 filas de 10 columnas, 12 500 grupos
 0,1 s la primera vez (cuenta las celdas sin dato) y entre 0,03 y 0,1 s las siguientes, también con 5 000
 decisiones; el archivo, 0,1 s en `.csv` y entre 1,2 y 1,9 s en `.xlsx`.
 
+Las abreviaturas equivalentes cuestan 0,05 s por cada 100 000 valores distintos (de 0,07 a 0,12 s en preparar
+la columna), también con 200 propias; el tiempo del cruce no cambia (24-12-2026).
+
 «Unir varios archivos» (`--unir`, 10 archivos de 10 columnas): 100 000 filas,
 0,07 s. La versión con el formato del primero no está en el benchmark: con
 100 000 filas tarda unos 10 s (openpyxl, celda a celda).
