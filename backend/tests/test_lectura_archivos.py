@@ -16,13 +16,14 @@ from errores import (
     ArchivoDemasiadoGrande,
     ArchivoVacio,
     ColumnaInexistente,
+    ConfiguracionInvalida,
     DemasiadasColumnas,
     FormatoNoSoportado,
     HojaDemasiadoGrande,
     HojaInexistente,
 )
 from servicios import lectura_archivos as lectura
-from tests.conftest import crear_xlsx, escribir_csv
+from tests.conftest import con_titulo, crear_xlsx, escribir_csv
 
 FILAS = [
     ["NOMBRE", "CLAVE", "MUNICIPIO"],
@@ -609,3 +610,130 @@ def test_filas_vacias_encima_de_la_cabecera(tmp_path: Path, arriba: int) -> None
     for codificacion in ("utf-8-sig", "cp1252"):
         csv.write_bytes(texto.encode(codificacion))
         assert lectura.hay_filas_vacias_arriba(csv, None) is (arriba > 0)
+
+
+# --- La fila de los nombres de columna -------------------------------------------------
+
+_T = ["ID", "NOMBRE", "CORREO", "ALTA"]
+_D = ["1", "Ana", "a@ejemplo.mx", "01/02/2020"]
+_N: list[str | None] = [None] * 4
+_TITULO = ["PADRÓN 2026", None, None, None]
+
+
+@pytest.mark.parametrize(
+    ("filas", "esperada"),
+    [
+        ([_T, _D, _D], 1),
+        ([_TITULO, _T, _D], 2),
+        ([_N, _N, _T, _D], 3),
+        ([_TITULO, ["Corte: enero", None, None, None], _N, _T, _D], 4),
+        ([["DATOS", None, "CONTACTO", None], _T, _D], 2),
+        # Una cabecera con un hueco sigue siendo la cabecera.
+        ([["ID", None, "CORREO", "ALTA"], _D, _D], 1),
+        # Con una o dos columnas no se distingue de un dato: nunca sola.
+        ([["ID", None], ["ana", "x"], ["luis", "y"]], 1),
+        ([["TÍTULO"], ["ana"], ["luis"]], 1),
+        # Ante la duda, la primera con algo.
+        ([_TITULO, _D, _D], 1),
+        ([_TITULO, ["A", "A", "B", "C"], _D], 1),
+        ([_TITULO, ["CONCEPTO", "2024", "2025", "2026"], ["a", "b", "c", "d"], _D], 1),
+        ([_TITULO, _T], 1),
+        ([_N, _TITULO, _D], 2),
+        ([_N, _N], 1),
+        ([], 1),
+    ],
+)
+def test_la_fila_propuesta(filas: list[list[str | None]], esperada: int) -> None:
+    assert lectura.proponer_cabecera(filas) == esperada
+
+
+_TABLA: list[list[Any]] = [
+    ["ID", "NOMBRE", "ALTA", "CP"],
+    [1, "Ana", "01/02/2020", "01000"],
+    [2, "Luis", "03/04/2021", "83000"],
+]
+
+
+def _libro_o_csv(ruta: Path, filas: list[list[Any]], extension: str) -> Path:
+    if extension == "xlsx":
+        return crear_xlsx(ruta / "t.xlsx", {"Hoja": filas})
+    return escribir_csv(ruta / "t.csv", [[str(v) for v in fila] for fila in filas])
+
+
+@pytest.mark.parametrize("extension", ["xlsx", "csv"])
+@pytest.mark.parametrize("arriba", [1, 3, 29])
+def test_con_titulo_se_lee_la_misma_tabla(tmp_path: Path, extension: str, arriba: int) -> None:
+    normal = lectura.leer_archivo(_libro_o_csv(tmp_path, _TABLA, extension))
+    assert (normal.fila_cabecera, normal.avisos) == (1, ())
+    leida = lectura.leer_archivo(_libro_o_csv(tmp_path, con_titulo(_TABLA, arriba), extension))
+    assert leida.fila_cabecera == arriba + 1
+    assert leida.datos.equals(normal.datos)
+    assert leida.datos.schema == normal.datos.schema
+    assert leida.avisos == (
+        f"Los nombres de las columnas se tomaron de la fila {arriba + 1}. Si no es ésa, cámbiela.",
+    )
+
+
+@pytest.mark.parametrize("extension", ["xlsx", "csv"])
+def test_solo_filas_vacias_encima(tmp_path: Path, extension: str) -> None:
+    leida = lectura.leer_archivo(_libro_o_csv(tmp_path, [[], [], *_TABLA], extension))
+    assert leida.fila_cabecera == 3
+    assert leida.datos.columns == _TABLA[0]
+    assert leida.datos.height == 2
+
+
+@pytest.mark.parametrize("extension", ["xlsx", "csv"])
+def test_la_fila_pedida_se_respeta(tmp_path: Path, extension: str) -> None:
+    ruta = _libro_o_csv(tmp_path, con_titulo(_TABLA), extension)
+    pedida = lectura.leer_archivo(ruta, fila_cabecera=5)
+    assert (pedida.fila_cabecera, pedida.datos.height) == (5, 1)
+    assert not any("se tomaron" in aviso for aviso in pedida.avisos)
+    for imposible, texto in ((2, "vacía"), (6, "debajo"), (7, "no tiene"), (31, "30"), (0, "30")):
+        with pytest.raises(ConfiguracionInvalida, match=texto):
+            lectura.leer_archivo(ruta, fila_cabecera=imposible)
+
+
+def test_lo_que_sobresale_del_titulo_no_son_columnas(tmp_path: Path) -> None:
+    filas = [["PADRÓN", None, None, None, None, "Hoja 1 de 3"], *_TABLA]
+    leida = lectura.leer_archivo(crear_xlsx(tmp_path / "a.xlsx", {"H": filas}))
+    assert leida.datos.columns == _TABLA[0]
+
+
+@pytest.mark.parametrize("codificacion", ["utf-8", "utf-8-sig", "cp1252"])
+@pytest.mark.parametrize("salto", ["\n", "\r\n"])
+def test_csv_con_titulos_dificiles(tmp_path: Path, codificacion: str, salto: str) -> None:
+    ruta = tmp_path / "a.csv"
+    # Una celda con un salto dentro es una fila, como en Excel.
+    lineas = ['"Dirección, de\nPadrones"', "", "Corte, enero", "ID;AÑO;C", "1;a;x", "", "2;b;y", ""]
+    ruta.write_bytes(salto.join(lineas).encode(codificacion))
+    leida = lectura.leer_archivo(ruta)
+    assert (leida.fila_cabecera, leida.delimitador) == (4, ";")
+    assert leida.datos.columns == ["ID", "AÑO", "C"]
+    assert leida.datos["ID"].to_list() == ["1", None, "2"]
+
+
+def test_un_libro_normal_se_lee_una_sola_vez(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    veces = []
+    original = lectura._abrir_libro
+
+    class Espia:
+        def __init__(self, libro: Any) -> None:
+            self.libro, self.sheet_names = libro, libro.sheet_names
+
+        def load_sheet(self, *a: Any, **k: Any) -> Any:
+            veces.append(k)
+            return self.libro.load_sheet(*a, **k)
+
+    monkeypatch.setattr(lectura, "_abrir_libro", lambda ruta: Espia(original(ruta)))
+    lectura.leer_archivo(crear_xlsx(tmp_path / "a.xlsx", {"H": _TABLA}))
+    assert len(veces) == 1
+
+
+@pytest.mark.parametrize("extension", ["xlsx", "csv"])
+def test_primeras_filas(tmp_path: Path, extension: str) -> None:
+    ruta = _libro_o_csv(tmp_path, [[], ["TÍTULO"], *_TABLA], extension)
+    filas = lectura.primeras_filas(ruta, None, 4)
+    assert filas[0] == [None] * len(filas[0])
+    assert [fila[0] for fila in filas] == [None, "TÍTULO", "ID", "1"]

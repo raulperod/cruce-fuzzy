@@ -68,6 +68,11 @@ def anadir_hoja_grande(ruta: Path, filas: int = 200, columnas: int = 20) -> Path
     return ruta
 
 
+def con_titulo(filas: list[list[Any]], arriba: int = 3) -> list[list[Any]]:
+    """La misma tabla con ``arriba`` filas encima: un título en una celda y vacías."""
+    return [["PADRÓN 2026"], *[[] for _ in range(arriba - 1)], *filas] if arriba else filas
+
+
 @pytest.fixture
 def carpeta(tmp_path: Path) -> Path:
     return tmp_path

@@ -53,6 +53,7 @@ class InfoArchivo(BaseModel):
     hoja_activa: str | None = None
     codificacion: str | None = None
     delimitador: str | None = None
+    fila_cabecera: int = 1
     avisos: list[str] = Field(default_factory=list)
 
 

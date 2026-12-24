@@ -58,6 +58,9 @@ class Ajustes(BaseSettings):
     # antes de leerlo, contando la cabecera: un CSV de 100 MB con una línea
     # «a,a,a,…» tendría millones de columnas y cada una cuesta memoria y tiempo.
     max_columnas_archivo: int = Field(default=16_384, ge=1)
+    # Entre cuántas filas, desde la primera, se puede elegir la de los nombres de las
+    # columnas (y buscarla al proponerla).
+    max_filas_cabecera: int = Field(default=30, ge=1, le=1_000)
     # Lo que ocupa una hoja de un .xlsx contando las celdas vacías de en medio: la
     # última fila con algo por la última columna con algo. El lector (calamine)
     # reserva unos 32 bytes por cada una al leerla, y un libro de unos KB con una

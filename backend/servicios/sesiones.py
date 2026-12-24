@@ -73,6 +73,8 @@ class ArchivoSesion:
     delimitador: str | None = None
     avisos: tuple[str, ...] = ()
     extension: str = ""
+    # La fila de los nombres de las columnas (desde 1); los datos empiezan en la siguiente.
+    fila_cabecera: int = 1
 
     @property
     def nombres_columnas(self) -> list[str]:

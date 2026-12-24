@@ -100,6 +100,7 @@ def procesar_archivo(
     tamano: int,
     hoja: str | None,
     publicar: bool = True,
+    fila_cabecera: int | None = None,
 ) -> ArchivoSesion:
     """Lee el archivo, lo guarda en Parquet y devuelve sus metadatos.
 
@@ -108,7 +109,7 @@ def procesar_archivo(
     """
     inicio = time.perf_counter()
     ruta = sesion.ruta_origen(ranura, extension)
-    lectura = leer_archivo(ruta, hoja=hoja)
+    lectura = leer_archivo(ruta, hoja=hoja, fila_cabecera=fila_cabecera)
     guardar_parquet(lectura.datos, sesion.ruta_parquet(ranura))
 
     info = ArchivoSesion(
@@ -125,6 +126,7 @@ def procesar_archivo(
         delimitador=lectura.delimitador,
         avisos=lectura.avisos,
         extension=extension,
+        fila_cabecera=lectura.fila_cabecera,
     )
     if publicar:
         sesion.archivos[ranura] = info
@@ -359,6 +361,7 @@ def a_modelo(info: ArchivoSesion) -> InfoArchivo:
         hoja_activa=info.hoja_activa,
         codificacion=info.codificacion,
         delimitador=info.delimitador,
+        fila_cabecera=info.fila_cabecera,
         avisos=list(info.avisos),
     )
 

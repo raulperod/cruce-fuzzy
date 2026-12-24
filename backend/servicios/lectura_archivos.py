@@ -19,6 +19,7 @@ import csv
 import io
 import re
 import zipfile
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,7 @@ from errores import (
     ArchivoDemasiadoGrande,
     ArchivoVacio,
     ColumnaInexistente,
+    ConfiguracionInvalida,
     DemasiadasColumnas,
     FormatoNoSoportado,
     HojaDemasiadoGrande,
@@ -59,6 +61,8 @@ class ResultadoLectura:
     hojas: tuple[str, ...] = ()
     hoja_activa: str | None = None
     columnas_renombradas: tuple[tuple[str, str], ...] = ()
+    # En qué fila del archivo están los nombres, desde 1: los datos empiezan en la siguiente.
+    fila_cabecera: int = 1
     avisos: tuple[str, ...] = ()
 
 
@@ -146,7 +150,30 @@ def detectar_delimitador(texto: str) -> str:
         if puntuacion > mejor_puntuacion:
             mejor_puntuacion = puntuacion
             mejor_delimitador = candidato
-    return mejor_delimitador
+    if mejor_puntuacion[0]:
+        return mejor_delimitador
+    return _delimitador_con_titulo(lineas, mejor_delimitador, mejor_puntuacion[1])
+
+
+def _delimitador_con_titulo(lineas: list[str], propuesto: str, campos: int) -> str:
+    """El que da los mismos campos en más líneas, si la primera es un título.
+
+    «PADRÓN 2026» no tiene ningún delimitador y «Corte, enero» tiene uno que no es. Si
+    ``propuesto`` ya da en la primera línea los ``campos`` que en las demás, se respeta."""
+    mejor, mejor_puntuacion = propuesto, (0, 0)
+    for candidato in _DELIMITADORES:
+        try:
+            conteos = Counter(len(f) for f in csv.reader(lineas, delimiter=candidato) if f)
+        except csv.Error:
+            continue
+        habitual, veces = max(conteos.items(), key=lambda par: (par[1], par[0]), default=(0, 0))
+        if habitual < 2:
+            continue
+        if candidato == propuesto and habitual == campos:
+            return propuesto
+        if (veces, habitual) > mejor_puntuacion:
+            mejor, mejor_puntuacion = candidato, (veces, habitual)
+    return mejor
 
 
 # ---------------------------------------------------------------------------
@@ -241,6 +268,63 @@ def _avisos_por_renombrado(renombradas: tuple[tuple[str, str], ...]) -> tuple[st
     )
 
 
+# --- En qué fila están los nombres -----------------------------------------
+
+# Cuántas filas se miran además de las elegibles, para ver los datos de debajo.
+_FILAS_DE_MARGEN = 20
+_PARECE_NUMERO_O_FECHA = re.compile(r"[-+$]?[\d.,]+%?|\d{1,4}[/-]\d{1,2}[/-]\d{1,4}(\s.*)?")
+
+
+def proponer_cabecera(filas: list[list[str | None]]) -> int:
+    """En qué fila (desde 1) parecen estar los nombres de las columnas.
+
+    Es la primera con algo, salvo que sea claramente un título: con la mitad de las celdas
+    de la tabla o menos, y seguida de una fila casi completa de textos distintos. Sólo se
+    mira la primera fila casi completa: si no son nombres, las siguientes son datos.
+    """
+    llenas = [sum(valor is not None for valor in fila) for fila in filas]
+    primera = next((i for i, cuantas in enumerate(llenas) if cuantas), None)
+    if primera is None:
+        return 1
+    ancho = max(llenas[primera + 1 :], default=0)
+    if ancho < 3 or llenas[primera] > ancho / 2:
+        return primera + 1
+    completa = next(i for i in range(primera + 1, len(filas)) if llenas[i] >= 0.8 * ancho)
+    nombres = [valor.strip() for valor in filas[completa] if valor is not None]
+    if (
+        completa < ajustes.max_filas_cabecera
+        and len(set(nombres)) == len(nombres)
+        and not any(_PARECE_NUMERO_O_FECHA.fullmatch(nombre) for nombre in nombres)
+        and any(llenas[completa + 1 :])
+    ):
+        return completa + 1
+    return primera + 1
+
+
+def _comprobar_fila_pedida(filas: list[list[str | None]], fila: int) -> None:
+    if not 1 <= fila <= ajustes.max_filas_cabecera:
+        raise ConfiguracionInvalida(
+            "La fila de los nombres de las columnas tiene que ser una de las "
+            f"{ajustes.max_filas_cabecera} primeras."
+        )
+    if fila > len(filas):
+        raise ConfiguracionInvalida(f"El archivo no tiene fila {fila}. Elija otra.")
+    if all(valor is None for valor in filas[fila - 1]):
+        raise ConfiguracionInvalida(
+            f"La fila {fila} está vacía. Elija la que tiene los nombres de las columnas."
+        )
+
+
+def _sin_filas_debajo(fila: int) -> ConfiguracionInvalida:
+    return ConfiguracionInvalida(f"No hay datos debajo de la fila {fila}. Elija otra.")
+
+
+def _avisos_por_fila(fila: int, pedida: int | None) -> tuple[str, ...]:
+    if fila == 1 or pedida is not None:
+        return ()
+    return (f"Los nombres de las columnas se tomaron de la fila {fila}. Si no es ésa, cámbiela.",)
+
+
 # ---------------------------------------------------------------------------
 # CSV
 # ---------------------------------------------------------------------------
@@ -258,8 +342,38 @@ def _convertir_a_utf8(origen: Path, codificacion: str) -> io.BytesIO:
     return destino
 
 
+def filas_de_csv(
+    texto: str, delimitador: str, cuantas: int, entero: bool = True
+) -> tuple[list[list[str | None]], list[int]]:
+    """Las primeras filas, también las vacías, y en qué carácter empieza cada una.
+
+    Una celda entre comillas con un salto dentro es una sola fila, como en Excel. Si el
+    texto no es el archivo ``entero``, la última puede estar cortada y no cuenta."""
+    flujo = io.StringIO(texto)
+    filas: list[list[str | None]] = []
+    inicios: list[int] = []
+    inicio = 0
+    try:
+        for fila in csv.reader(iter(flujo.readline, ""), delimiter=delimitador):
+            fin = flujo.tell()
+            if fin == len(texto) and not entero:
+                break
+            filas.append([valor if valor.strip() else None for valor in fila])
+            inicios.append(inicio)
+            inicio = fin
+            if len(filas) == cuantas:
+                break
+    except csv.Error:
+        pass  # Lo leído hasta aquí basta; lo que no se entiende lo dirá la lectura.
+    ancho = max((len(fila) for fila in filas), default=0)
+    return [fila + [None] * (ancho - len(fila)) for fila in filas], inicios
+
+
 def leer_csv(
-    ruta: Path, codificacion: str | None = None, delimitador: str | None = None
+    ruta: Path,
+    codificacion: str | None = None,
+    delimitador: str | None = None,
+    fila_cabecera: int | None = None,
 ) -> ResultadoLectura:
     """Lee un CSV detectando codificación y delimitador si no se indican."""
     with ruta.open("rb") as fichero:
@@ -270,13 +384,25 @@ def leer_csv(
     codificacion = codificacion or detectar_codificacion(muestra)
     texto_muestra = muestra.decode(codificacion, errors="replace")
     delimitador = delimitador or detectar_delimitador(texto_muestra)
+    entero = len(muestra) < _BYTES_MUESTRA
+    filas, inicios = filas_de_csv(
+        texto_muestra, delimitador, ajustes.max_filas_cabecera + _FILAS_DE_MARGEN, entero
+    )
+    if fila_cabecera is not None:
+        _comprobar_fila_pedida(filas, fila_cabecera)
+    fila = fila_cabecera or proponer_cabecera(filas)
+    encima = texto_muestra[: inicios[fila - 1]] if inicios else ""
     # Antes de que polars lea nada: con miles de columnas, la lectura y todo lo que
     # viene después (describir, renombrar) se comen la memoria y la CPU del servidor.
-    reales = _comprobar_cabecera_csv(
-        texto_muestra, delimitador, entera=len(muestra) < _BYTES_MUESTRA
-    )
+    reales = _comprobar_cabecera_csv(texto_muestra[len(encima) :], delimitador, entera=entero)
 
+    # ``utf-8-sig`` ya viene sin la marca de orden de bytes, como la muestra.
     origen: Any = ruta if codificacion == "utf-8" else _convertir_a_utf8(ruta, codificacion)
+    if encima:
+        if isinstance(origen, Path):
+            origen = io.BytesIO(origen.read_bytes())
+        origen.seek(len(encima.encode("utf-8")))
+        origen = io.BytesIO(origen.read())
     opciones: dict[str, Any] = {
         "separator": delimitador,
         "infer_schema_length": 0,  # todo como texto: preserva ceros a la izquierda
@@ -297,6 +423,8 @@ def leer_csv(
 
     _comprobar_columnas(marco.width)
     marco, renombradas = _aplicar_cabeceras(marco, reales)
+    if fila_cabecera is not None and marco.height == 0:
+        raise _sin_filas_debajo(fila)
     _validar_contenido(marco)
     return ResultadoLectura(
         datos=marco,
@@ -304,7 +432,8 @@ def leer_csv(
         codificacion=codificacion,
         delimitador=delimitador,
         columnas_renombradas=renombradas,
-        avisos=_avisos_por_renombrado(renombradas),
+        fila_cabecera=fila,
+        avisos=_avisos_por_fila(fila, fila_cabecera) + _avisos_por_renombrado(renombradas),
     )
 
 
@@ -314,6 +443,8 @@ def leer_csv(
 # «r») se revisa con la búsqueda general, más lenta pero completa.
 _CELDA_HABITUAL = re.compile(rb'<c r="([A-Z]{1,3})([0-9]{1,8})"')
 _REFERENCIA = re.compile(rb'\br="([A-Za-z]{0,3})([0-9]{1,8})"')
+# La primera celda con contenido: una con sólo formato («<c r="A1" s="3"/>») no cuenta.
+_CELDA_CON_DATO = re.compile(rb'<c r="[A-Z]{1,3}([0-9]{1,8})"[^>]*>\s*<(?:v|is|f)\b')
 _TROZO_HOJA = 4 * 1024 * 1024
 _MAX_BYTES_ESTRUCTURA = 16 * 1024 * 1024
 
@@ -356,7 +487,7 @@ def _parte_de_la_hoja(paquete: zipfile.ZipFile, hoja: str) -> str | None:
     return None
 
 
-def _comprobar_area_xlsx(ruta: Path, hoja: str) -> None:
+def _comprobar_area_xlsx(ruta: Path, hoja: str) -> int | None:
     """Rechaza una hoja que llega demasiado lejos antes de dársela al lector.
 
     calamine reserva la hoja entera, de la primera a la última fila y columna con algo,
@@ -364,12 +495,16 @@ def _comprobar_area_xlsx(ruta: Path, hoja: str) -> None:
     con una celda en XFD1048576 pedía 512 GB y tumbaba el servidor de todos (visto el
     9-11-2026). Aquí se recorre el XML de la hoja en flujo, sin cargarlo, y se toma la
     mayor fila y la mayor columna de las referencias. Lo que no es un zip de Excel, o no
-    se entiende, lo dirá después el lector."""
+    se entiende, lo dirá después el lector.
+
+    Devuelve de paso la primera fila con algún dato, o ``None`` si no se sabe: así un libro
+    normal no hay que leerlo otra vez para saber que la cabecera está en la fila 1."""
+    primera: int | None = None
     try:
         with zipfile.ZipFile(ruta) as paquete:
             parte = _parte_de_la_hoja(paquete, hoja)
             if parte is None or parte not in paquete.namelist():
-                return
+                return None
             fila_maxima = 0
             letras_maximas = b""
             cola = b""
@@ -390,12 +525,15 @@ def _comprobar_area_xlsx(ruta: Path, hoja: str) -> None:
                     referencias = patron.findall(bloque)
                     if not referencias:
                         continue
+                    if primera is None and habitual:
+                        con_dato = _CELDA_CON_DATO.search(bloque)
+                        primera = int(con_dato[1]) if con_dato else None
                     fila_maxima = max(fila_maxima, int(_la_mayor([f for _, f in referencias])))
                     letras = _la_mayor(list({c.upper() for c, _ in referencias if c}) or [b"A"])
                     if (len(letras), letras) > (len(letras_maximas), letras_maximas):
                         letras_maximas = letras
     except (OSError, KeyError, ValueError, zipfile.BadZipFile, SyntaxError):
-        return
+        return None
     columnas = _columna(letras_maximas) if letras_maximas else 1
     area = fila_maxima * columnas
     if area > ajustes.max_area_hoja_excel:
@@ -408,6 +546,7 @@ def _comprobar_area_xlsx(ruta: Path, hoja: str) -> None:
                 ",", " "
             )
         )
+    return primera
 
 
 def _comprobar_columnas(columnas: int) -> None:
@@ -495,7 +634,32 @@ def listar_hojas(ruta: Path) -> tuple[str, ...]:
     return tuple(_abrir_libro(ruta).sheet_names)
 
 
-def leer_excel(ruta: Path, hoja: str | None = None) -> ResultadoLectura:
+def _filas_de_excel(libro: Any, hoja: str, cuantas: int) -> list[list[str | None]]:
+    marco = libro.load_sheet(
+        hoja, header_row=None, skip_rows=0, n_rows=cuantas, dtypes="string"
+    ).to_polars()
+    return [
+        [valor if valor is not None and valor.strip() else None for valor in fila]
+        for fila in marco.iter_rows()
+    ]
+
+
+def _sin_sobrantes(marco: pl.DataFrame) -> pl.DataFrame:
+    """Sin las columnas del final sin nombre ni datos: las hace algo escrito a la derecha
+    del título («Hoja 1 de 3»), fuera de la tabla."""
+    ancho = marco.width
+    while (
+        ancho > 1
+        and marco.columns[ancho - 1].startswith("__UNNAMED__")
+        and marco.to_series(ancho - 1).null_count() == marco.height
+    ):
+        ancho -= 1
+    return marco[:, :ancho]
+
+
+def leer_excel(
+    ruta: Path, hoja: str | None = None, fila_cabecera: int | None = None
+) -> ResultadoLectura:
     """Lee una hoja de un libro de Excel (la primera si no se indica ninguna)."""
     libro = _abrir_libro(ruta)
     hojas = tuple(libro.sheet_names)
@@ -507,19 +671,47 @@ def leer_excel(ruta: Path, hoja: str | None = None) -> ResultadoLectura:
             detalle="hojas disponibles: " + ", ".join(hojas),
         )
     hoja_activa = hoja or hojas[0]
-    _comprobar_area_xlsx(ruta, hoja_activa)
+    primera = _comprobar_area_xlsx(ruta, hoja_activa)
 
-    try:
+    def leer(fila: int) -> pl.DataFrame:
         # Con la muestra de 1 000 filas de fastexcel, un dato de otro tipo más abajo (un
         # «8300O» entre números) se perdía sin avisar. Mirarlas todas cuesta lo mismo.
-        marco = libro.load_sheet(hoja_activa, schema_sample_rows=None).to_polars()
+        hoja_leida = libro.load_sheet(hoja_activa, header_row=fila - 1, schema_sample_rows=None)
+        return hoja_leida.to_polars()
+
+    marco = None
+    fila = 0
+    try:
+        if fila_cabecera is None and primera == 1:
+            marco = leer(1)
+            sin_nombre = sum(nombre.startswith("__UNNAMED__") for nombre in marco.columns)
+            # Con más de la mitad de los nombres no puede ser un título: es lo que mira
+            # ``proponer_cabecera``, sin leer el libro otra vez.
+            if marco.width - sin_nombre > marco.width / 2:
+                fila = 1
+        if not fila:
+            filas = _filas_de_excel(
+                libro, hoja_activa, ajustes.max_filas_cabecera + _FILAS_DE_MARGEN
+            )
+            if fila_cabecera is not None:
+                _comprobar_fila_pedida(filas, fila_cabecera)
+            fila = fila_cabecera or proponer_cabecera(filas)
+        if marco is None or fila != 1:
+            marco = leer(fila)
+        if fila != 1:
+            marco = _sin_sobrantes(marco)
         nombres_reales = list(marco.columns)
         if _nombres_dudosos(nombres_reales):
             # Los nombres reales de la cabecera se leen aparte (una sola fila) para
             # no heredar el renombrado automático de fastexcel ni perder los tipos
             # nativos de la hoja, que sí se conservan en la lectura normal.
-            cabeceras = libro.load_sheet(hoja_activa, header_row=None, n_rows=1).to_polars()
+            cabeceras = libro.load_sheet(
+                hoja_activa, header_row=None, skip_rows=fila - 1, n_rows=1
+            ).to_polars()
             nombres_reales = ["" if valor is None else str(valor) for valor in cabeceras.row(0)]
+            nombres_reales = nombres_reales[: marco.width]
+    except ConfiguracionInvalida:
+        raise
     except Exception as error:
         raise ArchivoCorrupto(
             f"No se pudo leer la hoja '{hoja_activa}'.", detalle=str(error)[:300]
@@ -529,6 +721,8 @@ def leer_excel(ruta: Path, hoja: str | None = None) -> ResultadoLectura:
     # un CSV y el tope, el del ajuste.
     _comprobar_columnas(marco.width)
     marco, renombradas = _aplicar_cabeceras(marco, nombres_reales)
+    if fila_cabecera is not None and marco.height == 0:
+        raise _sin_filas_debajo(fila)
     _validar_contenido(marco)
     return ResultadoLectura(
         datos=marco,
@@ -536,7 +730,8 @@ def leer_excel(ruta: Path, hoja: str | None = None) -> ResultadoLectura:
         hojas=hojas,
         hoja_activa=hoja_activa,
         columnas_renombradas=renombradas,
-        avisos=_avisos_por_renombrado(renombradas),
+        fila_cabecera=fila,
+        avisos=_avisos_por_fila(fila, fila_cabecera) + _avisos_por_renombrado(renombradas),
     )
 
 
@@ -567,18 +762,40 @@ def hay_filas_vacias_arriba(ruta: Path, hoja: str | None) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def primeras_filas(ruta: Path, hoja: str | None, cuantas: int) -> list[list[str | None]]:
+    """Las primeras filas tal como están, desde la 1 y también las vacías, como texto."""
+    if detectar_formato(ruta) == FORMATO_CSV:
+        with ruta.open("rb") as fichero:
+            muestra = fichero.read(_BYTES_MUESTRA)
+        texto = muestra.decode(detectar_codificacion(muestra), errors="replace")
+        entero = len(muestra) < _BYTES_MUESTRA
+        return filas_de_csv(texto, detectar_delimitador(texto), cuantas, entero)[0]
+    libro = _abrir_libro(ruta)
+    try:
+        return _filas_de_excel(libro, hoja or libro.sheet_names[0], cuantas)
+    except Exception as error:
+        raise ArchivoCorrupto(
+            "No se pudieron leer las primeras filas de la hoja.", detalle=str(error)[:300]
+        ) from error
+
+
 def leer_archivo(
-    ruta: Path, hoja: str | None = None, validar_extension: bool = True
+    ruta: Path,
+    hoja: str | None = None,
+    validar_extension: bool = True,
+    fila_cabecera: int | None = None,
 ) -> ResultadoLectura:
-    """Lee un archivo tabular detectando su formato por el contenido."""
+    """Lee un archivo tabular detectando su formato por el contenido.
+
+    Sin ``fila_cabecera``, la de los nombres de las columnas se propone."""
     if not ruta.exists() or ruta.stat().st_size == 0:
         raise ArchivoVacio("El archivo está vacío.")
     formato = detectar_formato(ruta)
     if validar_extension:
         verificar_coherencia_extension(ruta, formato)
     if formato == FORMATO_EXCEL:
-        return leer_excel(ruta, hoja)
-    return leer_csv(ruta)
+        return leer_excel(ruta, hoja, fila_cabecera)
+    return leer_csv(ruta, fila_cabecera=fila_cabecera)
 
 
 def _validar_contenido(marco: pl.DataFrame) -> None:
