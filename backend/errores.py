@@ -99,6 +99,18 @@ class DemasiadasCeldas(ConfiguracionInvalida):
     codigo = "DEMASIADAS_CELDAS"
 
 
+class DecisionNoValida(ErrorAplicacion):
+    """Una decisión a mano sobre un cruce que no se puede aplicar a sus filas."""
+
+    codigo = "DECISION_NO_VALIDA"
+
+
+class ParejaOcupada(ErrorAplicacion):
+    """En uno a uno, dos filas de A con la misma fila de B."""
+
+    codigo = "PAREJA_OCUPADA"
+
+
 class DemasiadasFilas(ErrorAplicacion):
     codigo = "DEMASIADAS_FILAS"
 

@@ -641,16 +641,22 @@ class CandidatosB:
     opciones: list[str]
     filas: np.ndarray
     textos_b: list[str | None]
+    # Por fila de B, la posición de su texto en ``opciones``; −1 si está vacía. Dos
+    # homónimos comparten texto, y al revisar a mano hay que poder elegir a cada uno.
+    posicion_por_fila: np.ndarray
 
 
 def preparar_candidatos_b(serie_b: pl.Series, config: ConfiguracionCruce) -> CandidatosB:
     lado_b = preparar_lado(serie_b, config.normalizacion)
     validos_b = indices_no_vacios(lado_b.textos)
     representante = _primera_aparicion(lado_b.id_norm_por_fila, len(lado_b.textos))
+    posicion = np.full(len(lado_b.textos), -1, dtype=np.int64)
+    posicion[validos_b] = np.arange(len(validos_b))
     return CandidatosB(
         opciones=[lado_b.textos[posicion] for posicion in validos_b],
         filas=representante[validos_b] if len(validos_b) else np.empty(0, dtype=np.int64),
         textos_b=a_texto(serie_b).to_list(),
+        posicion_por_fila=posicion[lado_b.id_norm_por_fila],
     )
 
 
