@@ -67,12 +67,22 @@ export interface PerfilColumna {
   ejemplos: string[];
 }
 
+/** Una abreviatura de quien usa la aplicación y lo que significa. */
+export interface Equivalencia {
+  abreviatura: string;
+  significado: string;
+}
+
 export interface OpcionesNormalizacion {
   minusculas: boolean;
   quitar_acentos: boolean;
   colapsar_espacios: boolean;
   quitar_puntuacion: boolean;
+  abreviaturas: boolean;
+  equivalencias: Equivalencia[];
 }
+
+export type ClaveLimpieza = Exclude<keyof OpcionesNormalizacion, "equivalencias">;
 
 export interface SolicitudCruce {
   columna_a: string;
@@ -218,6 +228,11 @@ export interface RespuestaSalida {
   segundos: number;
   /** Algo del archivo original que éste no lleva. */
   aviso: string | null;
+}
+
+export interface ClaseDeAbreviaturas {
+  nombre: string;
+  palabras: { significado: string; abreviaturas: string[] }[];
 }
 
 export interface InfoAlgoritmo {

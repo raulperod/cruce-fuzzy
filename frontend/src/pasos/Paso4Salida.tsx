@@ -1,6 +1,7 @@
 import { Download, FileDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { limpiezaSinBlancos } from "../componentes/Abreviaturas";
 import Alerta from "../componentes/Alerta";
 import Boton from "../componentes/Boton";
 import EsperaGeneracion from "../componentes/EsperaGeneracion";
@@ -523,7 +524,7 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
                   : {}),
                 umbral: estado.umbral,
                 algoritmo: estado.algoritmo,
-                normalizacion: estado.normalizacion,
+                normalizacion: limpiezaSinBlancos(estado.normalizacion),
                 permitir_multiples: estado.permitirMultiples,
                 salida_a: salidaA,
                 salida_b: salidaB,

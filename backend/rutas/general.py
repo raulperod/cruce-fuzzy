@@ -11,8 +11,9 @@ from fastapi import APIRouter, status
 from config import ajustes
 from errores import SesionNoEncontrada
 from modelos.archivos import RespuestaSesion, Salud
-from modelos.cruce import InfoAlgoritmo
+from modelos.cruce import ClaseDeAbreviaturas, InfoAlgoritmo, PalabraConAbreviaturas
 from rutas.dependencias import ApuntadorActual, UsuarioActual
+from servicios.abreviaturas import CLASES
 from servicios.actividad import apuntes_perdidos
 from servicios.cruce_fuzzy import DESCRIPCION_ALGORITMOS
 from servicios.sesiones import gestor
@@ -43,6 +44,21 @@ def algoritmos() -> list[InfoAlgoritmo]:
     return [
         InfoAlgoritmo(nombre=nombre, descripcion=descripcion)
         for nombre, descripcion in DESCRIPCION_ALGORITMOS.items()
+    ]
+
+
+@router.get("/abreviaturas", response_model=list[ClaseDeAbreviaturas])
+def abreviaturas() -> list[ClaseDeAbreviaturas]:
+    """La lista incluida, para enseñarla junto a la limpieza."""
+    return [
+        ClaseDeAbreviaturas(
+            nombre=nombre,
+            palabras=[
+                PalabraConAbreviaturas(significado=significado, abreviaturas=list(formas))
+                for significado, formas in pares
+            ],
+        )
+        for nombre, pares in CLASES
     ]
 
 

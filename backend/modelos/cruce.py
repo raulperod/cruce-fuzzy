@@ -6,7 +6,18 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from servicios.abreviaturas import comprobar
+from servicios.normalizacion import OpcionesNormalizacion
+
 Algoritmo = Literal["ratio", "partial_ratio", "token_sort_ratio", "token_set_ratio", "WRatio"]
+
+
+class EquivalenciaEntrada(BaseModel):
+    """Una abreviatura de quien usa la aplicación y lo que significa."""
+
+    # Sin mínimo: ``comprobar`` dice cuál está a medias.
+    abreviatura: str = Field(max_length=40)
+    significado: str = Field(max_length=120)
 
 
 class OpcionesNormalizacionEntrada(BaseModel):
@@ -16,6 +27,23 @@ class OpcionesNormalizacionEntrada(BaseModel):
     quitar_acentos: bool = True
     colapsar_espacios: bool = True
     quitar_puntuacion: bool = True
+    # Apagadas si no se dicen: una configuración de antes da lo mismo que cuando se guardó.
+    abreviaturas: bool = False
+    equivalencias: list[EquivalenciaEntrada] = Field(default_factory=list, max_length=200)
+
+    def a_normalizar(self) -> OpcionesNormalizacion:
+        """Las del servicio. ``ConfiguracionInvalida`` si una abreviatura propia no vale."""
+        propias = tuple((e.abreviatura, e.significado) for e in self.equivalencias)
+        if self.abreviaturas:
+            comprobar(propias)
+        return OpcionesNormalizacion(
+            minusculas=self.minusculas,
+            quitar_acentos=self.quitar_acentos,
+            colapsar_espacios=self.colapsar_espacios,
+            quitar_puntuacion=self.quitar_puntuacion,
+            abreviaturas=self.abreviaturas,
+            equivalencias=propias if self.abreviaturas else (),
+        )
 
 
 class SolicitudCruce(BaseModel):
@@ -99,6 +127,18 @@ class ResumenCruce(BaseModel):
     segundos_comparacion: float
     segundos_resolucion: float
     segundos_total: float
+
+
+class PalabraConAbreviaturas(BaseModel):
+    significado: str
+    abreviaturas: list[str]
+
+
+class ClaseDeAbreviaturas(BaseModel):
+    """Una parte de la lista incluida, para enseñarla."""
+
+    nombre: str
+    palabras: list[PalabraConAbreviaturas]
 
 
 class InfoAlgoritmo(BaseModel):

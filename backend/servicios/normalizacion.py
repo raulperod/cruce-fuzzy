@@ -11,6 +11,8 @@ from dataclasses import dataclass
 
 import polars as pl
 
+from servicios.abreviaturas import NUMERO_ANTES_DE_CIFRA, Equivalencia, tabla
+
 # Marcas diacríticas combinantes que deja la descomposición NFD.
 _DIACRITICOS = r"[\u0300-\u036f]"
 # Todo lo que no sea letra, número o espacio se considera puntuación.
@@ -26,6 +28,9 @@ class OpcionesNormalizacion:
     quitar_acentos: bool = True
     colapsar_espacios: bool = True
     quitar_puntuacion: bool = True
+    # Comparar cada abreviatura conocida como su palabra completa (``abreviaturas.py``).
+    abreviaturas: bool = False
+    equivalencias: tuple[Equivalencia, ...] = ()
 
 
 def expresion_normalizacion(
@@ -55,8 +60,30 @@ def expresion_normalizacion(
 def normalizar_serie(serie: pl.Series, opciones: OpcionesNormalizacion | None = None) -> pl.Series:
     """Normaliza una serie completa y devuelve una serie de texto."""
     marco = serie.rename("valor").to_frame()
-    resultado = marco.select(expresion_normalizacion(pl.col("valor"), opciones))
-    return resultado.to_series().rename(serie.name or "valor")
+    resultado = marco.select(expresion_normalizacion(pl.col("valor"), opciones)).to_series()
+    if opciones is not None and opciones.abreviaturas:
+        resultado = _con_palabras_completas(resultado, opciones)
+    return resultado.rename(serie.name or "valor")
+
+
+def _con_palabras_completas(textos: pl.Series, opciones: OpcionesNormalizacion) -> pl.Series:
+    """Cada abreviatura conocida, por su palabra completa. Sólo palabras enteras."""
+    cambios = tabla(opciones.equivalencias)
+    if "no" not in cambios:
+        textos = textos.str.replace_all(NUMERO_ANTES_DE_CIFRA, "${1}numero ${2}")
+    palabra = pl.element()
+    if opciones.minusculas and opciones.quitar_acentos and opciones.quitar_puntuacion:
+        nueva = palabra.replace(list(cambios), list(cambios.values()))
+    else:
+        # Las palabras no están en su forma comparable: se reconocen por ella. Y la palabra
+        # completa del otro lado se lleva a la misma forma que se pone aquí.
+        completas = {valor: valor for valor in cambios.values() if " " not in valor}
+        cambios = completas | cambios
+        forma = expresion_normalizacion(palabra)
+        nueva = pl.coalesce(
+            forma.replace_strict(list(cambios), list(cambios.values()), default=None), palabra
+        )
+    return textos.str.split(" ").list.eval(nueva).list.join(" ")
 
 
 def normalizar_texto(valor: str | None, opciones: OpcionesNormalizacion | None = None) -> str:

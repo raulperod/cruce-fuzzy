@@ -5,6 +5,7 @@ import type {
   Decision,
   FiltroEstado,
   RespuestaCandidatos,
+  ClaseDeAbreviaturas,
   InfoAlgoritmo,
   InfoArchivo,
   PrimerasFilas,
@@ -298,6 +299,8 @@ function json(cuerpo: unknown): RequestInit {
 
 export const api = {
   algoritmos: () => peticion<InfoAlgoritmo[]>("/algoritmos"),
+
+  abreviaturas: () => peticion<ClaseDeAbreviaturas[]>("/abreviaturas"),
 
   crearSesion: () => peticion<RespuestaSesion>("/sesion", { method: "POST" }),
 

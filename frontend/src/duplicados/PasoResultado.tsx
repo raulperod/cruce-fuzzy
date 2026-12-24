@@ -1,6 +1,7 @@
 import { Download } from "lucide-react";
 import { useState } from "react";
 
+import { limpiezaSinBlancos } from "../componentes/Abreviaturas";
 import Alerta from "../componentes/Alerta";
 import Boton from "../componentes/Boton";
 import { GuardarConfiguracion } from "../componentes/Configuracion";
@@ -437,7 +438,7 @@ export default function PasoResultado({ estado, despachar, onEnMarcha }: Props) 
                 ...(estado.columnaExacta ? { columna_exacta: estado.columnaExacta } : {}),
                 umbral: estado.umbral,
                 algoritmo: estado.algoritmo,
-                normalizacion: estado.normalizacion,
+                normalizacion: limpiezaSinBlancos(estado.normalizacion),
                 regla,
                 ...(columnaFecha ? { columna_fecha: columnaFecha } : {}),
               },

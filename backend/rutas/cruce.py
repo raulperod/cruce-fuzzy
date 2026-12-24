@@ -29,7 +29,6 @@ from servicios.cruce_fuzzy import (
     prever_comparaciones,
 )
 from servicios.generacion_salida import FILTRO_DUDOSO, filtrar_tabla
-from servicios.normalizacion import OpcionesNormalizacion
 from servicios.peso import peso_por_comparaciones
 from servicios.sesiones import Sesion
 from servicios.tareas import (
@@ -141,7 +140,7 @@ async def lanzar_cruce(
     config = ConfiguracionCruce(
         umbral=solicitud.umbral,
         algoritmo=solicitud.algoritmo,
-        normalizacion=OpcionesNormalizacion(**solicitud.normalizacion.model_dump()),
+        normalizacion=solicitud.normalizacion.a_normalizar(),
         permitir_multiples=solicitud.permitir_multiples,
         tamano_bloque=ajustes.tamano_bloque,
     )

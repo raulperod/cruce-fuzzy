@@ -2,6 +2,8 @@
 
 import type {
   Algoritmo,
+  ClaveLimpieza,
+  Equivalencia,
   Decision,
   InfoArchivo,
   OpcionesNormalizacion,
@@ -70,6 +72,8 @@ export const estadoInicial: EstadoAsistente = {
     quitar_acentos: true,
     colapsar_espacios: true,
     quitar_puntuacion: true,
+    abreviaturas: true,
+    equivalencias: [],
   },
   permitirMultiples: true,
   idTarea: null,
@@ -92,7 +96,8 @@ export type Accion =
   | { tipo: "perfil"; ranura: Ranura; valor: PerfilColumna | null }
   | { tipo: "umbral"; valor: number }
   | { tipo: "algoritmo"; valor: Algoritmo }
-  | { tipo: "normalizacion"; clave: keyof OpcionesNormalizacion; valor: boolean }
+  | { tipo: "normalizacion"; clave: ClaveLimpieza; valor: boolean }
+  | { tipo: "equivalencias"; valor: Equivalencia[] }
   | { tipo: "permitirMultiples"; valor: boolean }
   | { tipo: "cruceLanzado"; idTarea: string; aviso: string | null }
   | { tipo: "progreso"; valor: Progreso }
@@ -181,6 +186,12 @@ export function reductor(estado: EstadoAsistente, accion: Accion): EstadoAsisten
       return {
         ...estado,
         normalizacion: { ...estado.normalizacion, [accion.clave]: accion.valor },
+      };
+
+    case "equivalencias":
+      return {
+        ...estado,
+        normalizacion: { ...estado.normalizacion, equivalencias: accion.valor },
       };
 
     case "permitirMultiples":

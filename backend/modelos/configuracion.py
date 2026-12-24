@@ -38,6 +38,24 @@ Tarea = Literal[
 MayusculasLimpieza = Literal["sin_cambio", "mayusculas", "minusculas", "titulo"]
 
 
+def _dentro_de_otra_frase(error: ErrorAplicacion) -> ValueError:
+    """El mensaje sale entre paréntesis: «(revisar: la columna…)»."""
+    mensaje = error.mensaje.rstrip(".")
+    return ValueError(mensaje[0].lower() + mensaje[1:])
+
+
+class NormalizacionGuardada(OpcionesNormalizacionEntrada):
+    """La limpieza de una configuración, con sus abreviaturas ya comprobadas."""
+
+    @model_validator(mode="after")
+    def _abreviaturas_que_valen(self) -> Self:
+        try:
+            self.a_normalizar()
+        except ErrorAplicacion as error:
+            raise _dentro_de_otra_frase(error) from error
+        return self
+
+
 class ConfiguracionCruce(BaseModel):
     columna_a: NombreColumna
     columna_b: NombreColumna
@@ -46,9 +64,7 @@ class ConfiguracionCruce(BaseModel):
     columna_exacta_b: NombreColumna | None = None
     umbral: int = Field(ge=0, le=100)
     algoritmo: Algoritmo
-    normalizacion: OpcionesNormalizacionEntrada = Field(
-        default_factory=OpcionesNormalizacionEntrada
-    )
+    normalizacion: NormalizacionGuardada = Field(default_factory=NormalizacionGuardada)
     permitir_multiples: bool = True
     salida_a: list[NombreColumna] = Field(default_factory=list, max_length=500)
     salida_b: list[NombreColumna] = Field(default_factory=list, max_length=500)
@@ -109,9 +125,7 @@ class ConfiguracionDuplicados(BaseModel):
     columna_exacta: NombreColumna | None = None
     umbral: int = Field(ge=ajustes.umbral_minimo_duplicados, le=100)
     algoritmo: Algoritmo
-    normalizacion: OpcionesNormalizacionEntrada = Field(
-        default_factory=OpcionesNormalizacionEntrada
-    )
+    normalizacion: NormalizacionGuardada = Field(default_factory=NormalizacionGuardada)
     # Qué fila se conserva en cada grupo; las decisiones a mano no se guardan.
     regla: ReglaConservar = "completa"
     columna_fecha: NombreColumna | None = None
@@ -169,9 +183,7 @@ class ConfiguracionRevisar(BaseModel):
         try:
             validar(columnas, comparacion, nombradas)
         except ErrorAplicacion as error:
-            # Va dentro de otra frase: «(revisar: la columna…)».
-            mensaje = error.mensaje.rstrip(".")
-            raise ValueError(mensaje[0].lower() + mensaje[1:]) from error
+            raise _dentro_de_otra_frase(error) from error
         return self
 
 

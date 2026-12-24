@@ -67,7 +67,7 @@ from servicios.duplicados import (
     filas_ordenadas,
 )
 from servicios.generacion_salida import escribir, escribir_libro_xlsx
-from servicios.normalizacion import OpcionesNormalizacion, fechas_de
+from servicios.normalizacion import fechas_de
 from servicios.peso import peso_descarga, peso_por_comparaciones
 from servicios.sesiones import Sesion
 from servicios.tareas import (
@@ -206,7 +206,7 @@ async def lanzar(
     config = ConfiguracionDuplicados(
         umbral=solicitud.umbral,
         algoritmo=solicitud.algoritmo,
-        normalizacion=OpcionesNormalizacion(**solicitud.normalizacion.model_dump()),
+        normalizacion=solicitud.normalizacion.a_normalizar(),
     )
     config.validar()
 

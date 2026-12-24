@@ -6,13 +6,20 @@ import { CheckCircle2, ChevronDown } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 
 import { api } from "../servicios/api";
-import type { Algoritmo, InfoAlgoritmo, OpcionesNormalizacion } from "../tipos/api";
+import type {
+  Algoritmo,
+  ClaveLimpieza,
+  Equivalencia,
+  InfoAlgoritmo,
+  OpcionesNormalizacion,
+} from "../tipos/api";
+import Abreviaturas from "./Abreviaturas";
 import Etiqueta from "./Etiqueta";
 import Interruptor from "./Interruptor";
 import Tarjeta from "./Tarjeta";
 
 export const NORMALIZACION: {
-  clave: keyof OpcionesNormalizacion;
+  clave: ClaveLimpieza;
   etiqueta: string;
   ayuda: string;
 }[] = [
@@ -57,7 +64,8 @@ interface Props {
   normalizacion: OpcionesNormalizacion;
   onUmbral: (valor: number) => void;
   onAlgoritmo: (valor: Algoritmo) => void;
-  onNormalizacion: (clave: keyof OpcionesNormalizacion, valor: boolean) => void;
+  onNormalizacion: (clave: ClaveLimpieza, valor: boolean) => void;
+  onEquivalencias: (valor: Equivalencia[]) => void;
   /** Bajo el título del umbral. */
   descripcionUmbral: string;
   /** Bajo el deslizador: qué valor conviene. */
@@ -92,6 +100,7 @@ export default function OpcionesSimilitud({
   onUmbral,
   onAlgoritmo,
   onNormalizacion,
+  onEquivalencias,
   descripcionUmbral,
   ayudaUmbral,
   descripcionLimpieza,
@@ -106,13 +115,18 @@ export default function OpcionesSimilitud({
     );
   }, [umbral]);
   const [algoritmos, setAlgoritmos] = useState<InfoAlgoritmo[]>([]);
+  const abreviaturas = normalizacion.abreviaturas ?? false;
+  const propias = normalizacion.equivalencias?.length ?? 0;
+  const limpiezasActivas = NORMALIZACION.filter(({ clave }) => normalizacion[clave]).length;
   // Lo avanzado empieza plegado, salvo que ya se hubiera cambiado algo: en ese
   // caso se enseña, para que nadie olvide que lo tocó.
   const [avanzadas, setAvanzadas] = useState(
     () =>
       algoritmo !== RECOMENDADO ||
       extraCambiado ||
-      Object.values(normalizacion).some((activa) => !activa),
+      limpiezasActivas < NORMALIZACION.length ||
+      !abreviaturas ||
+      propias > 0,
   );
 
   useEffect(() => {
@@ -129,10 +143,10 @@ export default function OpcionesSimilitud({
     };
   }, []);
 
-  const limpiezasActivas = Object.values(normalizacion).filter(Boolean).length;
   const resumenAvanzadas = [
     ALGORITMOS[algoritmo]?.titulo ?? algoritmo,
     `limpieza ${limpiezasActivas === NORMALIZACION.length ? "completa" : `${limpiezasActivas} de ${NORMALIZACION.length}`}`,
+    abreviaturas ? "con abreviaturas" : "sin abreviaturas",
     resumenExtra,
   ]
     .filter(Boolean)
@@ -265,6 +279,12 @@ export default function OpcionesSimilitud({
           ) : (
             limpieza
           )}
+
+          <Abreviaturas
+            normalizacion={normalizacion}
+            onActivar={(valor) => onNormalizacion("abreviaturas", valor)}
+            onEquivalencias={onEquivalencias}
+          />
         </div>
       )}
     </>

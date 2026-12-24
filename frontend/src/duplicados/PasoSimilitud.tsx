@@ -2,6 +2,7 @@ import { Play, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import Alerta from "../componentes/Alerta";
+import { limpiezaSinBlancos } from "../componentes/Abreviaturas";
 import AvisoSinRespuesta from "../componentes/AvisoSinRespuesta";
 import BarraProgreso from "../componentes/BarraProgreso";
 import Boton from "../componentes/Boton";
@@ -57,7 +58,7 @@ export default function PasoSimilitud({ estado, despachar, descartando }: Props)
         columna_exacta: estado.columnaExacta,
         umbral: estado.umbral,
         algoritmo: estado.algoritmo,
-        normalizacion: estado.normalizacion,
+        normalizacion: limpiezaSinBlancos(estado.normalizacion),
       });
       despachar({ tipo: "lanzado", idTarea: respuesta.id_tarea, aviso: respuesta.aviso });
     } catch (error) {
@@ -115,6 +116,7 @@ export default function PasoSimilitud({ estado, despachar, descartando }: Props)
         onUmbral={(valor) => despachar({ tipo: "umbral", valor })}
         onAlgoritmo={(valor) => despachar({ tipo: "algoritmo", valor })}
         onNormalizacion={(clave, valor) => despachar({ tipo: "normalizacion", clave, valor })}
+        onEquivalencias={(valor) => despachar({ tipo: "equivalencias", valor })}
         descripcionUmbral="Dos filas se consideran posibles duplicados si se parecen al menos esto."
         ayudaUmbral="Más alto: sólo los casi idénticos. Más bajo: encuentra más, pero con más falsos duplicados. 90 es un buen punto de partida; no baja de 50, porque por debajo casi todo se parece a todo."
         descripcionLimpieza="Se aplica a la columna antes de comparar."

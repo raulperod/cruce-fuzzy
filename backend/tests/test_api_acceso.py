@@ -85,6 +85,7 @@ def test_sin_administrador_responde_503_en_todo(sin_usuarios: TestClient) -> Non
         ("post", "/api/acceso/entrar", {"usuario": "ana", "contrasena": CLAVE_ANA}),
         ("post", "/api/sesion", None),
         ("get", "/api/algoritmos", None),
+        ("get", "/api/abreviaturas", None),
     ]:
         respuesta = sin_usuarios.request(metodo, ruta, json=cuerpo)
         assert respuesta.status_code == 503, ruta

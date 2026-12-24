@@ -8,7 +8,7 @@ decisiones todo es como si esto no existiera.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 import numpy as np
@@ -184,12 +184,19 @@ def buscar_candidatos(
 
     admitidas = np.ones(len(opciones), dtype=bool)
     if busqueda is not None:
-        palabras = normalizar_texto(busqueda, config.normalizacion).split()
+        # Lo escrito, tal cual y con sus abreviaturas completas: «sec» puede ser
+        # «Secundaria» o el principio de «Secretos».
+        tal_cual = replace(config.normalizacion, abreviaturas=False)
+        palabras = normalizar_texto(busqueda, tal_cual).split()
         if not palabras:
             return [], False
         textos = pl.Series(opciones, dtype=pl.String)
         for palabra in palabras:
-            admitidas &= textos.str.contains(palabra, literal=True).to_numpy()
+            contiene = textos.str.contains(palabra, literal=True)
+            completa = normalizar_texto(palabra, config.normalizacion)
+            if completa != palabra:
+                contiene |= textos.str.contains(completa, literal=True)
+            admitidas &= contiene.to_numpy()
     elif not texto_a:
         return [], False
 

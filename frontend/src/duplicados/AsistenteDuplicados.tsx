@@ -57,6 +57,7 @@ const DESCARTAN = new Set<Accion["tipo"]>([
   "umbral",
   "algoritmo",
   "normalizacion",
+  "equivalencias",
 ]);
 
 const DESCRIPCIONES: Record<Paso, string> = {

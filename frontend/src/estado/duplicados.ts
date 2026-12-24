@@ -1,6 +1,13 @@
 /** Estado del asistente «Encontrar duplicados» y su reductor. */
 
-import type { Algoritmo, InfoArchivo, OpcionesNormalizacion, Progreso } from "../tipos/api";
+import type {
+  Algoritmo,
+  ClaveLimpieza,
+  Equivalencia,
+  InfoArchivo,
+  OpcionesNormalizacion,
+  Progreso,
+} from "../tipos/api";
 import type { ColumnaResuelta, ConfiguracionEnUso } from "../tipos/configuracion";
 import type {
   DecisionGrupo,
@@ -78,6 +85,8 @@ export const estadoInicial: EstadoDuplicados = {
     quitar_acentos: true,
     colapsar_espacios: true,
     quitar_puntuacion: true,
+    abreviaturas: true,
+    equivalencias: [],
   },
   idTarea: null,
   progreso: null,
@@ -102,7 +111,8 @@ export type Accion =
   | { tipo: "columnaExacta"; valor: string | null }
   | { tipo: "umbral"; valor: number }
   | { tipo: "algoritmo"; valor: Algoritmo }
-  | { tipo: "normalizacion"; clave: keyof OpcionesNormalizacion; valor: boolean }
+  | { tipo: "normalizacion"; clave: ClaveLimpieza; valor: boolean }
+  | { tipo: "equivalencias"; valor: Equivalencia[] }
   | { tipo: "lanzado"; idTarea: string; aviso: string | null }
   | { tipo: "progreso"; valor: Progreso }
   | { tipo: "cancelado" }
@@ -200,6 +210,13 @@ export function reductor(estado: EstadoDuplicados, accion: Accion): EstadoDuplic
         ...estado,
         ...sinResultado(),
         normalizacion: { ...estado.normalizacion, [accion.clave]: accion.valor },
+      };
+
+    case "equivalencias":
+      return {
+        ...estado,
+        ...sinResultado(),
+        normalizacion: { ...estado.normalizacion, equivalencias: accion.valor },
       };
 
     case "lanzado":

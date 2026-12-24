@@ -2,6 +2,7 @@ import { Play, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import Alerta from "../componentes/Alerta";
+import { limpiezaSinBlancos } from "../componentes/Abreviaturas";
 import AvisoSinRespuesta from "../componentes/AvisoSinRespuesta";
 import BarraProgreso from "../componentes/BarraProgreso";
 import Boton from "../componentes/Boton";
@@ -58,7 +59,7 @@ export default function Paso3Similitud({ estado, despachar, descartando }: Props
         columna_exacta_b: estado.columnasExactas.b,
         umbral: estado.umbral,
         algoritmo: estado.algoritmo,
-        normalizacion: estado.normalizacion,
+        normalizacion: limpiezaSinBlancos(estado.normalizacion),
         permitir_multiples: estado.permitirMultiples,
       });
       despachar({
@@ -120,8 +121,9 @@ export default function Paso3Similitud({ estado, despachar, descartando }: Props
         onUmbral={(valor) => despachar({ tipo: "umbral", valor })}
         onAlgoritmo={(valor) => despachar({ tipo: "algoritmo", valor })}
         onNormalizacion={(clave, valor) => despachar({ tipo: "normalizacion", clave, valor })}
+        onEquivalencias={(valor) => despachar({ tipo: "equivalencias", valor })}
         descripcionUmbral="Por debajo de este valor, la fila queda «sin cruce»."
-        ayudaUmbral="85 es un buen punto de partida: tolera errores de captura sin emparejar personas distintas. Baje a 75–80 si sus datos tienen muchas abreviaturas."
+        ayudaUmbral="85 es un buen punto de partida: tolera errores de captura sin emparejar personas distintas. Baje a 75–80 si sus datos tienen abreviaturas que no estén en la lista."
         descripcionLimpieza="Se aplica a los dos archivos antes de comparar."
         resumenExtra={estado.permitirMultiples ? "se permite repetir" : "uno a uno"}
         extraCambiado={!estado.permitirMultiples}
