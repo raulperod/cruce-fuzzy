@@ -37,7 +37,7 @@ from modelos.comparacion import (
 )
 from modelos.cruce import Progreso, RespuestaLanzamientoTarea
 from modelos.salida import RespuestaSalida, RespuestaVistaPrevia
-from rutas.dependencias import ApuntadorActual, SesionActual, exigir_fila_uno, lanzar_trabajo
+from rutas.dependencias import ApuntadorActual, SesionActual, lanzar_trabajo
 from rutas.generacion import lanzar_generacion, progreso_generacion, resultado_generacion
 from servicios.comparacion import (
     ConfiguracionComparacion,
@@ -383,7 +383,6 @@ def marcado(
     """
     resultado = _resultado(sesion, id_tarea)
     nueva = sesion.archivo(NUEVA)
-    exigir_fila_uno(nueva)
     if nueva.extension != ".xlsx":
         raise ConfiguracionInvalida(
             "La versión nueva no es un libro de Excel (.xlsx): sólo se puede generar el informe."
@@ -412,6 +411,7 @@ def marcado(
             destino,
             ajustes.max_comentarios_marcado,
             progreso=informar,
+            fila_cabecera=nueva.fila_cabecera,
         )
         return _Marcado(ruta=destino, nombre=nombre, bytes=destino.stat().st_size)
 

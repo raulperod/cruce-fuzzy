@@ -222,7 +222,8 @@ async def lanzar(
 ) -> RespuestaLanzamientoTarea:
     """Pone en cola la limpieza y devuelve el identificador para seguirla."""
     archivo = sesion.archivo(RANURA)
-    exigir_fila_uno(archivo)
+    if archivo.extension == ".csv":
+        exigir_fila_uno(archivo)
     pedidas = _opciones(solicitud)
     await asyncio.to_thread(_validar, sesion, pedidas)
     con_openpyxl = _copia_con_openpyxl(archivo, solicitud)
@@ -272,6 +273,7 @@ async def lanzar(
                     resultado.cambios,
                     destino,
                     progreso=informar,
+                    fila_cabecera=archivo.fila_cabecera,
                 )
             except BaseException:
                 # Si guardar falla a medias, sin archivo huérfano.

@@ -1626,7 +1626,7 @@ def _subida_durante(
     elif que == "base":
         objetivo, nombre = rutas_archivos, "procesar_archivo"
     else:
-        objetivo, nombre = rutas_consolidacion, "procesar_archivo"
+        objetivo, nombre = rutas_consolidacion, "releer"
     original = getattr(objetivo, nombre)
     monkeypatch.setattr(objetivo, nombre, con_subida(original))
     if que == "deshacer":

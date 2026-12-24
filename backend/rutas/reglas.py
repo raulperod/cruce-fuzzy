@@ -30,7 +30,7 @@ from modelos.reglas import (
     RespuestaRevisarReglas,
 )
 from modelos.salida import RespuestaSalida
-from rutas.dependencias import ApuntadorActual, SesionActual, exigir_fila_uno
+from rutas.dependencias import ApuntadorActual, SesionActual
 from rutas.generacion import (
     huella_parquets,
     lanzar_generacion,
@@ -60,7 +60,6 @@ router = APIRouter(prefix="/sesion/{id_sesion}/reglas", tags=["reglas"])
 
 RANURA = "a"
 TRABAJO = "reglas"
-_PRIMERA_FILA_DATOS = 2
 
 
 def _sale_sin_formato(archivo: ArchivoSesion) -> bool:
@@ -73,11 +72,12 @@ def _validar(archivo: ArchivoSesion, opciones: OpcionesReglas) -> PlanReglas:
     Se hace antes de poner nada en cola ni apuntar: un error sale al lanzar, con el
     envoltorio de siempre, y no a mitad de la tarea.
     """
-    exigir_fila_uno(archivo)
     if archivo.filas < 1:
         raise ConfiguracionInvalida(SIN_FILAS)
     cabeceras = archivo.nombres_columnas
-    plan = planificar(opciones.reglas, cabeceras, NOMBRE_BASE_HOJA_LISTAS)
+    plan = planificar(
+        opciones.reglas, cabeceras, NOMBRE_BASE_HOJA_LISTAS, fila_cabecera=archivo.fila_cabecera
+    )
     posiciones_de_captura(cabeceras, opciones.columnas_captura)
     return plan
 
@@ -126,7 +126,8 @@ async def revisar(sesion: SesionActual, opciones: OpcionesReglasPeticion) -> Res
                 sesion.ruta_origen(RANURA, archivo.extension),
                 archivo.hoja_activa or "",
                 [c.indice for c in plan.columnas if c.validacion is not None],
-                archivo.filas + _PRIMERA_FILA_DATOS - 1,
+                archivo.filas + archivo.fila_cabecera,
+                fila_cabecera=archivo.fila_cabecera,
             )
         return RespuestaRevisarReglas(
             reglas=plan.reglas,
@@ -171,6 +172,7 @@ def generar(
                 archivo.filas,
                 opciones,
                 destino,
+                fila_cabecera=archivo.fila_cabecera,
             )
             return archivo.filas
         # .csv y .xls: primero un libro sólo con los datos, y a él las reglas.

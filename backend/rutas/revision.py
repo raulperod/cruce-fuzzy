@@ -37,7 +37,7 @@ from modelos.revision import (
     SolicitudSalidaRevision,
 )
 from modelos.salida import RespuestaSalida
-from rutas.dependencias import ApuntadorActual, SesionActual, exigir_fila_uno, lanzar_trabajo
+from rutas.dependencias import ApuntadorActual, SesionActual, lanzar_trabajo
 from rutas.generacion import (
     huella_parquets,
     lanzar_generacion,
@@ -351,8 +351,6 @@ def generar_salida(
     base = Path(archivo.nombre_mostrado).stem[:60] or "archivo"
     total = resultado.problemas.height
     de_la_lista = min(total, ajustes.max_filas_excel) * _COLUMNAS_DE_LA_LISTA
-    if solicitud.formato == "copia":
-        exigir_fila_uno(archivo)
     copia = _celdas_de_la_copia(sesion, archivo) if solicitud.formato == "copia" else None
     if copia is None:
         max_filas, cifra = ajustes.max_filas_excel, de_la_lista
@@ -380,6 +378,7 @@ def generar_salida(
                 tablas,
                 destino,
                 max_comentarios=ajustes.max_comentarios_marcado,
+                fila_cabecera=archivo.fila_cabecera,
             )
         return total
 

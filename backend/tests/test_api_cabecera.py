@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import time
+import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -262,3 +263,149 @@ def test_revisar(cliente: TestClient, tmp_path: Path) -> None:
         assert [f[0] for f in libro["Problemas"][1:]] == [f["fila"] for f in lista]
         vistas.append([(f["fila"] - arriba, f["columna"], f["valor"]) for f in lista])
     assert vistas[0] == vistas[1]
+
+
+def descargar_hecho(cliente: TestClient, sesion: str, url: str, id_tarea: str) -> bytes:
+    """Lo que dejó una tarea que genera el archivo ella misma."""
+    esperar(cliente, f"{url}/{id_tarea}")
+    datos = cliente.get(f"{url}/{id_tarea}/resultado").json()
+    return cliente.get(f"/api/sesion/{sesion}/descargas/{datos['id_descarga']}").content
+
+
+def con_y_sin_titulo(cliente: TestClient, tmp_path: Path, filas: list[list[Any]]) -> Any:
+    for arriba in (0, 3):
+        sesion = crear_sesion(cliente)
+        ruta = crear_xlsx(tmp_path / f"{arriba}.xlsx", {"Datos": con_titulo(filas, arriba)})
+        subir(cliente, sesion, ruta)
+        yield arriba, sesion
+
+
+def test_limpiar(cliente: TestClient, tmp_path: Path) -> None:
+    sucia = [TABLA[0], ["A1", "  ana   paz ", "Norte"], *TABLA[2:]]
+    cuerpo = {"columnas": [{"nombre": "NOMBRE"}]}
+    limpia = [tuple(TABLA[0]), ("A1", "ana paz", "Norte"), *map(tuple, TABLA[2:])]
+    for arriba, sesion in con_y_sin_titulo(cliente, tmp_path, sucia):
+        base = f"/api/sesion/{sesion}/limpieza"
+        for formato, encima in (("copia", arriba), ("datos", 0)):
+            pedido = {**cuerpo, "formato": formato}
+            respuesta = cliente.post(base, json=pedido)
+            assert respuesta.status_code == 202, respuesta.text
+            contenido = descargar_hecho(cliente, sesion, base, respuesta.json()["id_tarea"])
+            datos = next(iter(hojas(contenido).values()))
+            assert datos[encima:] == limpia
+            assert not encima or datos[0] == ("PADRÓN 2026", None, None)
+
+
+def test_comparar_copia_marcada(cliente: TestClient, tmp_path: Path) -> None:
+    from tests.test_api_comparacion import subir as subir_version
+
+    nueva = [TABLA[0], TABLA[1], ["A2", "Luis Gil", "Este"], TABLA[3]]
+    cuerpo = {"columna_clave_original": "CLAVE", "columna_clave_nueva": "CLAVE"}
+    for arriba in (0, 3):
+        sesion = crear_sesion(cliente)
+        subir_version(cliente, sesion, "a", crear_xlsx(tmp_path / "a.xlsx", {"Datos": TABLA}))
+        libro = crear_xlsx(tmp_path / "b.xlsx", {"Datos": con_titulo(nueva, arriba)})
+        subir_version(cliente, sesion, "b", libro)
+        base = f"/api/sesion/{sesion}/comparacion"
+        url = lanzar(cliente, base, cuerpo)
+        marcado = cliente.post(f"{url}/marcado").json()["id_tarea"]
+        contenido = descargar_hecho(cliente, sesion, f"{base}/marcado", marcado)
+        hoja = load_workbook(io.BytesIO(contenido))["Datos"]
+        assert [c.coordinate for f in hoja for c in f if c.comment] == [f"C{3 + arriba}"]
+
+
+def test_revisar_copia_marcada(cliente: TestClient, tmp_path: Path) -> None:
+    cuerpo = {"columnas": [{"nombre": "NOMBRE", "sin_repetir": True}]}
+    for arriba, sesion in con_y_sin_titulo(cliente, tmp_path, TABLA):
+        url = lanzar(cliente, f"/api/sesion/{sesion}/revision", cuerpo)
+        contenido = bajar(cliente, sesion, f"{url}/salida", {"formato": "copia"})
+        hoja = load_workbook(io.BytesIO(contenido))["Datos"]
+        marcadas = [c.coordinate for f in hoja for c in f if c.comment]
+        assert marcadas == [f"B{3 + arriba}", f"B{4 + arriba}"]
+
+
+REGLAS = {
+    "reglas": [
+        {"clase": "valores", "columna": "CIUDAD", "tipo": "lista", "valores": ["Norte", "Sur"]}
+    ]
+}
+
+
+def test_poner_reglas(cliente: TestClient, tmp_path: Path) -> None:
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    for arriba, sesion in con_y_sin_titulo(cliente, tmp_path, TABLA):
+        origen = gestor.obtener(sesion).ruta_origen("a", ".xlsx")
+        libro = load_workbook(origen)
+        previa = DataValidation(type="list", formula1='"x,y"')
+        previa.add(f"C{1 + arriba}")  # Sólo en los nombres: no se sustituye.
+        libro["Datos"].add_data_validation(previa)
+        libro.save(origen)
+        base = f"/api/sesion/{sesion}/reglas"
+        assert cliente.post(f"{base}/revisar", json=REGLAS).json()["sustituidas"] == 0
+        contenido = bajar(cliente, sesion, f"{base}/generar", REGLAS)
+        hoja = load_workbook(io.BytesIO(contenido))["Datos"]
+        rangos = {str(v.sqref) for v in hoja.data_validations.dataValidation}
+        assert rangos == {f"C{1 + arriba}", f"C{2 + arriba}:C{4 + arriba}"}
+
+
+def test_poner_reglas_a_un_csv_con_titulo(cliente: TestClient, sesion: str, tmp_path: Path) -> None:
+    """Sale un libro sólo con los datos: ahí los nombres están en la fila 1."""
+    ruta = tmp_path / "a.csv"
+    ruta.write_text("PADRÓN\n\nCLAVE,CIUDAD,CP\nA1,Norte,1\nA2,Sur,2\n", encoding="utf-8")
+    subir(cliente, sesion, ruta)
+    assert cliente.get(f"/api/sesion/{sesion}/archivos/a").json()["fila_cabecera"] == 3
+    contenido = bajar(cliente, sesion, f"/api/sesion/{sesion}/reglas/generar", REGLAS)
+    hoja = load_workbook(io.BytesIO(contenido)).worksheets[0]
+    assert [str(v.sqref) for v in hoja.data_validations.dataValidation] == ["B2:B3"]
+
+
+def test_unir(cliente: TestClient, tmp_path: Path) -> None:
+    """Cada archivo con su título: los datos seguidos y sólo el título del primero."""
+    otra = [["CLAVE", "TURNO", "CIUDAD"], ["B1", "Mañana", "Sur"]]
+    for primero, segundo in ((0, 0), (3, 1)):
+        sesion = crear_sesion(cliente)
+        base = f"/api/sesion/{sesion}/union"
+        for nombre, filas, arriba in (("1", TABLA, primero), ("2", otra, segundo)):
+            ruta = tmp_path / f"{nombre}.xlsx"
+            crear_xlsx(ruta, {"Datos": con_titulo(filas, arriba)})
+            with ruta.open("rb") as archivo:
+                cliente.post(f"{base}/archivos", files={"archivo": (ruta.name, archivo)})
+        url = lanzar(cliente, base, {"con_origen": False})
+        esperado = [
+            ("CLAVE", "NOMBRE", "CIUDAD", "TURNO"),
+            *[(*fila, None) for fila in TABLA[1:]],
+            ("B1", None, "Sur", "Mañana"),
+        ]
+        (datos,) = hojas(bajar(cliente, sesion, f"{url}/salida", {"formato": "xlsx"})).values()
+        assert datos == esperado
+        id_formato = cliente.post(f"{url}/formato").json()["id_tarea"]
+        contenido = descargar_hecho(cliente, sesion, f"{base}/formato", id_formato)
+        con_formato = hojas(contenido)["Datos"]
+        assert con_formato[primero:] == esperado
+        assert not primero or con_formato[0][0] == "PADRÓN 2026"
+
+
+def test_separar(cliente: TestClient, tmp_path: Path) -> None:
+    for arriba in (0, 3):
+        sesion = crear_sesion(cliente)
+        ruta = crear_xlsx(tmp_path / f"{arriba}.xlsx", {"Datos": con_titulo(TABLA, arriba)})
+        base = f"/api/sesion/{sesion}/consolidacion"
+        with ruta.open("rb") as archivo:
+            cliente.post(f"{base}/base", files={"archivo": (ruta.name, archivo)})
+        pedido = {"columnas": ["CIUDAD"], "reglas": REGLAS}
+        respuesta = cliente.post(f"{base}/separar", json=pedido)
+        assert respuesta.status_code == 202, respuesta.text
+        contenido = descargar_hecho(
+            cliente, sesion, f"{base}/separar", respuesta.json()["id_tarea"]
+        )
+        with zipfile.ZipFile(io.BytesIO(contenido)) as paquete:
+            libros = [load_workbook(io.BytesIO(paquete.read(n))) for n in paquete.namelist()]
+        datos = [list(libro["Datos"].iter_rows(values_only=True)) for libro in libros]
+        assert [d[arriba:] for d in datos] == [
+            [tuple(TABLA[0]), tuple(TABLA[1]), tuple(TABLA[3])],
+            [tuple(TABLA[0]), tuple(TABLA[2])],
+        ]
+        assert not arriba or all(d[0][0] == "PADRÓN 2026" for d in datos)
+        rangos = [str(v.sqref) for v in libros[0]["Datos"].data_validations.dataValidation]
+        assert rangos == [f"C{2 + arriba}:C{3 + arriba}"]

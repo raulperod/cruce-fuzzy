@@ -1125,7 +1125,6 @@ def _empaquetar_zip(generados: list[ArchivoGenerado], destino_zip: Path) -> list
 
 def _validar_columnas_separar(sesion: Sesion, columnas: list[str]) -> Any:
     info_base = _base(sesion)
-    exigir_fila_uno(info_base)
     if len(columnas) == 2 and columnas[0] == columnas[1]:
         raise ConfiguracionInvalida("Elija dos columnas distintas para separar.")
     for columna in columnas:
@@ -1147,7 +1146,9 @@ def _validar_reglas_separar(
     if opciones is None:
         return None
     cabeceras = info_base.nombres_columnas
-    plan = planificar(opciones.reglas, cabeceras, NOMBRE_BASE_HOJA_LISTAS)
+    plan = planificar(
+        opciones.reglas, cabeceras, NOMBRE_BASE_HOJA_LISTAS, fila_cabecera=info_base.fila_cabecera
+    )
     posiciones_de_captura(cabeceras, opciones.columnas_captura)
     return opciones, plan
 
@@ -1233,6 +1234,7 @@ def separar(
                 directorio_temporal,
                 informar_progreso=informar,
                 reglas=opciones_reglas,
+                fila_cabecera=info_base.fila_cabecera,
             )
             informar("comprimiendo", len(generados), len(generados))
             destino_zip = sesion.ruta_descarga(escala, ".zip")

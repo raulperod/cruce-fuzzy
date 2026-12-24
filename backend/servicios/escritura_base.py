@@ -39,9 +39,6 @@ from servicios.vinculos_externos import leer_vinculos, restaurar_vinculos
 
 registro = logging.getLogger("cruce_fuzzy.escritura_base")
 
-# La primera fila del archivo es la cabecera, así que los datos empiezan en la 2.
-_FILA_PRIMER_DATO = 2
-
 
 def _abrir_libro(ruta: Path) -> Any:
     """Abre el libro con openpyxl sin los avisos de que descarta la extensión
@@ -75,23 +72,28 @@ def _escribir_dato(celda: Any, valor: Any) -> None:
         celda.data_type = "s"
 
 
-def _cabeceras_de_la_hoja(hoja: Any) -> list[str]:
+def _cabeceras_de_la_hoja(hoja: Any, fila_cabecera: int) -> list[str]:
     return [
         "" if celda.value is None else str(celda.value)
-        for celda in next(hoja.iter_rows(min_row=1, max_row=1))
+        for celda in next(hoja.iter_rows(min_row=fila_cabecera, max_row=fila_cabecera))
     ]
 
 
 def verificar_correspondencia(
-    hoja: Any, columnas_base: list[str], de_que: str = "del archivo base"
+    hoja: Any,
+    columnas_base: list[str],
+    de_que: str = "del archivo base",
+    *,
+    fila_cabecera: int = 1,
 ) -> list[str]:
     """Comprueba que la hoja es la que se leyó, columna por columna.
 
     Si no coincide, escribir por posición pondría los datos en la columna
     equivocada. Ante la duda no se escribe: se avisa. ``de_que`` nombra el
-    archivo en el mensaje («de la versión nueva», al comparar).
+    archivo en el mensaje («de la versión nueva», al comparar), y ``fila_cabecera`` es
+    la fila donde se leyeron los nombres: los datos empiezan en la siguiente.
     """
-    cabeceras, _ = sanear_cabeceras(_cabeceras_de_la_hoja(hoja))
+    cabeceras, _ = sanear_cabeceras(_cabeceras_de_la_hoja(hoja, fila_cabecera))
     if len(cabeceras) < len(columnas_base):
         raise ConfiguracionInvalida(
             f"La hoja {de_que} tiene menos columnas de las que se leyeron. "
@@ -117,6 +119,8 @@ def escribir_base_actualizada(
     columnas_base: list[str],
     cambios: list[Cambio],
     destino: Path,
+    *,
+    fila_cabecera: int = 1,
 ) -> Path:
     """Copia el libro original a ``destino`` con los cambios aplicados."""
     try:
@@ -143,7 +147,7 @@ def escribir_base_actualizada(
     if hoja_activa not in libro.sheetnames:
         raise ConfiguracionInvalida(f"La hoja '{hoja_activa}' ya no está en el archivo base.")
     hoja = libro[hoja_activa]
-    verificar_correspondencia(hoja, columnas_base)
+    verificar_correspondencia(hoja, columnas_base, fila_cabecera=fila_cabecera)
 
     posicion_de = {nombre: indice + 1 for indice, nombre in enumerate(columnas_base)}
     escritas = 0
@@ -152,7 +156,7 @@ def escribir_base_actualizada(
         if columna is None:
             continue
         _escribir_dato(
-            hoja.cell(row=cambio.fila_base + _FILA_PRIMER_DATO, column=columna),
+            hoja.cell(row=cambio.fila_base + fila_cabecera + 1, column=columna),
             cambio.valor_crudo,
         )
         escritas += 1
@@ -187,6 +191,8 @@ def escribir_limpieza(
     cambios: pl.DataFrame,
     destino: Path,
     progreso: Callable[[str, int, int], None] | None = None,
+    *,
+    fila_cabecera: int = 1,
 ) -> ResultadoEscrituraLimpieza:
     """Copia el libro a ``destino`` con las celdas limpiadas, y nada más.
 
@@ -221,7 +227,7 @@ def escribir_limpieza(
         if hoja_activa not in libro.sheetnames:
             raise ConfiguracionInvalida(f"La hoja '{hoja_activa}' ya no está en el archivo.")
         hoja = libro[hoja_activa]
-        verificar_correspondencia(hoja, columnas_base, "del archivo")
+        verificar_correspondencia(hoja, columnas_base, "del archivo", fila_cabecera=fila_cabecera)
         if progreso is not None:
             progreso("escribiendo", 0, total)
 
@@ -236,7 +242,7 @@ def escribir_limpieza(
             cambios.select("fila", "columna", "antes", "despues").iter_rows(), start=1
         ):
             posicion = posicion_de.get(str(columna))
-            numero_fila = int(fila) + _FILA_PRIMER_DATO
+            numero_fila = int(fila) + fila_cabecera + 1
             if posicion is None or numero_fila > ultima_fila:
                 # Fuera de la hoja: `hoja.cell` crearía una celda vacía y
                 # ampliaría su dimensión.
@@ -304,7 +310,9 @@ def _restaurar_x14(
             hoja_libro.conditional_formatting.add(rango, regla)
 
 
-def _alargar_rangos(sqref: str, ultima_original: int, nueva_ultima: int) -> str:
+def _alargar_rangos(
+    sqref: str, ultima_original: int, nueva_ultima: int, primera_de_datos: int = 2
+) -> str:
     """Alarga hasta ``nueva_ultima`` los rangos que cubrían todos los datos.
 
     Un rango que empieza en la cabecera o en la primera fila de datos y llega
@@ -321,7 +329,7 @@ def _alargar_rangos(sqref: str, ultima_original: int, nueva_ultima: int) -> str:
         if (
             min_row is not None
             and max_row is not None
-            and min_row <= _FILA_PRIMER_DATO
+            and min_row <= primera_de_datos
             and max_row >= ultima_original
             and nueva_ultima > max_row
         ):
@@ -341,6 +349,8 @@ def escribir_union_con_formato(
     resultado: Any,
     destino: Path,
     progreso: Callable[[str, int, int], None] | None = None,
+    *,
+    fila_cabecera: int = 1,
 ) -> Path:
     """Copia del primer libro con las filas de los demás archivos debajo.
 
@@ -374,7 +384,11 @@ def escribir_union_con_formato(
     if hoja_activa not in libro.sheetnames:
         raise ConfiguracionInvalida(f"La hoja '{hoja_activa}' ya no está en el primer archivo.")
     hoja = libro[hoja_activa]
-    cabeceras = verificar_correspondencia(hoja, columnas_primero, de_que="del primer archivo")
+    cabeceras = verificar_correspondencia(
+        hoja, columnas_primero, de_que="del primer archivo", fila_cabecera=fila_cabecera
+    )
+
+    primera = fila_cabecera + 1
 
     # Dónde va cada columna del resultado: las del primero en su sitio, las
     # demás (y la de origen) a continuación de las cabeceras que hay.
@@ -392,16 +406,16 @@ def escribir_union_con_formato(
         siguiente += 1
 
     estilos = EstilosCopiados()
-    ultima_cabecera = hoja.cell(row=1, column=max(len(columnas_primero), 1))
+    ultima_cabecera = hoja.cell(row=fila_cabecera, column=max(len(columnas_primero), 1))
     for nombre, numero in posicion.items():
         if numero > len(cabeceras):
-            celda = hoja.cell(row=1, column=numero)
+            celda = hoja.cell(row=fila_cabecera, column=numero)
             _copiar_celda(ultima_cabecera, celda, estilos)
             _escribir_dato(celda, nombre)
 
     # El estilo de la primera fila de datos de cada columna del primero.
     modelos = {
-        numero: hoja.cell(row=_FILA_PRIMER_DATO, column=numero)
+        numero: hoja.cell(row=primera, column=numero)
         for numero in posicion.values()
         if numero <= len(cabeceras) and filas_primero > 0
     }
@@ -410,7 +424,7 @@ def escribir_union_con_formato(
     if resultado.nombre_origen is not None:
         columna_origen = posicion[resultado.nombre_origen]
         for fila in range(filas_primero):
-            celda = hoja.cell(row=fila + _FILA_PRIMER_DATO, column=columna_origen)
+            celda = hoja.cell(row=fila + primera, column=columna_origen)
             _escribir_dato(celda, resultado.nombres[0])
 
     # Dónde empieza cada archivo, para informar del progreso al llegar a él.
@@ -428,7 +442,7 @@ def escribir_union_con_formato(
         indice = filas_primero + desplazamiento
         if indice in inicios:
             informar("escribiendo", inicios[indice], total_archivos)
-        numero_fila = indice + _FILA_PRIMER_DATO
+        numero_fila = indice + primera
         for (numero, _), valor in zip(orden, valores, strict=True):
             celda = hoja.cell(row=numero_fila, column=numero)
             modelo = modelos.get(numero)
@@ -439,11 +453,11 @@ def escribir_union_con_formato(
             _escribir_dato(celda, valor)
 
     # Lo que cubría todos los datos del primero sigue cubriéndolos todos.
-    ultima_original = filas_primero + _FILA_PRIMER_DATO - 1
-    nueva_ultima = datos.height + _FILA_PRIMER_DATO - 1
+    ultima_original = filas_primero + fila_cabecera
+    nueva_ultima = datos.height + fila_cabecera
 
     def alargar(sqref: str) -> str:
-        return _alargar_rangos(sqref, ultima_original, nueva_ultima)
+        return _alargar_rangos(sqref, ultima_original, nueva_ultima, primera)
 
     for validacion in hoja.data_validations.dataValidation:
         validacion.sqref = alargar(str(validacion.sqref))
@@ -503,6 +517,8 @@ def escribir_version_marcada(
     destino: Path,
     max_comentarios: int,
     progreso: Callable[[str, int, int], None] | None = None,
+    *,
+    fila_cabecera: int = 1,
 ) -> Path:
     """Copia de la versión nueva con los cambios marcados, conservando su formato.
 
@@ -538,7 +554,9 @@ def escribir_version_marcada(
     if hoja_activa not in libro.sheetnames:
         raise ConfiguracionInvalida(f"La hoja '{hoja_activa}' ya no está en la versión nueva.")
     hoja = libro[hoja_activa]
-    verificar_correspondencia(hoja, columnas, de_que="de la versión nueva")
+    verificar_correspondencia(
+        hoja, columnas, de_que="de la versión nueva", fila_cabecera=fila_cabecera
+    )
 
     informar("marcando", 1)
     relleno_cambio = PatternFill("solid", fgColor=_COLOR_CAMBIO)
@@ -550,14 +568,14 @@ def escribir_version_marcada(
     # otra forma de dar formato a una celda.
     for fila in filas_anadidas:
         for columna in range(1, len(columnas) + 1):
-            hoja.cell(row=fila + _FILA_PRIMER_DATO, column=columna).fill = relleno_anadida
+            hoja.cell(row=fila + fila_cabecera + 1, column=columna).fill = relleno_anadida
     for fila_nueva, columna, tipo, antes in cambios.select(
         "fila_nueva", "columna", "tipo", "antes"
     ).iter_rows():
         posicion = posicion_de.get(columna)
         if posicion is None:
             continue
-        celda = hoja.cell(row=fila_nueva + _FILA_PRIMER_DATO, column=posicion)
+        celda = hoja.cell(row=fila_nueva + fila_cabecera + 1, column=posicion)
         celda.fill = relleno_cambio
         if con_comentarios:
             celda.comment = Comment(_texto_comentario(tipo, antes or ""), "CruceFuzzy")
@@ -623,6 +641,8 @@ def escribir_revision_marcada(
     tablas: list[tuple[str, pl.DataFrame]],
     destino: Path,
     max_comentarios: int,
+    *,
+    fila_cabecera: int = 1,
 ) -> Path:
     """Copia del libro con las celdas que tienen algún problema en color, y las hojas de
     ``tablas`` al final. No cambia ningún valor.
@@ -650,7 +670,7 @@ def escribir_revision_marcada(
     if hoja_activa not in libro.sheetnames:
         raise ConfiguracionInvalida(f"La hoja «{hoja_activa}» ya no está en el archivo.")
     hoja = libro[hoja_activa]
-    verificar_correspondencia(hoja, columnas, de_que="del archivo")
+    verificar_correspondencia(hoja, columnas, de_que="del archivo", fila_cabecera=fila_cabecera)
 
     posicion_de = {nombre: indice for indice, nombre in enumerate(columnas, start=1)}
     con_error: dict[tuple[int, int], bool] = {}
@@ -658,7 +678,7 @@ def escribir_revision_marcada(
     con_comentarios = problemas.select("fila", "columna").n_unique() <= max_comentarios
     motivos: dict[tuple[int, int], list[str]] = {}
     for fila, columna, otra, nivel, motivo, detalle in problemas.iter_rows():
-        celda = (fila + _FILA_PRIMER_DATO, posicion_de[columna])
+        celda = (fila + fila_cabecera + 1, posicion_de[columna])
         if con_comentarios:
             motivos.setdefault(celda, []).append(explicar(motivo, detalle, otra))
         marcadas = [celda] if otra is None else [celda, (celda[0], posicion_de[otra])]
@@ -790,6 +810,8 @@ def separar_por_columna(
     directorio_salida: Path,
     informar_progreso: Callable[[str, int, int], None] | None = None,
     reglas: OpcionesReglas | None = None,
+    *,
+    fila_cabecera: int = 1,
 ) -> list[ArchivoGenerado]:
     """Genera un archivo .xlsx por grupo, conservando el formato del original.
 
@@ -813,7 +835,10 @@ def separar_por_columna(
     quien rellena su parte necesita las mismas opciones que en el original. Las
     listas que tomaban sus opciones de un rango de celdas las toman de una hoja
     oculta «Listas», porque cada archivo sólo tiene una hoja. Lo que no se
-    conserva son las celdas combinadas.
+    conserva son las celdas combinadas de los datos.
+
+    Con los nombres más abajo de la fila 1, cada archivo lleva también las filas de
+    encima (un título, un corte), con sus altos y sus celdas combinadas.
 
     Devuelve un ``ArchivoGenerado`` por grupo, cada uno en su propio archivo
     temporal dentro de ``directorio_salida``; quien llama decide cómo
@@ -860,15 +885,29 @@ def separar_por_columna(
         if hoja_activa not in libro_origen.sheetnames:
             raise ConfiguracionInvalida(f"La hoja '{hoja_activa}' ya no está en el archivo base.")
         hoja_origen = libro_origen[hoja_activa]
-        verificar_correspondencia(hoja_origen, columnas_base)
+        verificar_correspondencia(hoja_origen, columnas_base, fila_cabecera=fila_cabecera)
+        primera = fila_cabecera + 1
 
         num_columnas = hoja_origen.max_column
         ultima_columna = get_column_letter(num_columnas)
-        fila_cabecera = next(hoja_origen.iter_rows(min_row=1, max_row=1, max_col=num_columnas))
+        # Lo de encima y los nombres: igual en todos los archivos.
+        filas_fijas = list(hoja_origen.iter_rows(max_row=fila_cabecera, max_col=num_columnas))
+        altos, combinadas = {}, []
+        if fila_cabecera > 1:
+            altos = {
+                numero: hoja_origen.row_dimensions[numero].height
+                for numero in range(1, primera)
+                if numero in hoja_origen.row_dimensions
+            }
+            combinadas = [
+                str(rango)
+                for rango in hoja_origen.merged_cells.ranges
+                if rango.max_row <= fila_cabecera
+            ]
         filas_datos = list(
             hoja_origen.iter_rows(
-                min_row=_FILA_PRIMER_DATO,
-                max_row=_FILA_PRIMER_DATO + total_filas - 1,
+                min_row=primera,
+                max_row=total_filas + fila_cabecera,
                 max_col=num_columnas,
             )
         )
@@ -881,7 +920,7 @@ def separar_por_columna(
         # indica si había autofiltro es su atributo .ref.
         rango_filtro_original = hoja_origen.auto_filter.ref
         preparadas = _preparar_validaciones(libro_origen, hoja_origen, ruta_origen)
-        fin_datos_original = total_filas + _FILA_PRIMER_DATO - 1
+        fin_datos_original = total_filas + fila_cabecera
 
         hilos = leer_hilos(ruta_origen)
         vinculos = leer_vinculos(ruta_origen)
@@ -903,24 +942,43 @@ def separar_por_columna(
                 hoja.freeze_panes = hoja_origen.freeze_panes
 
             estilos = EstilosCopiados()
-            for columna, celda in enumerate(fila_cabecera, start=1):
-                _copiar_celda(celda, hoja.cell(row=1, column=columna), estilos)
-                _copiar_nota(celda, hoja.cell(row=1, column=columna))
-            for fila_destino, fila_indice in enumerate(grupo.filas, start=_FILA_PRIMER_DATO):
+            for numero, fila_fija in enumerate(filas_fijas, start=1):
+                for columna, celda in enumerate(fila_fija, start=1):
+                    _copiar_celda(celda, hoja.cell(row=numero, column=columna), estilos)
+                    _copiar_nota(celda, hoja.cell(row=numero, column=columna))
+            for numero, alto in altos.items():
+                hoja.row_dimensions[numero].height = alto
+            for rango in combinadas:
+                hoja.merge_cells(rango)
+            for fila_destino, fila_indice in enumerate(grupo.filas, start=primera):
                 for columna, celda in enumerate(filas_datos[fila_indice], start=1):
                     _copiar_celda(celda, hoja.cell(row=fila_destino, column=columna), estilos)
                     _copiar_nota(celda, hoja.cell(row=fila_destino, column=columna))
 
             if rango_filtro_original:
-                ultima_fila = len(grupo.filas) + 1
-                hoja.auto_filter.ref = f"A1:{ultima_columna}{ultima_fila}"
-            _aplicar_validaciones(hoja, libro, preparadas, grupo.filas, fin_datos_original)
+                ultima_fila = len(grupo.filas) + fila_cabecera
+                hoja.auto_filter.ref = f"A{fila_cabecera}:{ultima_columna}{ultima_fila}"
+            _aplicar_validaciones(
+                hoja, libro, preparadas, grupo.filas, fin_datos_original, fila_cabecera
+            )
             if reglas is not None:
                 from servicios.escritura_reglas import aplicar_reglas, nombre_hoja_listas
                 from servicios.reglas_validacion import planificar
 
-                plan = planificar(reglas.reglas, columnas_base, nombre_hoja_listas(libro))
-                aplicar_reglas(libro, hoja, plan, len(grupo.filas) + 1, proteccion)
+                plan = planificar(
+                    reglas.reglas,
+                    columnas_base,
+                    nombre_hoja_listas(libro),
+                    fila_cabecera=fila_cabecera,
+                )
+                aplicar_reglas(
+                    libro,
+                    hoja,
+                    plan,
+                    len(grupo.filas) + fila_cabecera,
+                    proteccion,
+                    fila_cabecera=fila_cabecera,
+                )
 
             destino = directorio_salida / f"grupo_{indice:02d}.xlsx"
             try:
@@ -928,12 +986,12 @@ def separar_por_columna(
             finally:
                 libro.close()
             # Los comentarios con hilo van con su fila, como las notas: la
-            # cabecera a todos los archivos, cada fila de datos a su nueva fila.
+            # cabecera y lo de encima a todos los archivos, cada fila de datos a la suya.
             nueva_fila = {
-                fila_indice + _FILA_PRIMER_DATO: fila_destino
-                for fila_destino, fila_indice in enumerate(grupo.filas, start=_FILA_PRIMER_DATO)
+                fila_indice + primera: fila_destino
+                for fila_destino, fila_indice in enumerate(grupo.filas, start=primera)
             }
-            nueva_fila[1] = 1
+            nueva_fila.update((fija, fija) for fija in range(1, primera))
             restaurar_hilos(hilos, destino, partial(_mover_celda, hoja_origen.title, nueva_fila))
             # Las fórmulas se copian tal cual: si usan otro libro ([1]Hoja1!A1), el
             # archivo nuevo necesita su vínculo o Excel no lo abre.
@@ -988,12 +1046,16 @@ _HOJA_LISTAS = "Listas"
 
 
 def _remapear_rango(
-    rango: Any, filas_grupo: Sequence[int], fin_datos_original: int, fin_datos_nuevo: int
+    rango: Any,
+    filas_grupo: Sequence[int],
+    fin_datos_original: int,
+    fin_datos_nuevo: int,
+    fila_cabecera: int,
 ) -> list[tuple[int, int, int, int]]:
     """Traduce un rango del original a los rangos equivalentes del archivo de
     un grupo, que sólo tiene algunas de sus filas y en otro orden de posición.
 
-    - La cabecera (fila 1) sigue siendo la fila 1.
+    - La cabecera y las filas de encima siguen donde estaban.
     - Cada fila de datos del grupo que el rango cubría queda cubierta en su
       nueva posición; las consecutivas se juntan en un solo rango.
     - Lo que el rango cubría **por debajo de los datos** (el margen que se deja
@@ -1009,11 +1071,11 @@ def _remapear_rango(
         rango.max_row,
     )
     filas: list[tuple[int, int]] = []
-    if min_fila <= 1 <= max_fila:
-        filas.append((1, 1))
+    if min_fila <= fila_cabecera:
+        filas.append((min_fila, min(max_fila, fila_cabecera)))
     for posicion, indice in enumerate(filas_grupo):
-        if min_fila <= indice + _FILA_PRIMER_DATO <= max_fila:
-            nueva = posicion + _FILA_PRIMER_DATO
+        if min_fila <= indice + fila_cabecera + 1 <= max_fila:
+            nueva = posicion + fila_cabecera + 1
             if filas and filas[-1][1] == nueva - 1:
                 filas[-1] = (filas[-1][0], nueva)
             else:
@@ -1150,17 +1212,22 @@ def _aplicar_validaciones(
     preparadas: _Validaciones,
     filas_grupo: Sequence[int],
     fin_datos_original: int,
+    fila_cabecera: int,
 ) -> None:
     """Pone en el archivo de un grupo las listas desplegables y el formato
     condicional del original, sobre las filas que le tocan."""
     from openpyxl.worksheet.datavalidation import DataValidation
 
-    fin_datos_nuevo = len(filas_grupo) + _FILA_PRIMER_DATO - 1
+    fin_datos_nuevo = len(filas_grupo) + fila_cabecera
 
     def traducir(rangos: list[Any]) -> str:
         nuevos = []
         for rango in rangos:
-            nuevos.extend(_remapear_rango(rango, filas_grupo, fin_datos_original, fin_datos_nuevo))
+            nuevos.extend(
+                _remapear_rango(
+                    rango, filas_grupo, fin_datos_original, fin_datos_nuevo, fila_cabecera
+                )
+            )
         return _texto_rangos(nuevos)
 
     if preparadas.listas:

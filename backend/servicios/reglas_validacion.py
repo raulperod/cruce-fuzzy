@@ -5,8 +5,8 @@ columna con reglas, lo que Excel necesita (la validación, las fórmulas del for
 condicional —error, bloqueo y campo pendiente— y sus rellenos); escribirlo en el
 archivo es otro paso.
 
-Las fórmulas son relativas a la primera fila de datos (la 2), sin «=» delante y con
-los nombres de función en inglés, que es como las guarda Excel.
+Las fórmulas son relativas a la primera fila de datos (la que sigue a los nombres), sin
+«=» delante y con los nombres de función en inglés, que es como las guarda Excel.
 """
 
 from __future__ import annotations
@@ -187,8 +187,8 @@ def _posicion(cabeceras: Sequence[str], nombre: str, contexto: str) -> int:
         ) from None
 
 
-def _condicion(c: Condicion, letra: str) -> str:
-    referencia = f"${letra}2"
+def _condicion(c: Condicion, letra: str, primera_fila: int) -> str:
+    referencia = f"${letra}{primera_fila}"
     if c.operador == "igual_a":
         return f'{referencia}&""={_texto(c.valor or "")}'
     if c.operador == "distinto_de":
@@ -286,16 +286,17 @@ def _planificar_columna(
     hoja_listas: str,
     rango_lista: str | None,
     avisos: list[str],
+    primera_fila: int,
 ) -> ColumnaPlan:
     letra = get_column_letter(indice)
     nombre = cabeceras[indice - 1]
-    celda = f"{letra}2"
+    celda = f"{letra}{primera_fila}"
     valores = next((r for r in reglas if isinstance(r, ReglaValores)), None)
     dependencias = [r for r in reglas if isinstance(r, ReglaDependencia)]
 
     def formula_de(regla: ReglaDependencia) -> str:
         condiciones = ",".join(
-            _condicion(c, get_column_letter(_posicion(cabeceras, c.columna, "")))
+            _condicion(c, get_column_letter(_posicion(cabeceras, c.columna, "")), primera_fila)
             for c in regla.condiciones
         )
         return f"{'AND' if regla.combinar == 'todas' else 'OR'}({condiciones})"
@@ -477,7 +478,13 @@ def avisos_por_tipos(reglas: Sequence[Regla], tipos: Mapping[str, str], es_csv: 
     return avisos
 
 
-def planificar(reglas: Sequence[Regla], cabeceras: Sequence[str], hoja_listas: str) -> PlanReglas:
+def planificar(
+    reglas: Sequence[Regla],
+    cabeceras: Sequence[str],
+    hoja_listas: str,
+    *,
+    fila_cabecera: int = 1,
+) -> PlanReglas:
     """Traduce las reglas a lo que hay que escribir en Excel, o explica por qué no se puede."""
     por_columna: dict[int, list[Regla]] = {}
     for regla in reglas:
@@ -514,7 +521,11 @@ def planificar(reglas: Sequence[Regla], cabeceras: Sequence[str], hoja_listas: s
             listas.append(list(primera.valores))
             letra_lista = get_column_letter(len(listas))
             rango = f"{_hoja(hoja_listas)}!${letra_lista}$1:${letra_lista}${len(primera.valores)}"
-        columnas.append(_planificar_columna(indice, grupo, cabeceras, hoja_listas, rango, avisos))
+        columnas.append(
+            _planificar_columna(
+                indice, grupo, cabeceras, hoja_listas, rango, avisos, fila_cabecera + 1
+            )
+        )
 
     return PlanReglas(
         columnas=columnas,

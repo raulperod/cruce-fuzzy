@@ -54,7 +54,6 @@ from rutas.archivos import (
 from rutas.dependencias import (
     ApuntadorActual,
     SesionActual,
-    exigir_fila_uno,
     lanzar_trabajo,
     nombres_para_apunte,
 )
@@ -493,7 +492,6 @@ def con_formato(
             f"{ajustes.max_filas_excel:,}. Descárguelo en CSV.".replace(",", " ")
         )
     primero = sesion.archivo(sesion.union.archivos[0])
-    exigir_fila_uno(primero)
     # openpyxl guarda cada celda en memoria: un archivo enorme agotaría el
     # servidor, que es uno para todas las sesiones. Cuenta lo que se escribe (todas
     # las filas unidas) y, además, el primer libro entero, que openpyxl carga con
@@ -530,6 +528,7 @@ def con_formato(
             resultado,
             destino,
             progreso=informar,
+            fila_cabecera=primero.fila_cabecera,
         )
         return _ConFormato(ruta=destino, nombre=nombre, bytes=destino.stat().st_size)
 
