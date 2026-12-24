@@ -77,6 +77,13 @@ class Parecidos:
     presentes: list[np.ndarray]
     comparados: np.ndarray
 
+    def de(self, pareja: int) -> list[int | None]:
+        """El de cada dato de una pareja; nulo el que faltó."""
+        return [
+            int(valores[pareja]) if hay[pareja] else None
+            for valores, hay in zip(self.por_dato, self.presentes, strict=True)
+        ]
+
 
 @dataclass
 class _Unidades:

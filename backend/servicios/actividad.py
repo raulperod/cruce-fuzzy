@@ -102,6 +102,8 @@ _TRABAJO = frozenset(
         "motivo",
         # Cifras del resultado. ``cambios`` es cuántos, nunca cuáles.
         "umbral",
+        # Cuántos se compararon al cruzar, nunca cuáles.
+        "datos_comparados",
         "filas",
         "columnas",
         "grupos",

@@ -201,8 +201,6 @@ class ResultadoCruce:
     # Con qué se hizo: el filtro «dudosas» necesita el umbral y el mejor
     # candidato de las filas sin cruce, el algoritmo y la limpieza.
     config: ConfiguracionCruce = field(default_factory=ConfiguracionCruce)
-    columna_a: str = ""
-    columna_b: str = ""
     columna_exacta_a: str | None = None
     columna_exacta_b: str | None = None
     # Todos los datos comparados, el principal primero. Con más de uno, la tabla lleva
@@ -217,7 +215,7 @@ class ResultadoCruce:
     # El lado B ya preparado para el mejor candidato de la vista previa, con la huella
     # del archivo del que salió (lo pone y lo comprueba quien llama): preparar B en cada
     # página era la mitad de su tiempo (0,12 de 0,25 s con 100 000 filas).
-    candidatos_b: tuple[object, CandidatosB] | None = field(default=None, repr=False, compare=False)
+    candidatos_b: tuple[object, Any] | None = field(default=None, repr=False, compare=False)
 
     # Lo mismo para la columna exacta de B, que da el motivo de las filas sin cruce.
     exactos_b: tuple[object, ExactosLado] | None = field(default=None, repr=False, compare=False)

@@ -777,10 +777,10 @@ def con_dos(cliente: TestClient, tmp_path: Path) -> str:
     return sesion
 
 
-def cruzar(cliente: TestClient, sesion: str, columna: str = "NOMBRE") -> str:
+def cruzar(cliente: TestClient, sesion: str, columna: str = "NOMBRE", **extra: Any) -> str:
     respuesta = cliente.post(
         f"/api/sesion/{sesion}/cruce",
-        json={"columna_a": columna, "columna_b": columna, "umbral": 80},
+        json={"columna_a": columna, "columna_b": columna, "umbral": 80} | extra,
     )
     assert respuesta.status_code == 202, respuesta.text
     tarea = str(respuesta.json()["id_tarea"])
@@ -1235,6 +1235,24 @@ def test_cruzar_apunta_lanzado_y_terminado(ana: TestClient, tmp_path: Path) -> N
         "coincidencias": 2,
         "sin_coincidencia": 1,
     }
+
+
+def test_cruzar_por_varios_datos_apunta_cuantos_y_no_cuales(
+    ana: TestClient, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("DEBUG")
+    sesion = nueva_sesion(ana)
+    filas = [["NOMBRE", "DOMICILIO_SECRETO"], ["Ana López", "Calle Reservada 7"]]
+    for ranura in ("a", "b"):
+        ruta = escribir_csv(tmp_path / f"{ranura}.csv", filas)
+        assert subir_a(ana, f"/api/sesion/{sesion}/archivos/{ranura}", ruta).status_code == 200
+    otro = {"columnas_a": ["DOMICILIO_SECRETO"], "columnas_b": ["DOMICILIO_SECRETO"]}
+    cruzar(ana, sesion, otros_datos=[otro])
+    (lanzado,) = de_tipo("TRABAJO_LANZADO")
+    assert lanzado.detalle["datos_comparados"] == 2
+    esperar_apuntes("TRABAJO_TERMINADO")
+    texto = texto_de_la_tabla(ajustes.directorio_datos / acceso.NOMBRE_BASE) + caplog.text
+    assert "DOMICILIO_SECRETO" not in texto and "Reservada" not in texto
 
 
 def test_duplicados_apunta_lanzado_y_terminado(ana: TestClient, tmp_path: Path) -> None:

@@ -10,7 +10,7 @@ from modelos.comunes import Posicion
 from servicios.cruce_fuzzy import MotivoSinCruce
 from servicios.revision_cruce import AccionDecision
 
-FiltroEstado = Literal["TODOS", "CRUZADO", "SIN_CRUCE", "DUDOSO", "REVISADO"]
+FiltroEstado = Literal["TODOS", "CRUZADO", "SIN_CRUCE", "DUDOSO", "REVISADO", "INCOMPLETO"]
 
 
 class DecisionEntrada(BaseModel):
@@ -62,15 +62,21 @@ class DetalleFilaPrevia(BaseModel):
     motivo: MotivoSinCruce | None = None
     exacto_a: str | None = None
     exacto_b: str | None = None
+    # Comparando varios datos, el parecido de cada uno con su pareja, el principal
+    # primero; nulo dentro de la lista, el que faltó en alguna de las dos filas.
+    parecidos: list[int | None] | None = None
 
 
 class ConteosCruce(BaseModel):
-    """Cómo va el resultado con las decisiones. Las dudosas son siempre las del programa."""
+    """Cómo va el resultado con las decisiones. Las dudosas y las incompletas son siempre
+    las del programa."""
 
     cruzadas: int
     sin_cruce: int
     dudosas: int
     dudosas_revisadas: int
+    # Cruzadas sin poder comparar todos los datos.
+    incompletas: int = 0
     revisadas: int
 
 
@@ -114,6 +120,8 @@ class CandidatoSalida(BaseModel):
     indice_b: int
     valor: str
     puntuacion: int
+    # Como en ``DetalleFilaPrevia``.
+    parecidos: list[int | None] | None = None
     # Sus columnas elegidas para el resultado, en el orden pedido.
     celdas: list[str | None]
     # Con columna exacta, su dato y si es el de la fila de A.

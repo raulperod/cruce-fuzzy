@@ -30,7 +30,7 @@ from modelos.salida import (
     SolicitudSalida,
     SolicitudVistaPrevia,
 )
-from rutas.cruce import resultado_completado
+from rutas.cruce import leer_datos, resultado_completado
 from rutas.dependencias import ApuntadorActual, SesionActual
 from rutas.generacion import (
     huella_parquets,
@@ -49,6 +49,13 @@ from servicios.cruce_fuzzy import (
     preparar_candidatos_b,
     preparar_exactos,
 )
+from servicios.cruce_varios import (
+    Parecidos,
+    VariosB,
+    mejores_candidatos_varios,
+    parecidos_con_todo_b,
+    preparar_varios_b,
+)
 from servicios.generacion_salida import (
     FILTRO_DUDOSO,
     construir_resultado,
@@ -62,6 +69,7 @@ from servicios.revision_cruce import (
     Decision,
     aplicar_decisiones,
     buscar_candidatos,
+    buscar_candidatos_varios,
 )
 from servicios.sesiones import Sesion
 
@@ -100,8 +108,8 @@ def _leer_columnas(sesion: Sesion, ranura: str, columnas: list[str]) -> pl.DataF
     return pl.read_parquet(sesion.ruta_parquet(ranura), columns=columnas)
 
 
-def _leer_columna(sesion: Sesion, ranura: str, columna: str) -> pl.Series:
-    return pl.read_parquet(sesion.ruta_parquet(ranura), columns=[columna]).to_series()
+def _pesos(resultado: ResultadoCruce) -> list[int]:
+    return [dato.peso for dato in resultado.datos]
 
 
 def _comprobar_archivos(sesion: Sesion, resultado: ResultadoCruce) -> None:
@@ -126,9 +134,10 @@ def _tabla_revisada(
     return aplicar_decisiones(
         resultado.tabla,
         [Decision(d.indice_a, d.accion, d.indice_b) for d in decisiones],
-        lambda: _leer_columna(sesion, "a", resultado.columna_a),
-        lambda: _leer_columna(sesion, "b", resultado.columna_b),
+        lambda: leer_datos(sesion, "a", resultado.datos),
+        lambda: leer_datos(sesion, "b", resultado.datos),
         resultado.config,
+        _pesos(resultado),
     )
 
 
@@ -141,6 +150,14 @@ def _dudosas(resultado: ResultadoCruce, revisada: pl.DataFrame) -> pl.DataFrame:
     return revisada[originales.get_column("indice_a")]
 
 
+def _incompletas(resultado: ResultadoCruce, revisada: pl.DataFrame) -> pl.DataFrame:
+    """Las que el programa cruzó sin poder comparar todos los datos, con lo decidido."""
+    if len(resultado.datos) < 2:
+        return revisada.clear()
+    originales = resultado.tabla.filter(pl.col("comparados") < len(resultado.datos))
+    return revisada[originales.get_column("indice_a")]
+
+
 def _filtrar_revisada(
     resultado: ResultadoCruce, revisada: pl.DataFrame, solicitud: SolicitudVistaPrevia
 ) -> pl.DataFrame:
@@ -148,6 +165,8 @@ def _filtrar_revisada(
         return revisada.filter(pl.col("indice_a") == solicitud.fila)
     if solicitud.estado == "DUDOSO":
         return _dudosas(resultado, revisada)
+    if solicitud.estado == "INCOMPLETO":
+        return _incompletas(resultado, revisada)
     if solicitud.estado == "REVISADO":
         return revisada.filter(pl.col("revision").is_not_null())
     return filtrar_tabla(revisada, estado=None if solicitud.estado == "TODOS" else solicitud.estado)
@@ -161,20 +180,27 @@ def _contar(resultado: ResultadoCruce, revisada: pl.DataFrame) -> ConteosCruce:
         sin_cruce=revisada.height - cruzadas,
         dudosas=len(dudosas),
         dudosas_revisadas=dudosas.count(),
+        incompletas=_incompletas(resultado, revisada).height,
         revisadas=revisada.get_column("revision").count(),
     )
 
 
-def _b_preparado(sesion: Sesion, resultado: ResultadoCruce) -> CandidatosB:
+def _b_preparado(sesion: Sesion, resultado: ResultadoCruce) -> CandidatosB | VariosB:
     """B listo para buscar en él. Se guarda con el resultado, atado a su archivo: si se
     vuelve a subir B o se cambia su hoja, la huella cambia y se prepara de nuevo."""
     huella = huella_parquets(sesion, ("b",))
     guardado = resultado.candidatos_b
     if guardado is None or guardado[0] != huella:
-        columna_b = _leer_columna(sesion, "b", resultado.columna_b)
-        guardado = (huella, preparar_candidatos_b(columna_b, resultado.config))
+        datos_b = leer_datos(sesion, "b", resultado.datos)
+        guardado = (
+            huella,
+            preparar_candidatos_b(datos_b[0], resultado.config)
+            if len(datos_b) == 1
+            else preparar_varios_b(datos_b, resultado.config),
+        )
         resultado.candidatos_b = guardado
-    return guardado[1]
+    preparado: CandidatosB | VariosB = guardado[1]
+    return preparado
 
 
 def _exactos_de_la_pagina(
@@ -215,13 +241,15 @@ def _detalles_de_filas(
     candidatos: dict[int, tuple[str, int]] = {}
     motivos: dict[int, dict[str, Any]] = {}
     sin_cruce = trozo.filter(pl.col("estado") == ESTADO_SIN_CRUCE)
-    if sin_cruce.height and resultado.columna_a and resultado.columna_b:
+    if sin_cruce.height:
         indices_a = sin_cruce.get_column("indice_a").cast(pl.UInt32)
-        columna_a = pl.read_parquet(
-            sesion.ruta_parquet("a"), columns=[resultado.columna_a]
-        ).to_series()
+        datos_a = [dato.gather(indices_a) for dato in leer_datos(sesion, "a", resultado.datos)]
         preparado = _b_preparado(sesion, resultado)
-        mejores = mejores_candidatos(columna_a.gather(indices_a), preparado, resultado.config)
+        mejores = (
+            mejores_candidatos_varios(datos_a, preparado, _pesos(resultado), resultado.config)
+            if isinstance(preparado, VariosB)
+            else mejores_candidatos(datos_a[0], preparado, resultado.config)
+        )
         for indice_a, mejor in zip(indices_a.to_list(), mejores, strict=True):
             if mejor is not None:
                 candidatos[indice_a] = (preparado.textos_b[mejor[0]] or "", mejor[1])
@@ -255,8 +283,10 @@ def _detalles_de_filas(
                     }
 
     detalles = []
-    for indice_a, indice_b, revision in trozo.select(
-        "indice_a", "indice_b", "revision"
+    de_cada_dato = [f"parecido_{i}" for i in range(len(resultado.datos))]
+    varios = len(de_cada_dato) > 1
+    for indice_a, indice_b, revision, *parecidos in trozo.select(
+        "indice_a", "indice_b", "revision", *(de_cada_dato if varios else [])
     ).iter_rows():
         candidato = candidatos.get(indice_a)
         detalles.append(
@@ -266,6 +296,7 @@ def _detalles_de_filas(
                 repetido=indice_b is not None and indice_b in repetidos,
                 candidato=candidato[0] if candidato else None,
                 puntuacion_candidato=candidato[1] if candidato else None,
+                parecidos=parecidos if varios and indice_b is not None else None,
                 **motivos.get(indice_a, {}),
             )
         )
@@ -349,7 +380,8 @@ async def candidatos(
         if indice_a >= resultado.tabla.height:
             raise DecisionNoValida("Esa fila no está en el resultado. Vuelva a cruzar.")
         revisada = _tabla_revisada(sesion, resultado, solicitud.decisiones)
-        crudos_a = _leer_columna(sesion, "a", resultado.columna_a)
+        datos_a = leer_datos(sesion, "a", resultado.datos)
+        crudos_a = datos_a[0]
         valor_a = a_texto(crudos_a.slice(indice_a, 1)).item() or ""
         preparado = _b_preparado(sesion, resultado)
         exactos = _exactos_de_la_pagina(sesion, resultado, pl.Series([indice_a], dtype=pl.UInt32))
@@ -359,16 +391,35 @@ async def candidatos(
         limite = solicitud.limite or (
             _CANDIDATOS if solicitud.busqueda is None else _CANDIDATOS_BUSCANDO
         )
-        parejas, hay_mas = buscar_candidatos(
-            valor_a,
-            preparado,
-            resultado.config,
-            clave_a=exactos[0].claves[0] if exactos else None,
-            claves_b=exactos[1].claves if exactos else None,
-            busqueda=solicitud.busqueda,
-            # Una más, por si entre ellas está la actual, que va aparte.
-            limite=limite + 1,
-        )
+        clave_a = exactos[0].claves[0] if exactos else None
+        claves_b = exactos[1].claves if exactos else None
+        con_todo_b: Parecidos | None = None
+        # Una más, por si entre ellas está la actual, que va aparte.
+        if isinstance(preparado, VariosB):
+            fila_a = [dato.slice(indice_a, 1) for dato in datos_a]
+            parejas, hay_mas = buscar_candidatos_varios(
+                [dato.item() for dato in fila_a],
+                preparado,
+                _pesos(resultado),
+                resultado.config,
+                clave_a=clave_a,
+                claves_b=claves_b,
+                busqueda=solicitud.busqueda,
+                limite=limite + 1,
+            )
+            con_todo_b = next(
+                parecidos_con_todo_b(fila_a, preparado, _pesos(resultado), resultado.config)
+            )
+        else:
+            parejas, hay_mas = buscar_candidatos(
+                valor_a,
+                preparado,
+                resultado.config,
+                clave_a=clave_a,
+                claves_b=claves_b,
+                busqueda=solicitud.busqueda,
+                limite=limite + 1,
+            )
         otras = [pareja for pareja in parejas if pareja[0] != actual]
         hay_mas = hay_mas or len(otras) > limite
         otras = otras[:limite]
@@ -399,6 +450,7 @@ async def candidatos(
                 indice_b=fila,
                 valor=preparado.textos_b[fila] or "",
                 puntuacion=puntuacion,
+                parecidos=con_todo_b.de(fila) if con_todo_b else None,
                 celdas=suyas,
                 exacto=exactos[1].textos[fila] if exactos else None,
                 situacion_exacta=(

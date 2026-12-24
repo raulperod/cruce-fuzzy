@@ -87,6 +87,7 @@ def test_sin_decisiones_la_respuesta_es_la_de_siempre(cliente: TestClient, tmp_p
         "sin_cruce": 1,
         "dudosas": 1,
         "dudosas_revisadas": 0,
+        "incompletas": 0,
         "revisadas": 0,
     }
 
@@ -99,6 +100,7 @@ def test_los_conteos_siguen_a_las_decisiones(cliente: TestClient, tmp_path: Path
         "sin_cruce": 2,
         "dudosas": 1,
         "dudosas_revisadas": 1,
+        "incompletas": 0,
         "revisadas": 1,
     }
     assert datos["filas"][3] == ["Marta Soto", None, "0", "SIN_CRUCE", ""]
@@ -282,6 +284,7 @@ def test_candidatos_con_columna_exacta(cliente: TestClient, tmp_path: Path) -> N
         "indice_b": 2,
         "valor": "ANA RUIZ",
         "puntuacion": 100,
+        "parecidos": None,
         "celdas": ["3"],
         "exacto": "1985-05-05",
         "situacion_exacta": "igual",

@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
 from servicios.abreviaturas import comprobar
+from servicios.cruce_varios import Importancia
 from servicios.normalizacion import OpcionesNormalizacion
 
 Algoritmo = Literal["ratio", "partial_ratio", "token_sort_ratio", "token_set_ratio", "WRatio"]
+
+
+NombreColumna = Annotated[str, Field(min_length=1, max_length=300)]
+# De una a cuatro columnas que se comparan unidas, como un solo texto.
+ColumnasDeUnDato = Annotated[list[NombreColumna], Field(min_length=1, max_length=4)]
 
 
 class EquivalenciaEntrada(BaseModel):
@@ -46,11 +52,23 @@ class OpcionesNormalizacionEntrada(BaseModel):
         )
 
 
+class OtroDato(BaseModel):
+    """Un dato que se compara además del principal, y lo que cuenta."""
+
+    columnas_a: ColumnasDeUnDato
+    columnas_b: ColumnasDeUnDato
+    importancia: Importancia = "media"
+
+
 class SolicitudCruce(BaseModel):
     """Configuración con la que se lanza un cruce."""
 
     columna_a: str = Field(min_length=1, max_length=300)
     columna_b: str = Field(min_length=1, max_length=300)
+    # Las que se unen a la principal, para lo que viene en partes (paterno, materno…).
+    unir_a: list[NombreColumna] = Field(default_factory=list, max_length=3)
+    unir_b: list[NombreColumna] = Field(default_factory=list, max_length=3)
+    otros_datos: list[OtroDato] = Field(default_factory=list, max_length=3)
     # Opcionales, las dos o ninguna: sólo cruzan las filas con el mismo dato en ellas.
     columna_exacta_a: str | None = Field(default=None, min_length=1, max_length=300)
     columna_exacta_b: str | None = Field(default=None, min_length=1, max_length=300)

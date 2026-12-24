@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Sequence
 
 import polars as pl
 from fastapi import APIRouter, status
@@ -23,12 +24,21 @@ from servicios.cruce_fuzzy import (
     COMPARACIONES_POR_SEGUNDO,
     EXACTA_EN_LOS_DOS,
     ConfiguracionCruce,
+    DatoComparado,
     ResultadoCruce,
     ejecutar_cruce,
     estimar_segundos,
     prever_comparaciones,
 )
+from servicios.cruce_varios import (
+    PESO_PRINCIPAL,
+    PESOS,
+    ejecutar_cruce_varios,
+    prever_varios,
+    unir_textos,
+)
 from servicios.generacion_salida import FILTRO_DUDOSO, filtrar_tabla
+from servicios.normalizacion import a_texto
 from servicios.peso import peso_por_comparaciones
 from servicios.sesiones import Sesion
 from servicios.tareas import (
@@ -52,6 +62,65 @@ def _columna_valida(sesion: Sesion, ranura: str, columna: str) -> None:
 
 def _leer_columna(sesion: Sesion, ranura: str, columna: str) -> pl.Series:
     return pl.read_parquet(sesion.ruta_parquet(ranura), columns=[columna]).to_series()
+
+
+def _datos_validos(sesion: Sesion, solicitud: SolicitudCruce) -> tuple[DatoComparado, ...]:
+    """Los datos que se comparan, el principal primero, con sus columnas comprobadas."""
+    datos = (
+        DatoComparado(
+            (solicitud.columna_a, *solicitud.unir_a),
+            (solicitud.columna_b, *solicitud.unir_b),
+            PESO_PRINCIPAL,
+        ),
+        *(
+            DatoComparado(tuple(otro.columnas_a), tuple(otro.columnas_b), PESOS[otro.importancia])
+            for otro in solicitud.otros_datos
+        ),
+    )
+    for ranura, usadas in (
+        ("a", [columna for dato in datos for columna in dato.columnas_a]),
+        ("b", [columna for dato in datos for columna in dato.columnas_b]),
+    ):
+        for columna in usadas:
+            _columna_valida(sesion, ranura, columna)
+        exacta = solicitud.columna_exacta_a if ranura == "a" else solicitud.columna_exacta_b
+        # La principal tiene su propio mensaje en ``_exactas_validas``.
+        if exacta is not None and exacta != usadas[0]:
+            usadas = [*usadas, exacta]
+        repetidas = [columna for i, columna in enumerate(usadas) if columna in usadas[:i]]
+        if repetidas:
+            raise ConfiguracionInvalida(
+                f"La columna «{repetidas[0]}» está elegida dos veces en el Archivo "
+                f"{ranura.upper()} y contaría doble. Quite una."
+            )
+    return datos
+
+
+def leer_datos(sesion: Sesion, ranura: str, datos: Sequence[DatoComparado]) -> list[pl.Series]:
+    """Una serie por dato, con sus columnas ya unidas."""
+    de_cada_dato = [dato.columnas_a if ranura == "a" else dato.columnas_b for dato in datos]
+    tabla = pl.read_parquet(
+        sesion.ruta_parquet(ranura), columns=[c for columnas in de_cada_dato for c in columnas]
+    )
+    series = [
+        unir_textos([tabla.get_column(columna) for columna in columnas], principal=posicion == 0)
+        for posicion, columnas in enumerate(de_cada_dato)
+    ]
+    # Con varios datos, como texto desde aquí: un número se escribe según el resto de su
+    # columna, y al decidir a mano sólo se compara un trozo.
+    return [a_texto(series[0]), *series[1:]] if len(series) > 1 else series
+
+
+def _con_algun_valor(ranura: str, datos: Sequence[DatoComparado], series: list[pl.Series]) -> None:
+    for dato, serie in list(zip(datos, series, strict=True))[1:]:
+        if len(serie) and not (serie != "").any():
+            columnas = dato.columnas_a if ranura == "a" else dato.columnas_b
+            raise ConfiguracionInvalida(
+                f"{'La columna' if len(columnas) == 1 else 'Las columnas'} "
+                + ", ".join(f"«{columna}»" for columna in columnas)
+                + f" no {'tiene' if len(columnas) == 1 else 'tienen'} ningún valor en el Archivo "
+                f"{ranura.upper()}: no se podría comparar. Quite ese dato o elija otra."
+            )
 
 
 def _exactas_validas(sesion: Sesion, solicitud: SolicitudCruce) -> tuple[str, str] | None:
@@ -93,14 +162,16 @@ async def lanzar_cruce(
     sesion: SesionActual, apuntador: ApuntadorActual, solicitud: SolicitudCruce
 ) -> RespuestaLanzamiento:
     """Pone el cruce en cola y devuelve el identificador para seguir su progreso."""
-    _columna_valida(sesion, "a", solicitud.columna_a)
-    _columna_valida(sesion, "b", solicitud.columna_b)
+    datos = _datos_validos(sesion, solicitud)
     exactas = _exactas_validas(sesion, solicitud)
 
     # Antes de leer: si un archivo cambia mientras tanto, la huella ya no será la suya.
     huella = await asyncio.to_thread(huella_parquets, sesion, ("a", "b"))
-    serie_a = await asyncio.to_thread(_leer_columna, sesion, "a", solicitud.columna_a)
-    serie_b = await asyncio.to_thread(_leer_columna, sesion, "b", solicitud.columna_b)
+    datos_a = await asyncio.to_thread(leer_datos, sesion, "a", datos)
+    datos_b = await asyncio.to_thread(leer_datos, sesion, "b", datos)
+    _con_algun_valor("a", datos, datos_a)
+    _con_algun_valor("b", datos, datos_b)
+    serie_a, serie_b = datos_a[0], datos_b[0]
 
     # Estimación previa sobre los únicos en crudo: la normalización sólo puede
     # reducirlos, así que el tiempo real nunca será mayor que el estimado.
@@ -109,14 +180,33 @@ async def lanzar_cruce(
     exacta_b: pl.Series | None = None
     aviso = None
     if exactas is not None:
-        # Con columna exacta, lo que se compara son los nombres de cada dato en común:
-        # la matriz entera anunciaría minutos para un cruce de un segundo.
         exacta_a = await asyncio.to_thread(_leer_columna, sesion, "a", exactas[0])
         exacta_b = await asyncio.to_thread(_leer_columna, sesion, "b", exactas[1])
-        comparaciones, en_comun = await asyncio.to_thread(
-            prever_comparaciones, serie_a, serie_b, exacta_a, exacta_b
-        )
-        if en_comun == 0:
+
+    config = ConfiguracionCruce(
+        umbral=solicitud.umbral,
+        algoritmo=solicitud.algoritmo,
+        normalizacion=solicitud.normalizacion.a_normalizar(),
+        permitir_multiples=solicitud.permitir_multiples,
+        tamano_bloque=ajustes.tamano_bloque,
+    )
+    config.validar()
+    pesos = [dato.peso for dato in datos]
+
+    if exacta_a is not None or len(datos) > 1:
+        # Con columna exacta, lo que se compara son los nombres de cada dato en común: la
+        # matriz entera anunciaría minutos para un cruce de un segundo. Con varios datos,
+        # cuánto cuesta depende de cuántas parejas haya que completar.
+        if len(datos) > 1:
+            comparaciones, en_comun = await asyncio.to_thread(
+                prever_varios, datos_a, datos_b, pesos, config, exacta_a, exacta_b
+            )
+        else:
+            assert exacta_a is not None and exacta_b is not None
+            comparaciones, en_comun = await asyncio.to_thread(
+                prever_comparaciones, serie_a, serie_b, exacta_a, exacta_b
+            )
+        if exactas is not None and en_comun == 0:
             raise ConfiguracionInvalida(
                 f"Las columnas «{exactas[0]}» y «{exactas[1]}» no tienen ningún valor en "
                 "común, así que no habría ningún cruce. Revise que sean las que quería o "
@@ -137,28 +227,30 @@ async def lanzar_cruce(
                 f"tardar alrededor de {estimado / 60:.0f} minutos.".replace(",", " ")
             )
 
-    config = ConfiguracionCruce(
-        umbral=solicitud.umbral,
-        algoritmo=solicitud.algoritmo,
-        normalizacion=solicitud.normalizacion.a_normalizar(),
-        permitir_multiples=solicitud.permitir_multiples,
-        tamano_bloque=ajustes.tamano_bloque,
-    )
-    config.validar()
-
     def trabajo(informar: object) -> ResultadoCruce:
-        resultado = ejecutar_cruce(
-            serie_a,
-            serie_b,
-            config,
-            progreso=informar,  # type: ignore[arg-type]
-            exacta_a=exacta_a,
-            exacta_b=exacta_b,
-            hilos_por_bloque=hilos_para_un_bloque,
-        )
+        if len(datos) > 1:
+            resultado = ejecutar_cruce_varios(
+                datos_a,
+                datos_b,
+                pesos,
+                config,
+                progreso=informar,  # type: ignore[arg-type]
+                exacta_a=exacta_a,
+                exacta_b=exacta_b,
+                hilos_por_bloque=hilos_para_un_bloque,
+            )
+        else:
+            resultado = ejecutar_cruce(
+                serie_a,
+                serie_b,
+                config,
+                progreso=informar,  # type: ignore[arg-type]
+                exacta_a=exacta_a,
+                exacta_b=exacta_b,
+                hilos_por_bloque=hilos_para_un_bloque,
+            )
         resultado.huella = huella
-        resultado.columna_a = solicitud.columna_a
-        resultado.columna_b = solicitud.columna_b
+        resultado.datos = datos
         resultado.columna_exacta_a = solicitud.columna_exacta_a
         resultado.columna_exacta_b = solicitud.columna_exacta_b
         return resultado
@@ -185,6 +277,7 @@ async def lanzar_cruce(
             "archivos": [sesion.archivo("a").nombre_mostrado, sesion.archivo("b").nombre_mostrado],
             "algoritmo": solicitud.algoritmo,
             "umbral": solicitud.umbral,
+            **({"datos_comparados": len(datos)} if len(datos) > 1 else {}),
         },
         cifras=cifras,
         peso=peso_por_comparaciones(comparaciones),
