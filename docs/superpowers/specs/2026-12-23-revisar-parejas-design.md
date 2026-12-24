@@ -63,6 +63,8 @@ La vista previa añade:
 * en cada detalle, `indice_a` y `revision` (`null` si no se ha decidido);
 * `conteos`: cruzadas, sin cruce, dudosas, dudosas revisadas y revisadas, ya con las decisiones;
 * el filtro `REVISADO`.
+* `fila` (opcional en la petición): devuelve sólo esa fila de A. Tras decidir se cambia esa fila en su
+  sitio, sin recargar la lista ni mover las demás.
 
 Las **dudosas son las del programa**, según la tabla original: decidir una no la saca de ese filtro.
 «Cruzadas» y «Sin cruce» van con la tabla revisada.
@@ -93,7 +95,8 @@ Si se volvió a subir un archivo y tiene menos filas que el cruce, da el error d
 ## 6. Pantalla
 
 **Tabla.** Botón «Revisar» en cada fila y una etiqueta con lo decidido. Hoy sólo se ven las primeras 20
-filas, así que se añade **«Ver más»**: sin él, con 40 dudosas no se llegaría a la mitad.
+filas, así que se añade **«Ver más»**: sin él, con 40 dudosas no se llegaría a la mitad. Llega a 5 000 filas,
+el mismo tope que las decisiones.
 
 **Panel** (`componentes/PanelRevision.tsx`, un `<dialog>` nativo propio: `Dialogo` se reserva para
 confirmar lo que no tiene vuelta atrás). Muestra la fila de A, la pareja actual, los
