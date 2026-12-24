@@ -23,6 +23,14 @@ from servicios.cruce_fuzzy import (
     CandidatosB,
     ConfiguracionCruce,
 )
+from servicios.cruce_varios import (
+    PESO_PRINCIPAL,
+    Parecidos,
+    VariosB,
+    columnas_parecidos,
+    parecidos_con_todo_b,
+    puntuar_parejas_varios,
+)
 from servicios.normalizacion import a_texto, normalizar_serie, normalizar_texto
 
 REVISION_CONFIRMADA = "CONFIRMADA"
@@ -91,14 +99,15 @@ def _comprobar(decision: Decision, filas_a: int, tiene_pareja: np.ndarray) -> No
 def aplicar_decisiones(
     tabla: pl.DataFrame,
     decisiones: Sequence[Decision],
-    leer_a: Callable[[], pl.Series],
-    leer_b: Callable[[], pl.Series],
+    leer_a: Callable[[], Sequence[pl.Series]],
+    leer_b: Callable[[], Sequence[pl.Series]],
     config: ConfiguracionCruce,
+    pesos: Sequence[int] = (PESO_PRINCIPAL,),
 ) -> pl.DataFrame:
     """La tabla del cruce con lo decidido, y ``revision``: qué decidió la persona, o nulo.
 
-    ``leer_a`` y ``leer_b`` dan las columnas comparadas; sólo se llaman si se eligió
-    alguna pareja, que es lo único que obliga a calcular un parecido.
+    ``leer_a`` y ``leer_b`` dan los datos comparados, uno por peso; sólo se llaman si se
+    eligió alguna pareja, que es lo único que obliga a calcular un parecido.
     """
     if not decisiones:
         return tabla.with_columns(pl.lit(None, dtype=pl.String).alias("revision"))
@@ -111,6 +120,7 @@ def aplicar_decisiones(
     tenia_pareja = del_programa >= 0
 
     elegidas: list[tuple[int, int]] = []
+    parecidos: Parecidos | None = None
     for decision in decisiones:
         _comprobar(decision, tabla.height, tenia_pareja)
         fila = decision.indice_a
@@ -126,7 +136,8 @@ def aplicar_decisiones(
             revision[fila] = REVISION_CAMBIADA
 
     if elegidas:
-        serie_a, serie_b = leer_a(), leer_b()
+        datos_a, datos_b = leer_a(), leer_b()
+        serie_a, serie_b = datos_a[0], datos_b[0]
         filas_a = [fila for fila, _ in elegidas]
         filas_b = [fila for _, fila in elegidas]
         if len(serie_a) <= max(filas_a) or min(filas_b) < 0 or len(serie_b) <= max(filas_b):
@@ -135,7 +146,16 @@ def aplicar_decisiones(
             )
         de_b = serie_b.gather(filas_b)
         indice_b[filas_a] = filas_b
-        puntuacion[filas_a] = puntuar_parejas(serie_a.gather(filas_a), de_b, config)
+        if len(pesos) > 1:
+            parecidos = puntuar_parejas_varios(
+                [dato.gather(filas_a) for dato in datos_a],
+                [dato.gather(filas_b) for dato in datos_b],
+                pesos,
+                config,
+            )
+            puntuacion[filas_a] = parecidos.total
+        else:
+            puntuacion[filas_a] = puntuar_parejas(serie_a.gather(filas_a), de_b, config)
         for fila, valor in zip(filas_a, a_texto(de_b).to_list(), strict=True):
             valores_b[fila] = valor or ""
 
@@ -148,6 +168,8 @@ def aplicar_decisiones(
             )
 
     con_pareja = indice_b >= 0
+    if len(pesos) > 1:
+        tabla = _con_parecidos(tabla, con_pareja, [fila for fila, _ in elegidas], parecidos)
     return tabla.with_columns(
         pl.when(pl.Series(con_pareja))
         .then(pl.Series(indice_b))
@@ -158,6 +180,123 @@ def aplicar_decisiones(
         pl.Series("estado", np.where(con_pareja, ESTADO_CRUZADO, ESTADO_SIN_CRUCE)),
         pl.Series("valor_comparado_b", valores_b, dtype=pl.String),
         pl.Series("revision", revision, dtype=pl.String),
+    )
+
+
+def _con_parecidos(
+    tabla: pl.DataFrame, con_pareja: np.ndarray, elegidas: list[int], nuevos: Parecidos | None
+) -> pl.DataFrame:
+    """El parecido de cada dato: el de las parejas elegidas, y ninguno sin pareja."""
+    nombres = [n for n in tabla.columns if n.startswith("parecido_")] + ["comparados"]
+    cambiada = np.zeros(tabla.height, dtype=bool)
+    cambiada[elegidas] = True
+    de_nuevos = (
+        columnas_parecidos(tabla.height, np.array(elegidas), nuevos)
+        if nuevos is not None
+        else [pl.Series(n, [None] * tabla.height, dtype=pl.UInt8) for n in nombres]
+    )
+    return tabla.with_columns(
+        pl.when(~pl.Series(con_pareja))
+        .then(None)
+        .when(pl.Series(cambiada))
+        .then(nueva)
+        .otherwise(pl.col(nueva.name))
+        .alias(nueva.name)
+        for nueva in de_nuevos
+    )
+
+
+def _filas_que_contienen(
+    busqueda: str, config: ConfiguracionCruce, contiene: Callable[[str], np.ndarray]
+) -> np.ndarray | None:
+    """Dónde están todas las palabras de una búsqueda, o ``None`` si no lleva ninguna.
+    ``contiene`` dice, para cada sitio donde se busca, si tiene un texto."""
+    # Lo escrito, tal cual y con sus abreviaturas completas: «sec» puede ser
+    # «Secundaria» o el principio de «Secretos».
+    palabras = normalizar_texto(busqueda, replace(config.normalizacion, abreviaturas=False)).split()
+    if not palabras:
+        return None
+    de_cada_palabra = []
+    for palabra in palabras:
+        formas = {palabra}
+        if config.normalizacion.abreviaturas:
+            # Las palabras completas van siempre en minúsculas y sin acentos.
+            formas |= {normalizar_texto(palabra, config.normalizacion), normalizar_texto(palabra)}
+        de_cada_palabra.append(np.any([contiene(forma) for forma in formas], axis=0))
+    admitidas: np.ndarray = np.all(de_cada_palabra, axis=0)
+    if config.normalizacion.abreviaturas:
+        # Y todo junto: «No.» sólo es «número» con su cifra detrás.
+        completas = normalizar_texto(busqueda, config.normalizacion).split()
+        admitidas |= np.all([contiene(palabra) for palabra in completas], axis=0)
+    return admitidas
+
+
+def _mas_parecidas(
+    filas: np.ndarray,
+    parecido: np.ndarray,
+    clave_a: str | None,
+    claves_b: Sequence[str] | None,
+    limite: int,
+    comparados: np.ndarray | None = None,
+) -> tuple[list[tuple[int, int]], bool]:
+    """Las primeras ``limite`` filas de B: por parecido, las del mismo dato exacto, las
+    comparadas con más datos y las primeras del archivo."""
+    otro_dato = np.zeros(len(filas), dtype=bool)
+    if clave_a and claves_b is not None:
+        otro_dato = np.fromiter(
+            (claves_b[fila] != clave_a for fila in filas.tolist()), bool, len(filas)
+        )
+    menos = np.zeros(len(filas), dtype=np.int16) if comparados is None else -comparados
+    orden = np.lexsort((filas, menos, otro_dato, -parecido))[:limite]
+    return [(int(filas[i]), int(parecido[i])) for i in orden], len(filas) > limite
+
+
+def buscar_candidatos_varios(
+    valores_a: Sequence[str | None],
+    preparado: VariosB,
+    pesos: Sequence[int],
+    config: ConfiguracionCruce,
+    *,
+    clave_a: str | None = None,
+    claves_b: Sequence[str] | None = None,
+    busqueda: str | None = None,
+    limite: int,
+) -> tuple[list[tuple[int, int]], bool]:
+    """Como ``buscar_candidatos`` con varios datos: por el total, y la búsqueda encuentra
+    cada palabra en cualquiera de ellos."""
+    # Una fila sin principal no puede ser pareja de nadie.
+    principal = preparado.codigos[:, 0]
+    con_texto = np.array([bool(texto) for texto in preparado.lados[0].textos], dtype=bool)
+    admitidas = con_texto[principal] if len(con_texto) else np.zeros(0, dtype=bool)
+    if busqueda is not None:
+        textos = [pl.Series(lado.textos, dtype=pl.String) for lado in preparado.lados]
+
+        def contiene(palabra: str) -> np.ndarray:
+            en_cada_dato = [
+                textos[dato].str.contains(palabra, literal=True).to_numpy()[codigos]
+                for dato, codigos in enumerate(preparado.codigos.T)
+            ]
+            return np.any(en_cada_dato, axis=0)
+
+        encontradas = _filas_que_contienen(busqueda, config, contiene)
+        if encontradas is None:
+            return [], False
+        admitidas = admitidas & encontradas
+    elif not normalizar_texto(valores_a[0], config.normalizacion):
+        return [], False
+    if not admitidas.any():
+        return [], False
+
+    fila_a = [pl.Series([valor], dtype=pl.String) for valor in valores_a]
+    parecidos = next(parecidos_con_todo_b(fila_a, preparado, pesos, config))
+    filas = np.flatnonzero(admitidas)
+    return _mas_parecidas(
+        filas,
+        parecidos.total[filas].astype(np.int16),
+        clave_a,
+        claves_b,
+        limite,
+        parecidos.comparados[filas].astype(np.int16),
     )
 
 
@@ -184,30 +323,15 @@ def buscar_candidatos(
 
     admitidas = np.ones(len(opciones), dtype=bool)
     if busqueda is not None:
-        # Lo escrito, tal cual y con sus abreviaturas completas: «sec» puede ser
-        # «Secundaria» o el principio de «Secretos».
-        tal_cual = replace(config.normalizacion, abreviaturas=False)
-        palabras = normalizar_texto(busqueda, tal_cual).split()
-        if not palabras:
-            return [], False
         textos = pl.Series(opciones, dtype=pl.String)
-
-        def contiene(palabra: str) -> np.ndarray:
-            return textos.str.contains(palabra, literal=True).to_numpy()
-
-        for palabra in palabras:
-            formas = {palabra}
-            if config.normalizacion.abreviaturas:
-                # Las palabras completas van siempre en minúsculas y sin acentos.
-                formas |= {
-                    normalizar_texto(palabra, config.normalizacion),
-                    normalizar_texto(palabra),
-                }
-            admitidas &= np.any([contiene(forma) for forma in formas], axis=0)
-        if config.normalizacion.abreviaturas:
-            # Y todo junto: «No.» sólo es «número» con su cifra detrás.
-            completas = normalizar_texto(busqueda, config.normalizacion).split()
-            admitidas |= np.all([contiene(palabra) for palabra in completas], axis=0)
+        encontradas = _filas_que_contienen(
+            busqueda,
+            config,
+            lambda palabra: textos.str.contains(palabra, literal=True).to_numpy(),
+        )
+        if encontradas is None:
+            return [], False
+        admitidas = encontradas
     elif not texto_a:
         return [], False
 
@@ -229,11 +353,4 @@ def buscar_candidatos(
     por_fila = preparado.posicion_por_fila
     filas = np.flatnonzero((por_fila >= 0) & admitidas[por_fila])
     de_cada_fila = puntuacion[por_fila[filas]].astype(np.int16)
-    otro_dato = np.zeros(len(filas), dtype=bool)
-    if clave_a and claves_b is not None:
-        otro_dato = np.fromiter(
-            (claves_b[fila] != clave_a for fila in filas.tolist()), bool, len(filas)
-        )
-    orden = np.lexsort((filas, otro_dato, -de_cada_fila))[:limite]
-    parejas = [(int(filas[i]), int(de_cada_fila[i])) for i in orden]
-    return parejas, len(filas) > limite
+    return _mas_parecidas(filas, de_cada_fila, clave_a, claves_b, limite)

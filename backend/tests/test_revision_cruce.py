@@ -2,19 +2,28 @@
 
 from __future__ import annotations
 
+import random
 from collections.abc import Sequence
 from typing import Any
 
 import polars as pl
 import pytest
 
+from config import ajustes
 from errores import DecisionNoValida, ParejaOcupada
 from servicios.cruce_fuzzy import ConfiguracionCruce, ejecutar_cruce, preparar_candidatos_b
+from servicios.cruce_varios import (
+    ejecutar_cruce_varios,
+    mejores_candidatos_varios,
+    preparar_varios_b,
+    puntuar_parejas_varios,
+)
 from servicios.normalizacion import OpcionesNormalizacion, clave_exacta
 from servicios.revision_cruce import (
     Decision,
     aplicar_decisiones,
     buscar_candidatos,
+    buscar_candidatos_varios,
     puntuar_parejas,
 )
 
@@ -27,14 +36,14 @@ def revisar(
 ) -> pl.DataFrame:
     ajustes = ConfiguracionCruce(**{"umbral": 85, **config})
     tabla = ejecutar_cruce(a, b, ajustes).tabla
-    return aplicar_decisiones(tabla, decisiones, lambda: a, lambda: b, ajustes)
+    return aplicar_decisiones(tabla, decisiones, lambda: [a], lambda: [b], ajustes)
 
 
 def test_sin_decisiones_la_tabla_es_la_misma() -> None:
     config = ConfiguracionCruce(umbral=85)
     tabla = ejecutar_cruce(A, B, config).tabla
 
-    def no_leer() -> pl.Series:
+    def no_leer() -> list[pl.Series]:
         raise AssertionError("sin «usar» no hay que leer ninguna columna")
 
     revisada = aplicar_decisiones(tabla, [], no_leer, no_leer, config)
@@ -195,3 +204,108 @@ def test_candidatos_con_vacios() -> None:
 
 def test_el_candidato_no_llega_al_umbral_por_redondeo() -> None:
     assert candidatos("HCJJAAFJDCEAC", [("HCJJAAFIDCEAD", "")]) == ([(0, 84)], False)
+
+
+# --- Con varios datos ----------------------------------------------------------
+
+PESOS = [4, 2]
+VARIOS_A = [
+    pl.Series(["Ana Ruiz", "Luis Gil", None]),
+    pl.Series(["Calle Roble 10", "Centro", "Centro"]),
+]
+VARIOS_B = [
+    pl.Series(["ANA RUIZ", "ANA RUIZ", "LUIS GIL", "ANA RUIZ", ""]),
+    pl.Series(["Hidalgo 900", "C. Roble 10", "Centro", None, "Centro"]),
+]
+
+
+def revisar_varios(*decisiones: Decision) -> list[dict[str, Any]]:
+    config = ConfiguracionCruce(umbral=85)
+    tabla = ejecutar_cruce_varios(VARIOS_A, VARIOS_B, PESOS, config).tabla
+    revisada = aplicar_decisiones(
+        tabla, decisiones, lambda: VARIOS_A, lambda: VARIOS_B, config, PESOS
+    )
+    return revisada.rows(named=True)
+
+
+def test_varios_usar_pone_total_y_parecidos() -> None:
+    fila = revisar_varios(Decision(0, "usar", 0))[0]
+    esperado = puntuar_parejas_varios(
+        [dato[:1] for dato in VARIOS_A],
+        [dato[:1] for dato in VARIOS_B],
+        PESOS,
+        ConfiguracionCruce(),
+    )
+    assert (fila["indice_b"], fila["valor_comparado_b"]) == (0, "ANA RUIZ")
+    assert fila["puntuacion"] == esperado.total[0] < 85
+    assert (fila["parecido_0"], fila["parecido_1"]) == (100, esperado.por_dato[1][0])
+    assert fila["comparados"] == 2
+
+
+def test_varios_usar_una_sin_dato() -> None:
+    fila = revisar_varios(Decision(0, "usar", 3))[0]
+    assert (fila["puntuacion"], fila["parecido_1"], fila["comparados"]) == (100, None, 1)
+
+
+def test_varios_usar_una_sin_principal() -> None:
+    fila = revisar_varios(Decision(1, "usar", 4))[1]
+    assert (fila["estado"], fila["puntuacion"]) == ("CRUZADO", 0)
+    assert (fila["parecido_0"], fila["parecido_1"], fila["comparados"]) == (None, None, 0)
+
+
+def test_varios_quitar_deja_los_parecidos_nulos() -> None:
+    antes = revisar_varios()
+    despues = revisar_varios(Decision(1, "quitar"))
+    assert antes[1]["parecido_0"] == 100
+    assert [despues[1][c] for c in ("parecido_0", "parecido_1", "comparados")] == [None] * 3
+    assert despues[0] == antes[0]
+
+
+def candidatos_varios(valores: Sequence[str | None], **otras: Any) -> list[tuple[int, int]]:
+    config = ConfiguracionCruce(umbral=85)
+    preparado = preparar_varios_b(VARIOS_B, config)
+    return buscar_candidatos_varios(valores, preparado, PESOS, config, limite=10, **otras)[0]
+
+
+def test_varios_los_candidatos_van_por_el_total() -> None:
+    assert [fila for fila, _ in candidatos_varios(["Ana Ruiz", "Calle Roble 10"])] == [3, 1, 0, 2]
+    # A igual total, antes la que se comparó con más datos.
+    assert candidatos_varios(["Ana Ruiz", "C. Roble 10"])[:2] == [(1, 100), (3, 100)]
+
+
+@pytest.mark.parametrize(
+    ("busqueda", "filas"),
+    [("roble", [1]), ("roble ana", [1]), ("ana", [3, 1, 0]), ("centro", [2]), ("roble gil", [])],
+)
+def test_varios_la_busqueda_mira_todos_los_datos(busqueda: str, filas: list[int]) -> None:
+    # La fila 4 no tiene nombre: no es candidata a nada, aunque su colonia coincida.
+    encontradas = candidatos_varios(["Ana Ruiz", "Calle Roble 10"], busqueda=busqueda)
+    assert [fila for fila, _ in encontradas] == filas
+
+
+def test_varios_sin_principal_no_hay_candidatos() -> None:
+    assert candidatos_varios([None, "Centro"]) == []
+
+
+@pytest.mark.parametrize("tabla_maxima", [0, 20_000_000])
+def test_varios_el_candidato_da_lo_mismo_que_el_cruce(
+    tabla_maxima: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ajustes, "max_celdas_tabla_dato", tabla_maxima)
+    azar = random.Random(4)
+
+    def lado() -> list[pl.Series]:
+        nombres = [" ".join(azar.choices(["ANA", "ANNA", "RUIZ", "GIL"], k=2)) for _ in range(30)]
+        otros = [azar.choice([None, "CENTRO", "CENTRAL", "NORTE"]) for _ in nombres]
+        return [pl.Series(nombres), pl.Series(otros)]
+
+    a, b = lado(), lado()
+    config = ConfiguracionCruce(umbral=0)
+    tabla = ejecutar_cruce_varios(a, b, PESOS, config).tabla
+    preparado = preparar_varios_b(b, config)
+    del_cruce = tabla.select("indice_b", "puntuacion").rows()
+    assert mejores_candidatos_varios(a, preparado, PESOS, config) == del_cruce
+    for fila, pareja in enumerate(del_cruce):
+        valores = [dato[fila] for dato in a]
+        parejas, _ = buscar_candidatos_varios(valores, preparado, PESOS, config, limite=1)
+        assert parejas == [pareja]

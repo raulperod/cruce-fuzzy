@@ -611,8 +611,65 @@ def columnas_parecidos(total: int, filas: np.ndarray, parecidos: Parecidos) -> l
                 zip(parecidos.por_dato, parecidos.presentes, strict=True)
             )
         ),
-        repartir("comparados", parecidos.comparados, parecidos.comparados > 0),
+        repartir("comparados", parecidos.comparados, np.ones(len(filas), dtype=bool)),
     ]
+
+
+# ---------------------------------------------------------------------------
+# Una fila de A contra todo B
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class VariosB:
+    """El lado B listo para buscarle pareja a una fila de A."""
+
+    lados: list[LadoPreparado]
+    codigos: np.ndarray  # por fila y dato, el texto limpio
+    textos_b: list[str | None]  # el principal, para mostrarlo
+
+
+def preparar_varios_b(datos_b: Sequence[pl.Series], config: ConfiguracionCruce) -> VariosB:
+    lados = _preparar(datos_b, config)
+    return VariosB(lados, _codigos(lados), lados[0].crudos.to_list())
+
+
+def parecidos_con_todo_b(
+    datos_a: Sequence[pl.Series],
+    preparado: VariosB,
+    pesos: Sequence[int],
+    config: ConfiguracionCruce,
+) -> Iterator[Parecidos]:
+    """Por cada fila de A, su parecido con todas las de B. Es para unas pocas: las de una
+    página, o la que se revisa."""
+    mas_textos = max((len(lado.textos) for lado in preparado.lados), default=0)
+    # Tantas filas a la vez como quepan en una tabla: por encima se compararía pareja a
+    # pareja, que es mucho más lento.
+    juntas = max(ajustes.max_celdas_tabla_dato // max(mas_textos, 1), 1)
+    for desde in range(0, len(datos_a[0]), juntas):
+        lados_a = _preparar([dato.slice(desde, juntas) for dato in datos_a], config)
+        comparador = _Comparador(lados_a, preparado.lados, pesos, config)
+        for fila in _codigos(lados_a):
+            repetida = np.broadcast_to(fila, preparado.codigos.shape)
+            yield comparador.puntuar(repetida, preparado.codigos)
+
+
+def mejores_candidatos_varios(
+    datos_a: Sequence[pl.Series],
+    preparado: VariosB,
+    pesos: Sequence[int],
+    config: ConfiguracionCruce,
+) -> list[tuple[int, int] | None]:
+    """Como ``mejores_candidatos``: para cada fila de A, la de B más parecida y su total."""
+    salida: list[tuple[int, int] | None] = []
+    for parecidos in parecidos_con_todo_b(datos_a, preparado, pesos, config):
+        orden = parecidos.total.astype(np.int32) * 8 + parecidos.comparados
+        mejor = int(orden.argmax()) if len(orden) else -1
+        if mejor < 0 or parecidos.comparados[mejor] == 0:
+            salida.append(None)
+        else:
+            salida.append((mejor, int(parecidos.total[mejor])))
+    return salida
 
 
 def _filas_vacias(lado: LadoPreparado) -> int:
