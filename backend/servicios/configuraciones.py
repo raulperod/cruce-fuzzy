@@ -28,6 +28,7 @@ _NOMBRE_TAREA: dict[str, str] = {
     "comparar": "Comparar dos versiones",
     "limpiar": "Limpiar columnas",
     "reglas": "Reglas de captura",
+    "revisar": "Revisar un archivo",
 }
 
 
@@ -235,6 +236,13 @@ def _campos(configuracion: ArchivoConfiguracion) -> list[tuple[str, int | None, 
             ("columnas", i, columna.nombre, "a")
             for i, columna in enumerate(configuracion.limpiar.columnas)
         ]
+    if configuracion.revisar is not None:
+        revisar = configuracion.revisar
+        guardadas = revisar.comparacion.model_dump(exclude_none=True) if revisar.comparacion else {}
+        return [
+            *[("columnas", i, columna.nombre, "a") for i, columna in enumerate(revisar.columnas)],
+            *[(f"comparacion.{dato}", None, nombre, "a") for dato, nombre in guardadas.items()],
+        ]
     if configuracion.reglas is not None:
         return [
             ("reglas.columnas", i, nombre, "a")
@@ -294,6 +302,14 @@ def opciones_de(configuracion: ArchivoConfiguracion) -> dict[str, Any]:
         return {
             "columnas": [
                 columna.model_dump(exclude={"nombre"}) for columna in configuracion.limpiar.columnas
+            ]
+        }
+    if configuracion.revisar is not None:
+        # La comparación son sólo nombres: va en los campos que se emparejan.
+        return {
+            "columnas": [
+                columna.model_dump(mode="json", exclude={"nombre"})
+                for columna in configuracion.revisar.columnas
             ]
         }
     if configuracion.reglas is not None:

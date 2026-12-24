@@ -60,8 +60,6 @@ from servicios.revision_archivo import (
     NIVEL_DE,
     PRIMERA_FILA,
     TITULOS,
-    ColumnaARevisar,
-    Comparacion,
     ResultadoRevision,
     explicar,
     proponer,
@@ -175,10 +173,8 @@ def lanzar(
 ) -> RespuestaLanzamientoTarea:
     """Pone en cola la revisión y devuelve el identificador para seguirla."""
     archivo = sesion.archivo(RANURA)
-    pedidas = [ColumnaARevisar(**columna.model_dump()) for columna in solicitud.columnas]
-    comparacion = (
-        Comparacion(**solicitud.comparacion.model_dump()) if solicitud.comparacion else None
-    )
+    pedidas = [columna.a_revisar() for columna in solicitud.columnas]
+    comparacion = solicitud.comparacion.a_comparar() if solicitud.comparacion else None
     # Antes de leer: si el archivo cambia mientras tanto, la huella ya no será la suya.
     huella = huella_parquets(sesion, (RANURA,))
     existentes = list(pl.read_parquet_schema(sesion.ruta_parquet(RANURA)))

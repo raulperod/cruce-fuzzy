@@ -521,6 +521,100 @@ def test_archivo_de_otra_tarea_con_la_seccion_limpiar_se_rechaza() -> None:
     assert "debe llevar sólo la sección" in mensaje_de(datos, "cruce")
 
 
+# --- Revisar un archivo --------------------------------------------------------------
+
+
+def archivo_revisar(columnas: Any = None, comparacion: Any = None) -> dict[str, Any]:
+    if columnas is None:
+        columnas = [
+            {"nombre": "Fecha de alta", "revision": "fecha", "desde": "2020-01-01"},
+            {"nombre": "Folio", "obligatoria": True, "sin_repetir": True},
+        ]
+    return {
+        "formato": "crucefuzzy-configuracion",
+        "version": 1,
+        "tarea": "revisar",
+        "revisar": {"columnas": columnas, "comparacion": comparacion},
+    }
+
+
+def test_configuracion_revisar_de_otra_tarea() -> None:
+    assert mensaje_de(archivo_revisar(), "cruce") == (
+        "Este archivo es una configuración de Revisar un archivo, no de Cruzar."
+    )
+    assert mensaje_de(archivo_cruce(), "revisar") == (
+        "Este archivo es una configuración de Cruzar, no de Revisar un archivo."
+    )
+
+
+def test_resolver_revisar_y_sus_opciones() -> None:
+    comparacion = {"curp": "CURP", "sexo": "Sexo"}
+    configuracion = leer_configuracion(archivo_revisar(comparacion=comparacion), "revisar")
+    pendientes = resolver(configuracion, {"a": None})
+    # De la comparación, sólo lo que se guardó.
+    assert [(c.campo, c.indice) for c in pendientes] == [
+        ("columnas", 0),
+        ("columnas", 1),
+        ("comparacion.curp", None),
+        ("comparacion.sexo", None),
+    ]
+    campos = por_campo(
+        resolver(configuracion, {"a": ["FECHA_DE_ALTA", "CURP", "SEXO DEL ALUMNO", "FECHAS ALTA"]})
+    )
+    assert campos[("columnas", 0)].columna == "FECHA_DE_ALTA"
+    assert campos[("columnas", 1)].estado == "ausente"
+    assert campos[("comparacion.curp", None)].estado == "encontrada"
+    assert opciones_de(configuracion) == {
+        "columnas": [
+            {
+                "revision": "fecha",
+                "obligatoria": False,
+                "sin_repetir": False,
+                "desde": "2020-01-01",
+                "hasta": None,
+                "permitir_futuras": False,
+            },
+            {
+                "revision": None,
+                "obligatoria": True,
+                "sin_repetir": True,
+                "desde": None,
+                "hasta": None,
+                "permitir_futuras": False,
+            },
+        ]
+    }
+
+
+def test_revisar_solo_con_la_comparacion() -> None:
+    datos = archivo_revisar([], {"curp": "CURP", "rfc": "RFC"})
+    configuracion = leer_configuracion(datos, "revisar")
+    assert [c.campo for c in resolver(configuracion, {"a": None})] == [
+        "comparacion.curp",
+        "comparacion.rfc",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("columnas", "comparacion", "motivo"),
+    [
+        ([], None, "elija qué revisar"),
+        ([{"nombre": "A", "obligatoria": True}] * 2, None, "«A» está elegida más de una vez"),
+        (
+            [{"nombre": "A", "revision": "fecha", "desde": "2021-01-01", "hasta": "2020-01-01"}],
+            None,
+            "la fecha inicial es posterior a la final",
+        ),
+        ([{"nombre": "A", "revision": "edad"}], None, "no es una de las opciones permitidas"),
+        ([], {"curp": "A"}, "elija con qué columna se compara la CURP"),
+        ([{"nombre": f"C{n}", "obligatoria": True} for n in range(51)], None, "50"),
+    ],
+)
+def test_revisar_no_valida(columnas: Any, comparacion: Any, motivo: str) -> None:
+    mensaje = mensaje_de(archivo_revisar(columnas, comparacion), "revisar")
+    assert motivo in mensaje and ".)" not in mensaje
+
+
 # --- Reglas de captura ---------------------------------------------------------
 
 

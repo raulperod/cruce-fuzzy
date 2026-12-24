@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from modelos.comunes import NombreColumna
-from servicios.revision_archivo import Nivel, TipoRevision
+from servicios.revision_archivo import ColumnaARevisar, Comparacion, Nivel, TipoRevision
 
 
 class OpcionesRevision(BaseModel):
@@ -23,6 +23,9 @@ class OpcionesRevision(BaseModel):
 class ColumnaRevisionEntrada(OpcionesRevision):
     nombre: NombreColumna
 
+    def a_revisar(self) -> ColumnaARevisar:
+        return ColumnaARevisar(**self.model_dump())
+
 
 class ComparacionEntrada(BaseModel):
     """Con qué columnas de la misma fila se compara la CURP."""
@@ -34,6 +37,9 @@ class ComparacionEntrada(BaseModel):
     nombre: NombreColumna | None = None
     paterno: NombreColumna | None = None
     materno: NombreColumna | None = None
+
+    def a_comparar(self) -> Comparacion:
+        return Comparacion(**self.model_dump())
 
 
 class ColumnaPropuesta(OpcionesRevision):

@@ -13,13 +13,25 @@ from typing import Any, Literal, Self, get_args
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
 from config import ajustes
+from errores import ErrorAplicacion
 from modelos.comunes import NombreColumna
 from modelos.consolidacion import OpcionesClaveEntrada, ParejaEntrada
 from modelos.cruce import Algoritmo, OpcionesNormalizacionEntrada
 from modelos.reglas import Regla
+from modelos.revision import ColumnaRevisionEntrada, ComparacionEntrada
 from servicios.depuracion import ReglaConservar
+from servicios.revision_archivo import validar
 
-Tarea = Literal["cruce", "consolidar", "separar", "duplicados", "comparar", "limpiar", "reglas"]
+Tarea = Literal[
+    "cruce",
+    "consolidar",
+    "separar",
+    "duplicados",
+    "comparar",
+    "limpiar",
+    "reglas",
+    "revisar",
+]
 # `NombreColumna` vive en `comunes` (se re-exporta aquí: otros módulos lo importan de este).
 # `MayusculasLimpieza` la usan este módulo y `modelos/limpieza.py`, que importa de aquí
 # (también `NombreColumna`): si viviera en `limpieza.py`, cada uno importaría del otro.
@@ -143,6 +155,26 @@ class ConfiguracionLimpiar(BaseModel):
         return self
 
 
+class ConfiguracionRevisar(BaseModel):
+    columnas: list[ColumnaRevisionEntrada] = Field(max_length=500)
+    comparacion: ComparacionEntrada | None = None
+
+    @model_validator(mode="after")
+    def _se_puede_revisar(self) -> Self:
+        """Lo mismo que al lanzar la revisión, salvo que las columnas existan."""
+        columnas = [columna.a_revisar() for columna in self.columnas]
+        comparacion = self.comparacion.a_comparar() if self.comparacion else None
+        nombradas = [columna.nombre for columna in columnas]
+        nombradas += comparacion.columnas() if comparacion else []
+        try:
+            validar(columnas, comparacion, nombradas)
+        except ErrorAplicacion as error:
+            # Va dentro de otra frase: «(revisar: la columna…)».
+            mensaje = error.mensaje.rstrip(".")
+            raise ValueError(mensaje[0].lower() + mensaje[1:]) from error
+        return self
+
+
 class ArchivoConfiguracion(BaseModel):
     """El archivo entero. Lleva exactamente el objeto de su ``tarea``."""
 
@@ -159,6 +191,7 @@ class ArchivoConfiguracion(BaseModel):
     comparar: ConfiguracionComparar | None = None
     limpiar: ConfiguracionLimpiar | None = None
     reglas: ConfiguracionReglas | None = None
+    revisar: ConfiguracionRevisar | None = None
 
     @model_validator(mode="after")
     def _solo_su_tarea(self) -> Self:
