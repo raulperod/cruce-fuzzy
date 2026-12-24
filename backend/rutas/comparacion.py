@@ -162,7 +162,6 @@ def lanzar(
 ) -> RespuestaLanzamientoTarea:
     """Pone en cola la comparación y devuelve el identificador para seguirla."""
     original, nueva = _versiones(sesion)
-    exigir_fila_uno(original, nueva)
     if solicitud.columna_clave_original not in original.nombres_columnas:
         raise ColumnaInexistente(
             f"La columna '{solicitud.columna_clave_original}' no está en la versión original."
@@ -192,6 +191,7 @@ def lanzar(
             _leer(sesion, ORIGINAL), _leer(sesion, NUEVA), config, progreso=informar
         )
         resultado.huella = huella
+        resultado.cabeceras = (original.fila_cabecera, nueva.fila_cabecera)
         return resultado
 
     def cifras(resultado: ResultadoComparacion) -> dict[str, object]:
@@ -282,6 +282,7 @@ async def vista_previa(
                 _leer(sesion, NUEVA if anadidas else ORIGINAL),
                 pedidas,
                 "FILA_NUEVA" if anadidas else "FILA_ORIGINAL",
+                fila_cabecera=resultado.cabeceras[anadidas],
             )
         return RespuestaVistaPrevia(
             columnas=list(trozo.columns),
@@ -382,6 +383,7 @@ def marcado(
     """
     resultado = _resultado(sesion, id_tarea)
     nueva = sesion.archivo(NUEVA)
+    exigir_fila_uno(nueva)
     if nueva.extension != ".xlsx":
         raise ConfiguracionInvalida(
             "La versión nueva no es un libro de Excel (.xlsx): sólo se puede generar el informe."

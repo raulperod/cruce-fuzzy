@@ -58,7 +58,6 @@ from servicios.peso import (
 )
 from servicios.revision_archivo import (
     NIVEL_DE,
-    PRIMERA_FILA,
     TITULOS,
     ResultadoRevision,
     explicar,
@@ -131,7 +130,6 @@ def _celdas_de_la_copia(sesion: Sesion, archivo: ArchivoSesion) -> CeldasDeCopia
 def columnas(sesion: SesionActual) -> RespuestaColumnasRevision:
     """Las columnas del archivo, con lo que se propone revisar en cada una."""
     archivo = sesion.archivo(RANURA)
-    exigir_fila_uno(archivo)
     datos = _leer(sesion)
     propuestas, comparacion = proponer(datos)
     try:
@@ -188,7 +186,6 @@ def lanzar(
     huella = huella_parquets(sesion, (RANURA,))
     existentes = list(pl.read_parquet_schema(sesion.ruta_parquet(RANURA)))
     validar(pedidas, comparacion, existentes)
-    exigir_fila_uno(archivo)
     usadas = {columna.nombre for columna in pedidas if columna.pide_algo}
     usadas |= set(comparacion.columnas() if comparacion else [])
     en_orden = [nombre for nombre in existentes if nombre in usadas]
@@ -200,7 +197,9 @@ def lanzar(
             raise ResultadoCaducado(
                 "El archivo cambió mientras la revisión esperaba: vuelva a lanzarla."
             )
-        resultado = revisar(datos, pedidas, comparacion, hoy, progreso=informar)
+        resultado = revisar(
+            datos, pedidas, comparacion, hoy, progreso=informar, fila_cabecera=archivo.fila_cabecera
+        )
         resultado.huella = huella
         return resultado
 
@@ -315,7 +314,7 @@ def problemas(
         total=filtrados.height,
         filas=[
             ProblemaSalida(
-                fila=fila + PRIMERA_FILA,
+                fila=fila + resultado.primera_fila,
                 columna=columna,
                 otra_columna=otra,
                 valor=valor,
@@ -352,6 +351,8 @@ def generar_salida(
     base = Path(archivo.nombre_mostrado).stem[:60] or "archivo"
     total = resultado.problemas.height
     de_la_lista = min(total, ajustes.max_filas_excel) * _COLUMNAS_DE_LA_LISTA
+    if solicitud.formato == "copia":
+        exigir_fila_uno(archivo)
     copia = _celdas_de_la_copia(sesion, archivo) if solicitud.formato == "copia" else None
     if copia is None:
         max_filas, cifra = ajustes.max_filas_excel, de_la_lista

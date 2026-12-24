@@ -170,10 +170,12 @@ def tabla_depurada(originales: pl.DataFrame, depuracion: Depuracion) -> pl.DataF
     return originales.filter(depuracion.tabla.get_column("conserva"))
 
 
-def tabla_quitadas(originales: pl.DataFrame, depuracion: Depuracion) -> pl.DataFrame:
+def tabla_quitadas(
+    originales: pl.DataFrame, depuracion: Depuracion, *, fila_cabecera: int = 1
+) -> pl.DataFrame:
     """Las filas quitadas, cada una con cuáles se conservaron en su lugar."""
-    # La fila 1 de Excel es la cabecera: la primera de datos es la 2.
-    numero = pl.col("fila").cast(pl.Int64) + 2
+    # Como la numera Excel: los datos empiezan debajo de los nombres de las columnas.
+    numero = pl.col("fila").cast(pl.Int64) + fila_cabecera + 1
     conservadas = (
         depuracion.tabla.filter(pl.col("grupo").is_not_null() & pl.col("conserva"))
         .group_by("grupo")

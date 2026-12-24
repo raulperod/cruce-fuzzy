@@ -435,7 +435,9 @@ def nombre_anadida(columna: str, originales: pl.DataFrame) -> str:
     return columna
 
 
-def construir_salida(originales: pl.DataFrame, filas: pl.DataFrame) -> pl.DataFrame:
+def construir_salida(
+    originales: pl.DataFrame, filas: pl.DataFrame, *, fila_cabecera: int = 1
+) -> pl.DataFrame:
     """Antepone a las columnas originales las del resultado.
 
     ``originales`` ya viene con las mismas filas y en el mismo orden que
@@ -447,7 +449,9 @@ def construir_salida(originales: pl.DataFrame, filas: pl.DataFrame) -> pl.DataFr
         pl.col("grupo").alias(nombre_anadida("GRUPO", originales)),
         pl.col("parecido").alias(nombre_anadida("PARECIDO", originales)),
         pl.when(pl.col("revisar")).then(pl.lit("sí")).alias(nombre_anadida("REVISAR", originales)),
-        # La fila 1 de Excel es la cabecera: la primera de datos es la 2.
-        (pl.col("fila").cast(pl.Int64) + 2).alias(nombre_anadida("FILA_ORIGINAL", originales)),
+        # Como la numera Excel: los datos empiezan debajo de los nombres de las columnas.
+        (pl.col("fila").cast(pl.Int64) + fila_cabecera + 1).alias(
+            nombre_anadida("FILA_ORIGINAL", originales)
+        ),
     )
     return anadidas.hstack(originales)

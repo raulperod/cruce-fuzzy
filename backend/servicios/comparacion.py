@@ -147,6 +147,9 @@ class ResultadoComparacion:
     # Con qué archivos se calculó: si se vuelve a subir una versión, el
     # resultado ya no vale (lo pone y lo comprueba la ruta).
     huella: tuple[Any, ...] = ()
+    # En qué fila están los nombres en la original y en la nueva, para numerar las filas
+    # como se ven en Excel (lo pone la ruta).
+    cabeceras: tuple[int, int] = (1, 1)
 
 
 _ESQUEMA_CAMBIOS = {
@@ -359,9 +362,6 @@ def comparar_versiones(
 # Clave propuesta, tablas para la vista previa y el informe
 # ---------------------------------------------------------------------------
 
-# Excel numera desde 1 y la fila 1 es la cabecera.
-_DESPLAZAMIENTO_FILA = 2
-
 _NOMBRE_INCIDENCIA = {
     "CLAVE_VACIA": "clave vacía",
     INCIDENCIA_CLAVE_REPETIDA_ORIGINAL: "clave repetida",
@@ -433,12 +433,14 @@ def tabla_cambios(resultado: ResultadoComparacion, columna: str | None = None) -
         pl.col("tipo").alias("TIPO"),
         pl.col("antes").alias("ANTES"),
         pl.col("despues").alias("DESPUES"),
-        (pl.col("fila_original") + _DESPLAZAMIENTO_FILA).alias("FILA_ORIGINAL"),
-        (pl.col("fila_nueva") + _DESPLAZAMIENTO_FILA).alias("FILA_NUEVA"),
+        (pl.col("fila_original") + resultado.cabeceras[0] + 1).alias("FILA_ORIGINAL"),
+        (pl.col("fila_nueva") + resultado.cabeceras[1] + 1).alias("FILA_NUEVA"),
     )
 
 
-def tabla_filas(datos: pl.DataFrame, filas: list[int], nombre_fila: str) -> pl.DataFrame:
+def tabla_filas(
+    datos: pl.DataFrame, filas: list[int], nombre_fila: str, *, fila_cabecera: int = 1
+) -> pl.DataFrame:
     """Filas completas de una versión, con su número de fila de Excel delante.
 
     Si el archivo ya tenía una columna con ese nombre, la añadida lleva
@@ -446,7 +448,7 @@ def tabla_filas(datos: pl.DataFrame, filas: list[int], nombre_fila: str) -> pl.D
     """
     nombre = nombre_anadida(nombre_fila, datos)
     indices = pl.Series(filas, dtype=pl.Int64)
-    numeros = pl.DataFrame({nombre: indices + _DESPLAZAMIENTO_FILA})
+    numeros = pl.DataFrame({nombre: indices + fila_cabecera + 1})
     return numeros.hstack(datos[indices] if filas else datos.clear())
 
 
@@ -503,15 +505,24 @@ def hojas_del_informe(
     if cambios.height:
         hojas.append(("Cambios", cambios))
     if resultado.filas_anadidas:
-        hojas.append(("Añadidas", tabla_filas(nueva, resultado.filas_anadidas, "FILA_NUEVA")))
+        anadidas = tabla_filas(
+            nueva, resultado.filas_anadidas, "FILA_NUEVA", fila_cabecera=resultado.cabeceras[1]
+        )
+        hojas.append(("Añadidas", anadidas))
     if resultado.filas_quitadas:
-        hojas.append(("Quitadas", tabla_filas(original, resultado.filas_quitadas, "FILA_ORIGINAL")))
+        quitadas = tabla_filas(
+            original,
+            resultado.filas_quitadas,
+            "FILA_ORIGINAL",
+            fila_cabecera=resultado.cabeceras[0],
+        )
+        hojas.append(("Quitadas", quitadas))
     detalles = [
         (
             incidencia.origen,
             _NOMBRE_INCIDENCIA.get(incidencia.tipo, incidencia.tipo),
             detalle.clave,
-            detalle.fila + _DESPLAZAMIENTO_FILA,
+            detalle.fila + resultado.cabeceras[incidencia.origen == ORIGEN_NUEVA] + 1,
         )
         for incidencia in resultado.incidencias
         for detalle in incidencia.detalles

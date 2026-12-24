@@ -40,7 +40,6 @@ from rutas.dependencias import (
     Apuntador,
     ApuntadorActual,
     SesionActual,
-    exigir_fila_uno,
     lanzar_trabajo,
 )
 from rutas.generacion import (
@@ -177,7 +176,6 @@ async def lanzar(
 ) -> RespuestaLanzamientoDuplicados:
     """Pone en cola la búsqueda y devuelve el identificador para seguirla."""
     _columna_valida(sesion, solicitud.columna)
-    exigir_fila_uno(sesion.archivo(RANURA))
     columnas = [solicitud.columna]
     if solicitud.columna_exacta is not None:
         _columna_valida(sesion, solicitud.columna_exacta)
@@ -323,7 +321,11 @@ async def vista_previa(
                 ).item(0, "fila")
             )
         trozo = ordenadas.slice(solicitud.desplazamiento, solicitud.limite)
-        marco = construir_salida(_filas_del_archivo(sesion, trozo), trozo)
+        marco = construir_salida(
+            _filas_del_archivo(sesion, trozo),
+            trozo,
+            fila_cabecera=sesion.archivo(RANURA).fila_cabecera,
+        )
         # Otra vez, ya leído: pudo cambiar mientras tanto.
         _comprobar_archivo(sesion, resultado)
         detalles = depuracion.tabla[trozo.get_column("fila")]
@@ -385,7 +387,9 @@ def generar_salida(
 
     def generar(destino: Path) -> int:
         filas = filas_ordenadas(resultado.tabla, solo_duplicados=solicitud.filas == "duplicados")
-        marco = construir_salida(_filas_del_archivo(sesion, filas), filas)
+        marco = construir_salida(
+            _filas_del_archivo(sesion, filas), filas, fila_cabecera=archivo.fila_cabecera
+        )
         # La primera columna es la del grupo (GRUPO o GRUPO_DUP).
         escribir(
             marco,
@@ -441,11 +445,16 @@ def _generar_depurado(
         if solicitud.formato == "xlsx" and not solo_quitadas:
             hojas = [("Resultado", tabla_depurada(originales, depuracion))]
             if depuracion.quitadas:
-                hojas.append(("Quitadas", tabla_quitadas(originales, depuracion)))
+                quitadas = tabla_quitadas(
+                    originales, depuracion, fila_cabecera=archivo.fila_cabecera
+                )
+                hojas.append(("Quitadas", quitadas))
             escribir_libro_xlsx(hojas, destino, max_filas=ajustes.max_filas_excel)
             return depuracion.quedan
-        tabla = tabla_quitadas if solo_quitadas else tabla_depurada
-        marco = tabla(originales, depuracion)
+        if solo_quitadas:
+            marco = tabla_quitadas(originales, depuracion, fila_cabecera=archivo.fila_cabecera)
+        else:
+            marco = tabla_depurada(originales, depuracion)
         escribir(marco, destino, solicitud.formato, max_filas=ajustes.max_filas_excel)
         return marco.height
 

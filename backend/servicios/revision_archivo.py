@@ -35,8 +35,6 @@ Progreso = Callable[[str, int, int], None]
 
 # Hasta cuántas filas se nombran al decir dónde está repetido un valor.
 MAX_FILAS_NOMBRADAS = 20
-# La fila 1 de Excel es la cabecera.
-PRIMERA_FILA = 2
 _PASO_PROGRESO = 5_000
 
 # Cada motivo, con su nivel y lo que se le dice a la persona. ``{detalle}`` y ``{otra}`` se
@@ -146,12 +144,19 @@ class ResultadoRevision:
     # Cuántos hay de cada uno (columna, motivo, nivel, cuantos), contándolos todos.
     cuentas: pl.DataFrame
     filas_con_problema: int
+    # En qué fila del archivo están los nombres de las columnas.
+    fila_cabecera: int
     filas: int
     columnas: list[str]
     # Lo que no se pudo revisar, para la persona.
     avisos: list[str] = field(default_factory=list)
     # Qué archivo se revisó (``rutas.generacion.huella_parquets``).
     huella: tuple[object, ...] = ()
+
+    @property
+    def primera_fila(self) -> int:
+        """La primera de datos, como la numera Excel."""
+        return self.fila_cabecera + 1
 
     @property
     def total(self) -> int:
@@ -343,7 +348,7 @@ def _fechas(
     return pl.concat([ilegibles, malas])
 
 
-def _repetidas(valores: pl.DataFrame) -> pl.DataFrame:
+def _repetidas(valores: pl.DataFrame, primera_fila: int) -> pl.DataFrame:
     grupos = (
         valores.with_columns(pl.col("valor").str.to_uppercase())
         .group_by("valor")
@@ -360,7 +365,7 @@ def _repetidas(valores: pl.DataFrame) -> pl.DataFrame:
 
         def nombrar(otras: list[int], final: str = final) -> str:
             nombradas = otras[:MAX_FILAS_NOMBRADAS]
-            return ", ".join(str(otra + PRIMERA_FILA) for otra in nombradas) + final
+            return ", ".join(str(otra + primera_fila) for otra in nombradas) + final
 
         filas += grupo
         detalles += [nombrar([otra for otra in primeras if otra != fila]) for fila in primeras]
@@ -369,7 +374,9 @@ def _repetidas(valores: pl.DataFrame) -> pl.DataFrame:
     return _tabla(filas, ["repetida"] * len(filas), detalles)
 
 
-def _revisar_columna(serie: pl.Series, columna: ColumnaARevisar, hoy: dt.date) -> pl.DataFrame:
+def _revisar_columna(
+    serie: pl.Series, columna: ColumnaARevisar, hoy: dt.date, primera_fila: int
+) -> pl.DataFrame:
     vacias = sin_dato(serie)
     valores = (
         pl.DataFrame({"valor": a_texto(serie).str.strip_chars()})
@@ -394,7 +401,7 @@ def _revisar_columna(serie: pl.Series, columna: ColumnaARevisar, hoy: dt.date) -
         filas = vacias.arg_true().to_list()
         partes.append(_tabla(filas, ["vacia"] * len(filas), [""] * len(filas)))
     if columna.sin_repetir:
-        partes.append(_repetidas(valores))
+        partes.append(_repetidas(valores, primera_fila))
     return pl.concat(partes)
 
 
@@ -515,6 +522,8 @@ def revisar(
     comparacion: Comparacion | None,
     hoy: dt.date,
     progreso: Progreso | None = None,
+    *,
+    fila_cabecera: int = 1,
 ) -> ResultadoRevision:
     """Los problemas de ``datos``. ``hoy`` es la misma fecha para todo el archivo.
 
@@ -563,7 +572,8 @@ def revisar(
     for hechas, columna in enumerate(pedidas):
         if progreso is not None:
             progreso("revisando", hechas, len(pedidas))
-        agregar(_revisar_columna(datos.get_column(columna.nombre), columna, hoy), columna.nombre)
+        parte = _revisar_columna(datos.get_column(columna.nombre), columna, hoy, fila_cabecera + 1)
+        agregar(parte, columna.nombre)
     if comparacion is not None:
         if progreso is not None:
             progreso("comparando", 0, datos.height)
@@ -588,6 +598,7 @@ def revisar(
         problemas=problemas.drop("posicion"),
         cuentas=contados,
         filas_con_problema=con_problema.len(),
+        fila_cabecera=fila_cabecera,
         filas=datos.height,
         columnas=[columna.nombre for columna in pedidas],
         avisos=avisos,
@@ -815,7 +826,7 @@ def tablas_del_informe(
     """Las hojas «Problemas» (los ``max_filas`` primeros) y «Resumen de la revisión»."""
     problemas = resultado.problemas.head(max_filas)
     tabla = problemas.select(
-        (pl.col("fila").cast(pl.Int64) + PRIMERA_FILA).alias("FILA"),
+        (pl.col("fila").cast(pl.Int64) + resultado.primera_fila).alias("FILA"),
         pl.col("columna").alias("COLUMNA"),
         valores_de(datos, problemas).alias("VALOR"),
         pl.col("nivel").replace_strict(NIVELES, return_dtype=pl.String).alias("NIVEL"),
