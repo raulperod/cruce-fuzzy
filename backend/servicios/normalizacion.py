@@ -237,14 +237,30 @@ def clave_exacta(serie: pl.Series) -> pl.Series:
     if serie.dtype != pl.String or len(texto) == 0:
         return texto.fill_null("").str.to_lowercase()
     minusculas = texto.str.to_lowercase()
-    relleno = (
+    fechas = _fechas_por_valor(texto)
+    return pl.select(
+        pl.when(_es_relleno(minusculas))
+        .then(pl.lit(""))
+        .when(fechas.is_not_null())
+        .then(_fecha_a_texto(fechas))
+        .otherwise(minusculas)
+    ).to_series()
+
+
+def _es_relleno(minusculas: pl.Series) -> pl.Series:
+    """Lo que se escribe para decir que no hay dato, y la celda vacía."""
+    return (
         minusculas.is_in(_RELLENOS)
         | minusculas.str.contains(_FECHA_DE_CEROS)
         | minusculas.str.contains(_SOLO_RAYAS_O_PUNTOS)
     )
-    if minusculas.str.contains(":", literal=True).any():
+
+
+def _fechas_por_valor(texto: pl.Series) -> pl.Series:
+    """Cada texto como fecha, con todos los formatos de la columna exacta; nulo si no lo es."""
+    if texto.str.contains(":", literal=True).any():
         fechas = _leer_fechas(
-            minusculas.str.replace(_MANANA_O_TARDE, " ${1}m").str.to_uppercase(),
+            texto.str.to_lowercase().str.replace(_MANANA_O_TARDE, " ${1}m").str.to_uppercase(),
             _MAS_FORMATOS_FECHA_HORA,
         )
     else:
@@ -252,13 +268,22 @@ def clave_exacta(serie: pl.Series) -> pl.Series:
     # Con el año de una o dos cifras no se sabe en qué extremo está: «05-03-12» y
     # «12/03/05» se leerían como la misma fecha, y son dos.
     con_ano_entero = (fechas.dt.year() >= 1000).fill_null(False)
-    return pl.select(
-        pl.when(relleno)
-        .then(pl.lit(""))
-        .when(con_ano_entero)
-        .then(_fecha_a_texto(fechas))
-        .otherwise(minusculas)
-    ).to_series()
+    return pl.select(pl.when(con_ano_entero).then(fechas)).to_series()
+
+
+def sin_dato(serie: pl.Series) -> pl.Series:
+    """Qué celdas no tienen dato, con el criterio de ``clave_exacta`` y sin leer fechas."""
+    texto = a_texto_canonico(serie).fill_null("")
+    return _es_relleno(texto.str.to_lowercase()) if serie.dtype == pl.String else texto == ""
+
+
+def fechas_de(serie: pl.Series) -> pl.Series:
+    """Cada valor como fecha con hora, leído como en ``clave_exacta``; nulo si no lo es."""
+    if serie.dtype == pl.Date or isinstance(serie.dtype, pl.Datetime):
+        return serie.cast(pl.Datetime("us"))
+    if serie.dtype != pl.String or len(serie) == 0:
+        return pl.Series(serie.name, [None] * len(serie), dtype=pl.Datetime("us"))
+    return _fechas_por_valor(serie.fill_null("").str.strip_chars())
 
 
 def texto_para_mostrar(serie: pl.Series) -> pl.Series:

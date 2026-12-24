@@ -422,6 +422,11 @@ def filas_ordenadas(
     return tabla.sort(["grupo", "fila"], nulls_last=True)
 
 
+def nombre_anadida(columna: str, originales: pl.DataFrame) -> str:
+    """El de una columna que se añade: con ``_DUP`` si el archivo ya tenía una así."""
+    return f"{columna}_DUP" if columna in originales.columns else columna
+
+
 def construir_salida(originales: pl.DataFrame, filas: pl.DataFrame) -> pl.DataFrame:
     """Antepone a las columnas originales las del resultado.
 
@@ -430,14 +435,11 @@ def construir_salida(originales: pl.DataFrame, filas: pl.DataFrame) -> pl.DataFr
     añadida lleva ``_DUP`` y la original no se toca.
     """
 
-    def nombre(columna: str) -> str:
-        return f"{columna}_DUP" if columna in originales.columns else columna
-
     anadidas = filas.select(
-        pl.col("grupo").alias(nombre("GRUPO")),
-        pl.col("parecido").alias(nombre("PARECIDO")),
-        pl.when(pl.col("revisar")).then(pl.lit("sí")).alias(nombre("REVISAR")),
+        pl.col("grupo").alias(nombre_anadida("GRUPO", originales)),
+        pl.col("parecido").alias(nombre_anadida("PARECIDO", originales)),
+        pl.when(pl.col("revisar")).then(pl.lit("sí")).alias(nombre_anadida("REVISAR", originales)),
         # La fila 1 de Excel es la cabecera: la primera de datos es la 2.
-        (pl.col("fila").cast(pl.Int64) + 2).alias(nombre("FILA_ORIGINAL")),
+        (pl.col("fila").cast(pl.Int64) + 2).alias(nombre_anadida("FILA_ORIGINAL", originales)),
     )
     return anadidas.hstack(originales)

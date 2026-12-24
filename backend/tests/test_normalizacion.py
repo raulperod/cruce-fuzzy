@@ -12,8 +12,10 @@ from servicios.normalizacion import (
     OpcionesNormalizacion,
     a_texto,
     clave_exacta,
+    fechas_de,
     normalizar_serie,
     normalizar_texto,
+    sin_dato,
 )
 
 TODO = OpcionesNormalizacion()
@@ -237,3 +239,46 @@ def test_clave_exacta_conserva_la_hora() -> None:
 
 def test_clave_exacta_con_hora_y_ano_corto_sigue_siendo_texto() -> None:
     assert clave_exacta(pl.Series(["05/03/80 00:00"])).to_list() == ["05/03/80 00:00"]
+
+
+@pytest.mark.parametrize(
+    "serie",
+    [
+        pl.Series(["Ana", " ", "S/D", "n/a", "-", "00/00/0000", "0", "NA", None, "05/03/1980"]),
+        pl.Series([1, None, 0]),
+        pl.Series([1.0, float("nan"), None]),
+        pl.Series([dt.date(1980, 3, 5), None]),
+        pl.Series([dt.datetime(1980, 3, 5, 8), None]),
+        pl.Series([True, None]),
+        pl.Series([None, None]),
+        pl.Series([], dtype=pl.String),
+    ],
+)
+def test_sin_dato_es_lo_mismo_que_en_la_columna_exacta(serie: pl.Series) -> None:
+    assert sin_dato(serie).to_list() == (clave_exacta(serie) == "").to_list()
+
+
+def test_fechas_de_valor_a_valor() -> None:
+    marzo = dt.datetime(1980, 3, 5)
+    escritas = [
+        "05/03/1980",
+        "1980-03-05 00:00:00",
+        "05/03/1980 14:30",
+        "05/03/1980 02:30 p. m.",
+        "05/03/80",
+        "S/D",
+        "31/02/1980",
+        None,
+    ]
+    tarde = marzo.replace(hour=14, minute=30)
+    assert fechas_de(pl.Series(escritas)).to_list() == [marzo, marzo, tarde, tarde] + [None] * 4
+
+
+def test_fechas_de_otros_tipos() -> None:
+    assert fechas_de(pl.Series([dt.date(1980, 3, 5), None])).to_list() == [
+        dt.datetime(1980, 3, 5),
+        None,
+    ]
+    assert fechas_de(pl.Series([1980, 2001])).to_list() == [None, None]
+    assert fechas_de(pl.Series([None, None])).to_list() == [None, None]
+    assert fechas_de(pl.Series([dt.time(8)])).to_list() == [None]
