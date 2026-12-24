@@ -42,7 +42,7 @@ explica en la vista previa por qué una fila no cruzó. Sin columna exacta se si
 
 ---
 
-### Tarea 1: `clave_exacta`
+### Task 1: `clave_exacta`
 
 **Archivos:** `backend/servicios/normalizacion.py`; pruebas en `backend/tests/test_normalizacion.py`.
 
@@ -89,7 +89,7 @@ def test_clave_exacta_vacia() -> None:
 
 ---
 
-### Tarea 2: el motor
+### Task 2: el motor
 
 **Archivos:** `backend/servicios/cruce_fuzzy.py`, `backend/servicios/duplicados.py`; pruebas en
 `backend/tests/test_cruce_fuzzy.py`.
@@ -182,7 +182,7 @@ orden = np.lexsort((primera, codigo[primera]))   # dentro del dato, por primera 
 
 ---
 
-### Tarea 3: lanzar el cruce
+### Task 3: lanzar el cruce
 
 **Archivos:** `backend/servicios/cruce_fuzzy.py`, `backend/modelos/cruce.py`, `backend/rutas/cruce.py`;
 pruebas en `backend/tests/test_cruce_fuzzy.py`, `backend/tests/test_api.py` y
@@ -229,7 +229,7 @@ Mensajes, todos `ConfiguracionInvalida` (400):
 
 ---
 
-### Tarea 4: el motivo en la vista previa
+### Task 4: el motivo en la vista previa
 
 **Archivos:** `backend/servicios/cruce_fuzzy.py`, `backend/modelos/salida.py`, `backend/rutas/salida.py`;
 pruebas en `backend/tests/test_cruce_fuzzy.py` y `backend/tests/test_api.py`.
@@ -281,7 +281,7 @@ def test_motivo_sin_cruce(...) -> None:
 
 ---
 
-### Tarea 5: configuraciones guardadas
+### Task 5: configuraciones guardadas
 
 **Archivos:** `backend/modelos/configuracion.py`, `backend/servicios/configuraciones.py`; pruebas en
 `backend/tests/test_configuraciones.py` y `backend/tests/test_api_configuracion.py`.
@@ -306,7 +306,7 @@ def test_motivo_sin_cruce(...) -> None:
 
 ---
 
-### Tarea 6: la interfaz
+### Task 6: la interfaz
 
 **Archivos:** `frontend/src/tipos/api.ts`, `frontend/src/tipos/configuracion.ts`,
 `frontend/src/estado/asistente.ts`, `frontend/src/pasos/{AsistenteCruce,Paso2Columnas,Paso3Similitud,Paso4Salida}.tsx`,
@@ -347,7 +347,7 @@ def test_motivo_sin_cruce(...) -> None:
 
 ---
 
-### Tarea 7: medir y documentar
+### Task 7: medir y documentar
 
 **Archivos:** `backend/tests/benchmark.py`, `README.md`, `docs/convenciones/{rendimiento,decisiones}.md`.
 

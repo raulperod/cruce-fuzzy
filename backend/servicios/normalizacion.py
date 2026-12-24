@@ -129,6 +129,23 @@ def _fecha_a_texto(serie: pl.Series) -> pl.Series:
 _FORMATOS_FECHA_HORA = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M:%S%.f")
 
 
+def _leer_fechas(texto: pl.Series) -> pl.Series:
+    """Cada texto leído como fecha en el primer formato que encaje; nulo si en ninguno.
+
+    Se conserva la hora: quitársela hacía que «2026-01-01 09:00:00» igualase a
+    una fecha sin hora (un cambio real oculto) y no a la misma con hora (un
+    cambio falso, que Consolidar habría escrito encima de la fecha).
+    """
+    candidatas = [
+        texto.str.to_date(formato, strict=False).cast(pl.Datetime("us"))
+        for formato in _FORMATOS_FECHA
+    ] + [
+        texto.str.to_datetime(formato, strict=False, time_unit="us")
+        for formato in _FORMATOS_FECHA_HORA
+    ]
+    return pl.select(pl.coalesce(candidatas)).to_series()
+
+
 def _texto_a_fecha(serie: pl.Series) -> pl.Series | None:
     """Intenta leer una columna de texto como fechas. None si no encaja.
 
@@ -140,17 +157,7 @@ def _texto_a_fecha(serie: pl.Series) -> pl.Series | None:
     texto = a_texto(serie).str.strip_chars()
     if not (texto != "").any():
         return None
-    # Se conserva la hora: quitársela hacía que «2026-01-01 09:00:00» igualase a
-    # una fecha sin hora (un cambio real oculto) y no a la misma con hora (un
-    # cambio falso, que Consolidar habría escrito encima de la fecha).
-    candidatas = [
-        texto.str.to_date(formato, strict=False).cast(pl.Datetime("us"))
-        for formato in _FORMATOS_FECHA
-    ] + [
-        texto.str.to_datetime(formato, strict=False, time_unit="us")
-        for formato in _FORMATOS_FECHA_HORA
-    ]
-    convertida = pl.select(pl.coalesce(candidatas)).to_series()
+    convertida = _leer_fechas(texto)
     if convertida.filter(texto != "").null_count() > 0:
         return None
     return _fecha_a_texto(convertida)
@@ -185,6 +192,25 @@ def a_texto_canonico(serie: pl.Series) -> pl.Series:
     if serie.dtype in (pl.Float32, pl.Float64):
         return _decimal_a_texto(serie)
     return a_texto(serie).str.strip_chars()
+
+
+def clave_exacta(serie: pl.Series) -> pl.Series:
+    """El valor con el que se compara una columna que tiene que coincidir exacta en
+    el cruce, sin nulos; «» es «sin dato».
+
+    Las fechas se leen valor a valor, no la columna entera como en ``canonizar_par``:
+    una sola celda «S/D» dejaría sin leer todas las demás y ninguna coincidiría con
+    las fechas de Excel del otro archivo. La ilegible se queda como texto.
+    """
+    texto = a_texto_canonico(serie)
+    if serie.dtype != pl.String or len(texto) == 0:
+        return texto.fill_null("").str.to_lowercase()
+    fechas = _leer_fechas(texto)
+    return pl.select(
+        pl.when(fechas.is_not_null())
+        .then(_fecha_a_texto(fechas))
+        .otherwise(texto.str.to_lowercase())
+    ).to_series()
 
 
 def texto_para_mostrar(serie: pl.Series) -> pl.Series:

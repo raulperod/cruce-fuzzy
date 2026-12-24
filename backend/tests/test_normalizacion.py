@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import datetime as dt
+from typing import Any
+
 import polars as pl
+import pytest
 
 from servicios.normalizacion import (
     OpcionesNormalizacion,
     a_texto,
+    clave_exacta,
     normalizar_serie,
     normalizar_texto,
 )
@@ -143,3 +148,34 @@ def test_decimal_entero_por_valor() -> None:
     assert canon_base[0] == canon_nueva[0]
     canon_base, canon_nueva = canonizar_par(pl.Series([100.0, 99.5]), pl.Series(["100", "99.5"]))
     assert canon_base.to_list() == canon_nueva.to_list()
+
+
+# --- El dato exacto del cruce: valor a valor ------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("valores", "esperado"),
+    [
+        ([dt.date(1980, 3, 5), None], ["1980-03-05", ""]),
+        (
+            [dt.datetime(1980, 3, 5), dt.datetime(1980, 3, 5, 9)],
+            ["1980-03-05", "1980-03-05 09:00:00"],
+        ),
+        (["05/03/1980", "1980-03-05", "05-03-1980", "1980-03-05 00:00:00"], ["1980-03-05"] * 4),
+        # Una celda ilegible no estropea las demás.
+        (["05/03/1980", "S/D", "30/02/1980"], ["1980-03-05", "s/d", "30/02/1980"]),
+        ([5.0, 5.5, None], ["5", "5.5", ""]),
+        (["  AbC ", "007", "   ", None, "Ñandú"], ["abc", "007", "", "", "ñandú"]),
+    ],
+)
+def test_clave_exacta(valores: list[Any], esperado: list[str]) -> None:
+    assert clave_exacta(pl.Series(valores)).to_list() == esperado
+
+
+def test_clave_exacta_no_adivina_el_siglo() -> None:
+    corta, igual, larga = clave_exacta(pl.Series(["05/03/80", "05/03/80", "05/03/1980"])).to_list()
+    assert corta == igual != larga
+
+
+def test_clave_exacta_vacia() -> None:
+    assert clave_exacta(pl.Series([], dtype=pl.String)).to_list() == []
