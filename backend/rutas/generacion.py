@@ -80,6 +80,7 @@ class ArchivoGenerado:
     # Lo que se decidió a mano y las filas quitadas al depurar: se apuntan al descargarlo.
     decisiones: int = 0
     quitadas: int = 0
+    aviso: str | None = None
 
 
 def progreso_de(tarea: Tarea) -> Progreso:
@@ -133,6 +134,7 @@ def lanzar_generacion(
     exclusiva: bool = False,
     decisiones: int = 0,
     quitadas: int = 0,
+    aviso: Callable[[], str | None] | None = None,
 ) -> RespuestaLanzamientoTarea:
     """Pone en cola la generación de un archivo de descarga.
 
@@ -161,7 +163,7 @@ def lanzar_generacion(
     (Cruzar) o grupos (Duplicados) decidió una persona, y ``quitadas``, las filas que no
     van en el archivo depurado, salen en los dos apuntes si hubo alguna. ``exclusiva``
     marca una copia grande con openpyxl (``servicios/peso.py``): nunca corre junto a otra
-    igual.
+    igual. ``aviso`` dice, al terminar, qué del original no lleva el archivo.
     """
     antes = tomar_huella(huella)
 
@@ -195,6 +197,7 @@ def lanzar_generacion(
             trabajo=trabajo,
             decisiones=decisiones,
             quitadas=quitadas,
+            aviso=aviso() if aviso is not None else None,
         )
 
     def cifras(generado: ArchivoGenerado) -> dict[str, object]:
@@ -393,6 +396,7 @@ def resultado_generacion(sesion: Sesion, id_generacion: str, trabajo: str) -> Re
         bytes=generado.bytes,
         filas=generado.filas,
         segundos=generado.segundos,
+        aviso=generado.aviso,
     )
 
 

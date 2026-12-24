@@ -96,6 +96,8 @@ class RespuestaSalida(BaseModel):
     bytes: int
     filas: int
     segundos: float
+    # Algo del archivo original que éste no lleva.
+    aviso: str | None = None
 
 
 class SolicitudCandidatos(SeleccionColumnas, ConDecisiones):

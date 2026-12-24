@@ -24,6 +24,7 @@ import PantallaEntrar, {
 } from "./acceso/PantallaEntrar";
 
 import Alerta from "./componentes/Alerta";
+import AvisoDescarga from "./componentes/AvisoDescarga";
 import Boton from "./componentes/Boton";
 import CargaDiferida from "./componentes/CargaDiferida";
 import Dialogo from "./componentes/Dialogo";
@@ -1018,6 +1019,7 @@ function Aplicacion({
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-5 pt-8 pb-10">
+        <AvisoDescarga />
         {avisoConexion && (
           <div className="desplegar mb-6">
             <Alerta

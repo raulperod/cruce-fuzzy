@@ -74,7 +74,6 @@ from rutas.dependencias import (
     Apuntador,
     ApuntadorActual,
     SesionActual,
-    exigir_fila_uno,
     lanzar_trabajo,
     nombres_para_apunte,
 )
@@ -106,6 +105,7 @@ from servicios.escritura_base import (
 )
 from servicios.escritura_reglas import NOMBRE_BASE_HOJA_LISTAS, posiciones_de_captura
 from servicios.generacion_salida import escribir_xlsx
+from servicios.imagenes import AVISO_DIBUJOS, aviso_de_dibujos, dibujos_que_se_pierden
 from servicios.lectura_archivos import describir_columnas, guardar_parquet, vista_previa
 from servicios.peso import (
     LIGERO,
@@ -124,8 +124,6 @@ registro = logging.getLogger("cruce_fuzzy.consolidacion")
 router = APIRouter(prefix="/sesion/{id_sesion}/consolidacion", tags=["consolidación"])
 
 RANURA_BASE = "base"
-# La cabecera ocupa la primera fila de la hoja, así que los datos empiezan en la 2.
-_PRIMERA_FILA_DATOS = 2
 
 
 # ---------------------------------------------------------------------------
@@ -161,19 +159,22 @@ def _aportaciones(sesion: Sesion, columna_clave: str, ranuras: list[str]) -> lis
                 nombre=info.nombre_mostrado,
                 datos=pl.read_parquet(sesion.ruta_parquet(ranura)),
                 columna_clave=columna_clave,
+                ranura=ranura,
             )
         )
     return aportaciones
 
 
-def _a_salida(cambio: Cambio, decisiones: dict[str, dict[str, Any]]) -> CambioSalida:
+def _a_salida(
+    cambio: Cambio, decisiones: dict[str, dict[str, Any]], fila_cabecera: int
+) -> CambioSalida:
     anterior = decisiones.get(cambio.identificador)
     return CambioSalida(
         decidido_en_version=anterior["version"] if anterior else None,
         decision_anterior=anterior["decision"] if anterior else None,
         identificador=cambio.identificador,
         # Se muestra el número de fila tal y como se ve en Excel.
-        fila_excel=cambio.fila_base + _PRIMERA_FILA_DATOS,
+        fila_excel=cambio.fila_base + fila_cabecera + 1,
         clave=cambio.clave,
         columna=cambio.columna,
         valor_actual=cambio.valor_actual,
@@ -303,6 +304,7 @@ _EN_CURSO = {
     "base": "Se está cargando otro archivo base",
     "hoja": "Se está cambiando la hoja del archivo base",
     "informe": "Se está calculando el informe de cambios",
+    "devuelto": "Se está volviendo a leer un archivo devuelto",
 }
 
 
@@ -462,23 +464,7 @@ async def subir_aportacion(
     except BaseException:
         retirar_archivo(sesion, info)
         raise
-    avisos = list(info.avisos)
-    if huella in estado.huellas:
-        avisos.append(
-            f"Este archivo ya se aplicó en la versión {estado.huellas[huella]}. Lo que "
-            "entonces se decidió aparecerá desmarcado en el informe."
-        )
-    repetido = next(
-        (
-            sesion.archivos[r].nombre_mostrado
-            for r, h in estado.huellas_ronda.items()
-            if h == huella
-        ),
-        None,
-    )
-    if repetido is not None:
-        avisos.append(f"Ya cargó un archivo idéntico en esta ronda: {repetido}.")
-    info.avisos = tuple(avisos)
+    info.avisos += _avisos_de_repetido(sesion, ranura, huella)
 
     try:
         with estado.cerrojo:
@@ -511,6 +497,61 @@ async def subir_aportacion(
         )
         raise
     return a_modelo(info)
+
+
+def _avisos_de_repetido(sesion: Sesion, ranura: str, huella: str) -> tuple[str, ...]:
+    """Si el mismo archivo ya se aplicó, o ya está en la ronda con otra ranura."""
+    estado = sesion.consolidacion
+    avisos = []
+    if huella in estado.huellas:
+        avisos.append(
+            f"Este archivo ya se aplicó en la versión {estado.huellas[huella]}. Lo que "
+            "entonces se decidió aparecerá desmarcado en el informe."
+        )
+    repetido = next(
+        (
+            sesion.archivos[otra].nombre_mostrado
+            for otra, suya in list(estado.huellas_ronda.items())
+            if suya == huella and otra != ranura
+        ),
+        None,
+    )
+    if repetido is not None:
+        avisos.append(f"Ya cargó un archivo idéntico en esta ronda: {repetido}.")
+    return tuple(avisos)
+
+
+def _devuelto(sesion: Sesion, ranura: str) -> Any:
+    if ranura not in sesion.consolidacion.aportaciones:
+        raise RecursoNoEncontrado("Ese archivo no está cargado en esta sesión.")
+    return sesion.archivo(ranura)
+
+
+@router.post("/aportaciones/{ranura}/hoja", response_model=InfoArchivo)
+async def cambiar_hoja_aportacion(
+    sesion: SesionActual, ranura: str, solicitud: SolicitudHoja
+) -> InfoArchivo:
+    """Relee un devuelto con otra hoja u otra fila de nombres, y descarta el informe.
+
+    Con otra operación en curso, 409: aplicar y el informe leen los devueltos. Si no se
+    puede leer así, sigue como estaba.
+    """
+    _ocupar(sesion, "devuelto")
+    try:
+        actual = _devuelto(sesion, ranura)
+        info = await asyncio.to_thread(releer, sesion, actual, solicitud)
+        estado = sesion.consolidacion
+        info.avisos += _avisos_de_repetido(sesion, ranura, estado.huellas_ronda.get(ranura, ""))
+        estado.informe = None
+    finally:
+        _liberar(sesion, "devuelto")
+    return a_modelo(info)
+
+
+@router.get("/aportaciones/{ranura}/primeras-filas", response_model=RespuestaPrimerasFilas)
+def ver_primeras_filas_aportacion(sesion: SesionActual, ranura: str) -> RespuestaPrimerasFilas:
+    """Las primeras filas de un devuelto sin interpretar, para elegir la de los nombres."""
+    return responder_primeras_filas(sesion, _devuelto(sesion, ranura))
 
 
 def _comprobar_tope_devueltos(sesion: Sesion) -> None:
@@ -591,7 +632,9 @@ async def _calcular_ocupada(sesion: Sesion, solicitud: SolicitudInforme) -> Resu
     # publica (no los incluye a todos) y aplicar no podría saber cuáles leyó.
     estado = sesion.consolidacion
     ranuras = list(estado.aportaciones)
-    exigir_fila_uno(_base(sesion), *[sesion.archivo(ranura) for ranura in ranuras])
+    # Cada fila se numera como en su archivo: el base (sin ranura) y cada devuelto.
+    cabeceras: dict[str | None, int] = {None: _base(sesion).fila_cabecera}
+    cabeceras |= {ranura: sesion.archivo(ranura).fila_cabecera for ranura in ranuras}
 
     def trabajo() -> Informe:
         return calcular_informe(
@@ -628,7 +671,9 @@ async def _calcular_ocupada(sesion: Sesion, solicitud: SolicitudInforme) -> Resu
                 cantidad=i.cantidad,
                 detalle=i.detalle,
                 detalles=[
-                    DetalleIncidenciaSalida(fila_excel=d.fila + _PRIMERA_FILA_DATOS, clave=d.clave)
+                    DetalleIncidenciaSalida(
+                        fila_excel=d.fila + cabeceras[i.ranura] + 1, clave=d.clave
+                    )
                     for d in i.detalles
                 ],
             )
@@ -648,8 +693,10 @@ def pagina(sesion: SesionActual, solicitud: SolicitudPagina) -> PaginaCambios:
 
     recorte = cambios[solicitud.desplazamiento : solicitud.desplazamiento + solicitud.limite]
     decisiones = sesion.consolidacion.decisiones
+    fila_cabecera = _base(sesion).fila_cabecera
     return PaginaCambios(
-        cambios=[_a_salida(cambio, decisiones) for cambio in recorte], total=len(cambios)
+        cambios=[_a_salida(cambio, decisiones, fila_cabecera) for cambio in recorte],
+        total=len(cambios),
     )
 
 
@@ -982,7 +1029,10 @@ def _reescribir_base(sesion: Sesion, info_base: Any, cambios: list[Cambio]) -> N
         info_base.nombres_columnas,
         cambios,
         provisional,
+        fila_cabecera=info_base.fila_cabecera,
     )
+    if dibujos_que_se_pierden(actual):
+        info_base.perdio_dibujos = True
     os.replace(provisional, actual)
 
 
@@ -995,10 +1045,11 @@ def _huella_base(sesion: Sesion) -> tuple[object, ...]:
     """Qué base hay ahora: su versión y sus dos archivos (aplicar, deshacer o subir
     otro base reescriben los dos y cambian la versión o el tamaño)."""
     info_base = _base(sesion)
-    if sesion.consolidacion.en_curso not in (None, "informe"):
+    if sesion.consolidacion.en_curso not in (None, "informe", "devuelto"):
         # A mitad de un aplicar (o de deshacer, de cargar otro base o de cambiar su
         # hoja), la versión y los dos archivos no cuadran entre sí: ``tomar_huella`` lo
-        # cuenta como cambiado. Calcular el informe sólo lee el base: no cuenta.
+        # cuenta como cambiado. Calcular el informe sólo lee el base, y releer un
+        # devuelto no lo toca: no cuentan.
         raise ConsolidacionEnCurso("Se está cambiando el archivo base.")
     huella: list[object] = [sesion.consolidacion.version]
     rutas = (sesion.ruta_parquet(RANURA_BASE), sesion.ruta_origen(RANURA_BASE, info_base.extension))
@@ -1062,6 +1113,7 @@ def descargar_base(
         ),
         peso=peso,
         cifra=celdas,
+        aviso=lambda: AVISO_DIBUJOS if conserva_formato and info_base.perdio_dibujos else None,
     )
 
 
@@ -1084,6 +1136,7 @@ class _ResultadoSeparar:
     nombre_zip: str
     tamano: int
     grupos: list[GrupoSalida]
+    aviso: str | None
 
 
 def _empaquetar_zip(generados: list[ArchivoGenerado], destino_zip: Path) -> list[GrupoSalida]:
@@ -1256,6 +1309,11 @@ def separar(
             nombre_zip=f"{raiz}_separado.zip",
             tamano=destino_zip.stat().st_size,
             grupos=grupos_salida,
+            aviso=aviso_de_dibujos(
+                sesion.ruta_origen(RANURA_BASE, info_base.extension),
+                info_base.hoja_activa,
+                info_base.fila_cabecera,
+            ),
         )
 
     def cifras(resultado: _ResultadoSeparar) -> dict[str, object]:
@@ -1337,4 +1395,5 @@ def resultado_separar(sesion: SesionActual, id_tarea: str) -> RespuestaSeparar:
         nombre_archivo=resultado.nombre_zip,
         bytes=resultado.tamano,
         grupos=resultado.grupos,
+        aviso=resultado.aviso,
     )

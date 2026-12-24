@@ -216,6 +216,8 @@ export interface RespuestaSalida {
   bytes: number;
   filas: number;
   segundos: number;
+  /** Algo del archivo original que éste no lleva. */
+  aviso: string | null;
 }
 
 export interface InfoAlgoritmo {

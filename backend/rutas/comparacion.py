@@ -52,6 +52,7 @@ from servicios.comparacion import (
 from servicios.consolidacion import OpcionesClave
 from servicios.escritura_base import escribir_version_marcada
 from servicios.generacion_salida import escribir_libro_xlsx
+from servicios.imagenes import aviso_de_dibujos
 from servicios.peso import (
     LIGERO,
     celdas_de_la_copia,
@@ -75,6 +76,7 @@ class _Marcado:
     ruta: Path
     nombre: str
     bytes: int
+    aviso: str | None
 
 
 def _versiones(sesion: Sesion) -> tuple[ArchivoSesion, ArchivoSesion]:
@@ -413,7 +415,12 @@ def marcado(
             progreso=informar,
             fila_cabecera=nueva.fila_cabecera,
         )
-        return _Marcado(ruta=destino, nombre=nombre, bytes=destino.stat().st_size)
+        return _Marcado(
+            ruta=destino,
+            nombre=nombre,
+            bytes=destino.stat().st_size,
+            aviso=aviso_de_dibujos(sesion.ruta_origen(NUEVA, nueva.extension)),
+        )
 
     # «formato» distingue la copia marcada de la comparación en el registro.
     tarea = lanzar_trabajo(
@@ -459,4 +466,5 @@ def resultado_marcado(sesion: SesionActual, id_tarea: str) -> RespuestaSalida:
         bytes=generado.bytes,
         filas=0,
         segundos=0,
+        aviso=generado.aviso,
     )

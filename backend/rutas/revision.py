@@ -46,6 +46,7 @@ from rutas.generacion import (
 )
 from servicios.escritura_base import escribir_revision_marcada
 from servicios.generacion_salida import escribir_libro_xlsx
+from servicios.imagenes import aviso_de_dibujos
 from servicios.normalizacion import sin_dato, texto_para_mostrar
 from servicios.peso import (
     LIGERO,
@@ -395,6 +396,11 @@ def generar_salida(
         peso=peso_xlsx(cifra) if copia is None else peso_openpyxl(cifra),
         cifra=cifra,
         exclusiva=copia is not None and es_exclusiva(cifra),
+        aviso=lambda: (
+            aviso_de_dibujos(sesion.ruta_origen(RANURA, archivo.extension))
+            if copia is not None
+            else None
+        ),
     )
 
 

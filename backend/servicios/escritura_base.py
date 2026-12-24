@@ -34,6 +34,7 @@ from errores import ArchivoCorrupto, ConfiguracionInvalida
 from modelos.reglas import OpcionesReglas
 from servicios.comentarios_hilo import leer_hilos, restaurar_hilos
 from servicios.consolidacion import Cambio, GrupoSeparado
+from servicios.imagenes import copiar_imagenes
 from servicios.lectura_archivos import sanear_cabeceras
 from servicios.vinculos_externos import leer_vinculos, restaurar_vinculos
 
@@ -50,7 +51,10 @@ def _abrir_libro(ruta: Path) -> Any:
     archivo, ni reparándolo (comprobado con Excel de escritorio el 8-11-2026). Del 7
     al 8-11 se quitaban, para que la copia no llevara la ruta del otro libro ni sus
     valores en caché, y las copias de libros con vínculos salían rotas. La copia los
-    lleva igual que el original que se subió."""
+    lleva igual que el original que se subió.
+
+    Las imágenes, como dice ``servicios/imagenes.py``, que al importarse cambia cómo las
+    lee openpyxl."""
     from openpyxl import load_workbook
 
     with warnings.catch_warnings():
@@ -838,7 +842,8 @@ def separar_por_columna(
     conserva son las celdas combinadas de los datos.
 
     Con los nombres más abajo de la fila 1, cada archivo lleva también las filas de
-    encima (un título, un corte), con sus altos y sus celdas combinadas.
+    encima (un título, un corte), con sus altos y sus celdas combinadas. Las imágenes
+    ancladas hasta los nombres van a todos los archivos; las de los datos, a ninguno.
 
     Devuelve un ``ArchivoGenerado`` por grupo, cada uno en su propio archivo
     temporal dentro de ``directorio_salida``; quien llama decide cómo
@@ -950,6 +955,7 @@ def separar_por_columna(
                 hoja.row_dimensions[numero].height = alto
             for rango in combinadas:
                 hoja.merge_cells(rango)
+            copiar_imagenes(hoja_origen, hoja, fila_cabecera)
             for fila_destino, fila_indice in enumerate(grupo.filas, start=primera):
                 for columna, celda in enumerate(filas_datos[fila_indice], start=1):
                     _copiar_celda(celda, hoja.cell(row=fila_destino, column=columna), estilos)

@@ -60,6 +60,7 @@ from rutas.dependencias import (
 from rutas.generacion import lanzar_generacion, progreso_generacion, resultado_generacion
 from servicios.escritura_base import escribir_union_con_formato
 from servicios.generacion_salida import escribir
+from servicios.imagenes import aviso_de_dibujos
 from servicios.peso import (
     LIGERO,
     CeldasDeCopia,
@@ -85,6 +86,7 @@ class _ConFormato:
     ruta: Path
     nombre: str
     bytes: int
+    aviso: str | None
 
 
 # ---------------------------------------------------------------------------
@@ -530,7 +532,12 @@ def con_formato(
             progreso=informar,
             fila_cabecera=primero.fila_cabecera,
         )
-        return _ConFormato(ruta=destino, nombre=nombre, bytes=destino.stat().st_size)
+        return _ConFormato(
+            ruta=destino,
+            nombre=nombre,
+            bytes=destino.stat().st_size,
+            aviso=aviso_de_dibujos(sesion.ruta_origen(primero.ranura, primero.extension)),
+        )
 
     # «formato» distingue la copia con formato de la unión de datos en el registro.
     tarea = lanzar_trabajo(
@@ -577,4 +584,5 @@ def resultado_formato(sesion: SesionActual, id_tarea: str) -> RespuestaSalida:
         bytes=generado.bytes,
         filas=0,
         segundos=0,
+        aviso=generado.aviso,
     )

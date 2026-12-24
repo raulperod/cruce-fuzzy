@@ -75,6 +75,8 @@ class ArchivoSesion:
     extension: str = ""
     # La fila de los nombres de las columnas (desde 1); los datos empiezan en la siguiente.
     fila_cabecera: int = 1
+    # Al consolidar se reescribió, y tenía dibujos que la copia no conserva.
+    perdio_dibujos: bool = False
 
     @property
     def nombres_columnas(self) -> list[str]:

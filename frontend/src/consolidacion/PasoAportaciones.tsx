@@ -2,10 +2,12 @@ import { FileSpreadsheet, X } from "lucide-react";
 import { useState } from "react";
 
 import Alerta from "../componentes/Alerta";
+import FilaNombres from "../componentes/FilaNombres";
 import ZonaCarga from "../componentes/ZonaCarga";
 import type { AccionConsolidar, EstadoConsolidar } from "../estado/consolidacion";
 import { ErrorApi, apiConsolidacion, comprobarTamano } from "../servicios/api";
 import { bytes, numero } from "../servicios/formato";
+import type { CambioHoja } from "../tipos/api";
 
 interface Props {
   estado: EstadoConsolidar;
@@ -38,6 +40,26 @@ export default function PasoAportaciones({ estado, despachar, asegurarSesion }: 
       });
     } finally {
       setCargando((cuantos) => cuantos - 1);
+    }
+  }
+
+  // El devuelto que se está releyendo con otra hoja u otra fila de nombres.
+  const [releyendo, setReleyendo] = useState<string | null>(null);
+
+  async function cambiarHoja(ranura: string, cambio: CambioHoja) {
+    setReleyendo(ranura);
+    try {
+      const sesion = await asegurarSesion();
+      await apiConsolidacion.cambiarHojaAportacion(sesion, ranura, cambio);
+      const actual = await apiConsolidacion.estado(sesion);
+      despachar({ tipo: "aportaciones", valor: actual.aportaciones });
+    } catch (error) {
+      despachar({
+        tipo: "error",
+        valor: error instanceof ErrorApi ? error.message : "No se pudo volver a leer el archivo.",
+      });
+    } finally {
+      setReleyendo(null);
     }
   }
 
@@ -99,7 +121,7 @@ export default function PasoAportaciones({ estado, despachar, asegurarSesion }: 
                     <p className="pie">
                       {numero(archivo.filas)} filas · {archivo.columnas.length} columnas ·{" "}
                       {bytes(archivo.tamano_bytes)}
-                      {archivo.hoja_activa && ` · hoja «${archivo.hoja_activa}»`}
+                      {archivo.hojas.length === 1 && ` · hoja «${archivo.hoja_activa}»`}
                       {comunes > 0 && ` · ${comunes} columnas con el mismo nombre que la base`}
                     </p>
                     {archivo.avisos.map((aviso) => (
@@ -116,6 +138,38 @@ export default function PasoAportaciones({ estado, despachar, asegurarSesion }: 
                   >
                     <X size={16} />
                   </button>
+                  <div className="flex w-full min-w-0 flex-col gap-2 pl-11">
+                    {archivo.hojas.length > 1 && (
+                      <label className="flex items-center gap-2 text-sm">
+                        <span className="text-tenue">Hoja</span>
+                        <select
+                          className="rounded-(--radius-control) border border-borde bg-elevada px-3 py-1.5 text-sm font-medium disabled:text-tenue"
+                          value={archivo.hoja_activa ?? ""}
+                          disabled={releyendo !== null}
+                          onChange={(evento) =>
+                            cambiarHoja(archivo.ranura, { hoja: evento.target.value })
+                          }
+                        >
+                          {archivo.hojas.map((hoja) => (
+                            <option key={hoja} value={hoja}>
+                              {hoja}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <FilaNombres
+                      info={archivo}
+                      cargando={releyendo !== null}
+                      pedir={async () =>
+                        apiConsolidacion.primerasFilasAportacion(
+                          await asegurarSesion(),
+                          archivo.ranura,
+                        )
+                      }
+                      onUsar={(fila) => cambiarHoja(archivo.ranura, { fila_cabecera: fila })}
+                    />
+                  </div>
                 </li>
               );
             })}

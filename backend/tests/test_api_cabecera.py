@@ -420,3 +420,256 @@ def test_limpiar_un_csv(cliente: TestClient, sesion: str, tmp_path: Path) -> Non
     assert respuesta.status_code == 202, respuesta.text
     contenido = descargar_hecho(cliente, sesion, base, respuesta.json()["id_tarea"])
     assert contenido.decode("cp1252") == "PADRÓN\r\n\r\nCLAVE,NOMBRE,CP\r\nA1,ana paz,1\r\n"
+
+
+# --- Dibujos que la copia no conserva ----------------------------------------------------
+
+AVISO = "Este libro tiene dibujos que la copia no conserva."
+
+
+def con_dibujo(ruta: Path, *, se_conserva: bool) -> Path:
+    """Un libro con título y un logotipo; dañado, si no se tiene que conservar."""
+    from tests.test_imagenes import cambiar, con_imagenes, imagen
+
+    con_imagenes(ruta, B1=imagen())
+    if not se_conserva:
+        cambiar(ruta, "xl/media/image1.png", lambda _: b"x")
+    return ruta
+
+
+@pytest.mark.parametrize("se_conserva", [True, False])
+def test_se_avisa_de_los_dibujos_que_se_pierden(
+    cliente: TestClient, sesion: str, tmp_path: Path, se_conserva: bool
+) -> None:
+    from tests.test_api_comparacion import subir as subir_version
+
+    ruta = con_dibujo(tmp_path / "a.xlsx", se_conserva=se_conserva)
+    esperado = None if se_conserva else AVISO
+    base = f"/api/sesion/{sesion}"
+    subir(cliente, sesion, ruta)
+    subir_version(cliente, sesion, "b", ruta)
+    for destino in ("consolidacion/base", "union/archivos", "union/archivos"):
+        with ruta.open("rb") as archivo:
+            cliente.post(f"{base}/{destino}", files={"archivo": (ruta.name, archivo)})
+    avisos = {}
+
+    def al_terminar(nombre: str, url: str, id_tarea: str) -> None:
+        esperar(cliente, f"{url}/{id_tarea}")
+        avisos[nombre] = cliente.get(f"{url}/{id_tarea}/resultado").json()["aviso"]
+
+    for formato in ("copia", "datos"):
+        pedido = {"columnas": [{"nombre": "ESTATUS"}], "formato": formato}
+        lanzada = cliente.post(f"{base}/limpieza", json=pedido).json()["id_tarea"]
+        al_terminar(f"limpiar {formato}", f"{base}/limpieza", lanzada)
+    claves = {"columna_clave_original": "RESPONSABLE", "columna_clave_nueva": "RESPONSABLE"}
+    url = lanzar(cliente, f"{base}/comparacion", claves)
+    marcado = cliente.post(f"{url}/marcado").json()["id_tarea"]
+    al_terminar("comparar", f"{base}/comparacion/marcado", marcado)
+    revision = {"columnas": [{"nombre": "RESPONSABLE", "obligatoria": True}]}
+    url = lanzar(cliente, f"{base}/revision", revision)
+    for formato in ("copia", "lista"):
+        salida = generar_descarga(cliente, f"{url}/salida", {"formato": formato})
+        avisos[f"revisar {formato}"] = salida["aviso"]
+    reglas = {
+        "reglas": [{"clase": "valores", "columna": "AREA", "tipo": "lista", "valores": ["SUR"]}]
+    }
+    avisos["reglas"] = generar_descarga(cliente, f"{base}/reglas/generar", reglas)["aviso"]
+    url = lanzar(cliente, f"{base}/union", {})
+    unido = cliente.post(f"{url}/formato").json()["id_tarea"]
+    al_terminar("unir", f"{base}/union/formato", unido)
+    separado = cliente.post(f"{base}/consolidacion/separar", json={"columnas": ["AREA"]}).json()
+    al_terminar("separar", f"{base}/consolidacion/separar", separado["id_tarea"])
+
+    solo_datos = {"limpiar datos", "revisar lista"}
+    assert avisos == {nombre: None if nombre in solo_datos else esperado for nombre in avisos}
+    assert len(avisos) == 8
+
+
+# --- Consolidar --------------------------------------------------------------------------
+
+
+def _subir_a(cliente: TestClient, url: str, ruta: Path) -> Any:
+    with ruta.open("rb") as archivo:
+        respuesta = cliente.post(url, files={"archivo": (ruta.name, archivo)})
+    assert respuesta.status_code == 200, respuesta.text
+    return respuesta.json()
+
+
+INFORME = {
+    "columna_clave_base": "CLAVE",
+    "columna_clave_aportacion": "CLAVE",
+    "parejas": [{"destino": "CIUDAD", "origen": "CIUDAD"}],
+}
+
+
+def test_consolidar_una_ronda_entera(cliente: TestClient, sesion: str, tmp_path: Path) -> None:
+    """Separar un base con título, llenar lo separado, devolverlo, aplicar y deshacer."""
+    from tests.test_escritura_cabecera import encima
+    from tests.test_escritura_cabecera import libro as libro_con_titulo
+
+    ruta = libro_con_titulo(tmp_path / "base.xlsx", 3)
+    antes = encima(load_workbook(ruta)["Datos"])
+    url = f"/api/sesion/{sesion}/consolidacion"
+    assert _subir_a(cliente, f"{url}/base", ruta)["fila_cabecera"] == 4
+    separado = cliente.post(f"{url}/separar", json={"columnas": ["AREA"]}).json()["id_tarea"]
+    contenido = descargar_hecho(cliente, sesion, f"{url}/separar", separado)
+    with zipfile.ZipFile(io.BytesIO(contenido)) as paquete:
+        libros = [load_workbook(io.BytesIO(paquete.read(n))) for n in sorted(paquete.namelist())]
+
+    informe = {
+        **INFORME,
+        "columna_clave_base": "RESPONSABLE",
+        "columna_clave_aportacion": "RESPONSABLE",
+        "parejas": [{"destino": "ESTATUS", "origen": "ESTATUS"}],
+    }
+    # Dos rondas, para escribir también sobre la versión que dejó la primera.
+    for version, (libro, clave, fila) in enumerate(
+        zip(libros, ("ana", "eva"), (5, 6), strict=True), start=1
+    ):
+        libro["Datos"]["B5"] = "Revisado"
+        lleno = tmp_path / f"lleno{version}.xlsx"
+        libro.save(lleno)
+        assert _subir_a(cliente, f"{url}/aportaciones", lleno)["fila_cabecera"] == 4
+        assert cliente.post(f"{url}/informe", json=informe).json()["total_cambios"] == 1
+        (cambio,) = cliente.post(f"{url}/informe/pagina", json={}).json()["cambios"]
+        assert (cambio["fila_excel"], cambio["clave"]) == (fila, clave)
+        aplicado = cliente.post(f"{url}/aplicar", json={})
+        assert aplicado.json()["version"] == version, aplicado.text
+
+    def descargada() -> Any:
+        contenido = bajar(cliente, sesion, f"{url}/descarga", {"modo": "formato"})
+        return load_workbook(io.BytesIO(contenido))["Datos"]
+
+    hoja = descargada()
+    assert [hoja.cell(row=f, column=2).value for f in (4, 5, 6, 7)] == [
+        "ESTATUS",
+        "Revisado",
+        "Revisado",
+        "Abierto",
+    ]
+    assert encima(hoja) == antes
+    assert cliente.post(f"{url}/deshacer").status_code == 200
+    hoja = descargada()
+    assert [hoja.cell(row=f, column=2).value for f in (5, 6)] == ["Revisado", "Cerrado"]
+    assert encima(hoja) == antes
+
+
+def _con_devuelto(cliente: TestClient, sesion: str, tmp_path: Path, filas: Any) -> tuple[str, str]:
+    """Un base con 3 filas encima y un devuelto con 1. Devuelve la dirección y la ranura."""
+    url = f"/api/sesion/{sesion}/consolidacion"
+    base = crear_xlsx(tmp_path / "base.xlsx", {"Datos": con_titulo(TABLA)})
+    _subir_a(cliente, f"{url}/base", base)
+    lleno = crear_xlsx(tmp_path / "lleno.xlsx", {"Datos": con_titulo(filas, 1)})
+    return url, _subir_a(cliente, f"{url}/aportaciones", lleno)["ranura"]
+
+
+def test_cada_incidencia_con_las_filas_de_su_archivo(
+    cliente: TestClient, sesion: str, tmp_path: Path
+) -> None:
+    filas = [TABLA[0], ["A1", "x", "Este"], ["A9", "x", "y"], ["A2", "x", "z"], ["A2", "x", "w"]]
+    url, _ = _con_devuelto(cliente, sesion, tmp_path, filas)
+    incidencias = cliente.post(f"{url}/informe", json=INFORME).json()["incidencias"]
+    numeros = {i["tipo"]: [d["fila_excel"] for d in i["detalles"]] for i in incidencias}
+    assert numeros == {"SIN_CORRESPONDENCIA": [4], "CLAVE_DUPLICADA_APORTACION": [5, 6]}
+
+
+def test_las_incidencias_del_base_llevan_sus_filas(
+    cliente: TestClient, sesion: str, tmp_path: Path
+) -> None:
+    url = f"/api/sesion/{sesion}/consolidacion"
+    repetida = [*TABLA, ["A2", "Otra", "Sur"]]
+    base = crear_xlsx(tmp_path / "base.xlsx", {"Datos": con_titulo(repetida)})
+    _subir_a(cliente, f"{url}/base", base)
+    _subir_a(cliente, f"{url}/aportaciones", crear_xlsx(tmp_path / "b.xlsx", {"Datos": TABLA}))
+    incidencias = cliente.post(f"{url}/informe", json=INFORME).json()["incidencias"]
+    del_base = [i for i in incidencias if i["tipo"] == "CLAVE_DUPLICADA_BASE"]
+    assert [d["fila_excel"] for d in del_base[0]["detalles"]] == [6, 8]
+
+
+def test_cambiar_la_fila_de_un_devuelto(cliente: TestClient, sesion: str, tmp_path: Path) -> None:
+    url, ranura = _con_devuelto(cliente, sesion, tmp_path, TABLA)
+    suya = f"{url}/aportaciones/{ranura}"
+    assert cliente.post(f"{url}/informe", json=INFORME).status_code == 200
+    assert cliente.get(f"{suya}/primeras-filas").json()["filas"][1] == TABLA[0]
+
+    # Una que no vale: sigue como estaba, con su informe.
+    assert cliente.post(f"{suya}/hoja", json={"fila_cabecera": 25}).status_code == 400
+    estado = cliente.get(url).json()
+    assert estado["hay_informe"] is True
+    assert estado["aportaciones"][0]["fila_cabecera"] == 2
+
+    info = cliente.post(f"{suya}/hoja", json={"fila_cabecera": 3}).json()
+    assert (info["ranura"], info["fila_cabecera"], info["filas"]) == (ranura, 3, 2)
+    estado = cliente.get(url).json()
+    assert estado["hay_informe"] is False
+    assert [a["ranura"] for a in estado["aportaciones"]] == [ranura]
+    # Sigue sabiéndose qué archivo es: subirlo otra vez se avisa.
+    otra = _subir_a(cliente, f"{url}/aportaciones", tmp_path / "lleno.xlsx")
+    assert any("idéntico" in aviso for aviso in otra["avisos"])
+    # Y releer el repetido no pierde ese aviso.
+    releido = cliente.post(
+        f"{url}/aportaciones/{otra['ranura']}/hoja", json={"fila_cabecera": 2}
+    ).json()
+    assert any("idéntico" in aviso for aviso in releido["avisos"])
+
+
+def test_un_devuelto_no_se_relee_durante_otra_operacion(
+    cliente: TestClient, sesion: str, tmp_path: Path
+) -> None:
+    url, ranura = _con_devuelto(cliente, sesion, tmp_path, TABLA)
+    estado = gestor.obtener(sesion).consolidacion
+    for en_curso in ("aplicar", "informe", "deshacer"):
+        estado.en_curso = en_curso
+        cambio = cliente.post(f"{url}/aportaciones/{ranura}/hoja", json={"fila_cabecera": 3})
+        assert cambio.status_code == 409
+        assert cambio.json()["error"]["codigo"] == "CONSOLIDACION_EN_CURSO"
+    estado.en_curso = None
+    for ajena in ("base", "a", "ap_nada"):
+        direccion = f"{url}/aportaciones/{ajena}"
+        assert cliente.get(f"{direccion}/primeras-filas").status_code == 404
+        cambio = cliente.post(f"{direccion}/hoja", json={"fila_cabecera": 1})
+        assert cambio.status_code == 404
+    assert estado.en_curso is None
+
+
+def test_aplicar_no_escribe_con_los_nombres_en_otra_fila(
+    cliente: TestClient, sesion: str, tmp_path: Path
+) -> None:
+    filas = [TABLA[0], ["A1", "x", "Este"]]
+    url, _ = _con_devuelto(cliente, sesion, tmp_path, filas)
+    assert cliente.post(f"{url}/informe", json=INFORME).status_code == 200
+    origen = gestor.obtener(sesion).ruta_origen("base", ".xlsx")
+    libro = load_workbook(origen)
+    libro["Datos"].insert_rows(1)
+    libro.save(origen)
+    antes = origen.read_bytes()
+    respuesta = cliente.post(f"{url}/aplicar", json={})
+    assert respuesta.status_code == 400
+    assert origen.read_bytes() == antes
+    assert cliente.get(url).json()["version"] == 0
+
+
+def test_consolidar_avisa_de_los_dibujos_que_perdio_al_aplicar(
+    cliente: TestClient, sesion: str, tmp_path: Path
+) -> None:
+    url = f"/api/sesion/{sesion}/consolidacion"
+    _subir_a(cliente, f"{url}/base", con_dibujo(tmp_path / "base.xlsx", se_conserva=False))
+    informe = {
+        **INFORME,
+        "columna_clave_base": "RESPONSABLE",
+        "parejas": [{"destino": "ESTATUS", "origen": "CIUDAD"}],
+    }
+
+    def aviso(modo: str) -> Any:
+        return generar_descarga(cliente, f"{url}/descarga", {"modo": modo})["aviso"]
+
+    # Sin aplicar nada es el mismo archivo: no perdió nada.
+    assert aviso("formato") is None
+    # A la segunda ronda el libro ya no los tiene, pero le siguen faltando.
+    for clave in ("ana", "eva"):
+        filas = [["CLAVE", "CIUDAD", "X"], [clave, f"Otro {clave}", "1"]]
+        lleno = crear_xlsx(tmp_path / f"{clave}.xlsx", {"Datos": filas})
+        _subir_a(cliente, f"{url}/aportaciones", lleno)
+        assert cliente.post(f"{url}/informe", json=informe).json()["total_cambios"] == 1
+        assert cliente.post(f"{url}/aplicar", json={}).status_code == 200
+        assert (aviso("formato"), aviso("datos")) == (AVISO, None)

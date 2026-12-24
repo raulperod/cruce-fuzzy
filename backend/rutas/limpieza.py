@@ -38,6 +38,7 @@ from modelos.limpieza import (
 from rutas.dependencias import ApuntadorActual, SesionActual, lanzar_trabajo
 from servicios.escritura_base import escribir_limpieza
 from servicios.generacion_salida import escribir_csv_limpio, escribir_xlsx
+from servicios.imagenes import aviso_de_dibujos
 from servicios.limpieza import (
     ColumnaALimpiar,
     OpcionesLimpieza,
@@ -76,6 +77,7 @@ class _Limpiado:
     no_coinciden: int
     # Qué había en la ranura cuando se lanzó (véase ``_huella``).
     huella: tuple[object, ...]
+    aviso: str | None = None
 
 
 def _huella(sesion: Sesion) -> tuple[object, ...]:
@@ -324,6 +326,11 @@ async def lanzar(
             con_formula=con_formula,
             no_coinciden=no_coinciden,
             huella=huella,
+            aviso=(
+                aviso_de_dibujos(sesion.ruta_origen(RANURA, archivo.extension))
+                if con_openpyxl
+                else None
+            ),
         )
 
     def cifras(generado: _Limpiado) -> dict[str, object]:
@@ -415,4 +422,5 @@ def resultado(sesion: SesionActual, id_tarea: str) -> RespuestaResultadoLimpieza
         escritas=generado.escritas,
         con_formula=generado.con_formula,
         no_coinciden=generado.no_coinciden,
+        aviso=generado.aviso,
     )

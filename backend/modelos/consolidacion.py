@@ -236,3 +236,4 @@ class RespuestaSeparar(BaseModel):
     nombre_archivo: str
     bytes: int
     grupos: list[GrupoSalida]
+    aviso: str | None = None

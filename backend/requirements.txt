@@ -17,6 +17,9 @@ XlsxWriter==3.2.9        # genera archivos nuevos
 openpyxl==3.1.5          # reescribe el archivo base conservando su formato
 numpy==2.5.2
 
+# --- Imágenes de los libros (logotipos): sólo se comprueban, no se transforman ---
+Pillow==13.0.0
+
 # --- Similitud ---
 RapidFuzz==3.14.5
 

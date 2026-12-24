@@ -45,6 +45,7 @@ from servicios.escritura_reglas import (
     posiciones_de_captura,
 )
 from servicios.generacion_salida import escribir_xlsx
+from servicios.imagenes import aviso_de_dibujos
 from servicios.peso import (
     CeldasDeCopia,
     celdas_de_la_copia,
@@ -214,6 +215,7 @@ def generar(
         peso=peso_openpyxl(celdas),
         cifra=celdas,
         exclusiva=es_exclusiva(celdas),
+        aviso=lambda: aviso_de_dibujos(sesion.ruta_origen(RANURA, archivo.extension)),
     )
     registro.info(
         "reglas encoladas: %d filas, %d reglas, %d columnas, formato %s",

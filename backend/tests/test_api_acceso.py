@@ -403,6 +403,7 @@ def test_la_sesion_de_otra_persona_no_existe(
         otro_cliente.get(f"/api/sesion/{sesion}/archivos/a/primeras-filas"),
         otro_cliente.get(f"/api/sesion/{sesion}/consolidacion/base/primeras-filas"),
         otro_cliente.get(f"/api/sesion/{sesion}/union/archivos/u_x/primeras-filas"),
+        otro_cliente.get(f"/api/sesion/{sesion}/consolidacion/aportaciones/ap_x/primeras-filas"),
         otro_cliente.get(f"/api/sesion/{sesion}/revision/columnas"),
         otro_cliente.get(f"/api/sesion/{sesion}/revision/x/resumen"),
         otro_cliente.post(f"/api/sesion/{sesion}/revision/x/problemas", json={}),

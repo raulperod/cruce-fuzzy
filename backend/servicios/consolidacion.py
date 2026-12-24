@@ -98,6 +98,8 @@ class Aportacion:
     nombre: str
     datos: pl.DataFrame
     columna_clave: str
+    # Cuál es, para quien llama: dos pueden llamarse igual.
+    ranura: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -152,6 +154,8 @@ class Incidencia:
     detalle: str
     # Las primeras filas afectadas, acotadas por MAX_DETALLES_INCIDENCIA.
     detalles: tuple[DetalleIncidencia, ...] = ()
+    # La del archivo devuelto al que se refiere; sin ella, el base.
+    ranura: str | None = None
 
 
 @dataclass
@@ -418,6 +422,7 @@ def calcular_informe(
     emparejadas_total = 0
 
     for aportacion in aportaciones:
+        previas = len(incidencias)
         claves_nuevas = normalizar_clave(
             aportacion.datos.get_column(aportacion.columna_clave), opciones.clave
         )
@@ -449,6 +454,8 @@ def calcular_informe(
                     detalles=_detalles(sin_correspondencia),
                 )
             )
+        for incidencia in incidencias[previas:]:
+            incidencia.ranura = aportacion.ranura
         if emparejado.height == 0:
             continue
         emparejadas_total += emparejado.height

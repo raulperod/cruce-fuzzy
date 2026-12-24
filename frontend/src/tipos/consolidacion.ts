@@ -141,4 +141,5 @@ export interface RespuestaSeparar {
   nombre_archivo: string;
   bytes: number;
   grupos: GrupoSalida[];
+  aviso: string | null;
 }

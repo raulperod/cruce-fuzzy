@@ -396,7 +396,8 @@ export const api = {
 
   /** El archivo se sirve una sola vez y se borra; por eso se descarga al vuelo.
    *  Sirve para cualquier respuesta de descarga, no sólo la del cruce. */
-  descargar: (sesion: string, salida: { id_descarga: string; nombre_archivo: string }) => {
+  descargar: (sesion: string, salida: SalidaDescargable) => {
+    anunciarAviso(salida);
     const enlace = document.createElement("a");
     enlace.href = `${BASE}/sesion/${sesion}/descargas/${salida.id_descarga}`;
     enlace.download = salida.nombre_archivo;
@@ -415,10 +416,29 @@ export const api = {
    *  lanza un `ErrorApi` y quien llama no debe borrar nada. */
   descargarEntero: (
     sesion: string,
-    salida: { id_descarga: string; nombre_archivo: string },
-  ): Promise<void> =>
-    bajarEntero(`${BASE}/sesion/${sesion}/descargas/${salida.id_descarga}`, salida.nombre_archivo),
+    salida: SalidaDescargable,
+  ): Promise<void> => {
+    anunciarAviso(salida);
+    return bajarEntero(
+      `${BASE}/sesion/${sesion}/descargas/${salida.id_descarga}`,
+      salida.nombre_archivo,
+    );
+  },
 };
+
+interface SalidaDescargable {
+  id_descarga: string;
+  nombre_archivo: string;
+  aviso?: string | null;
+}
+
+/** El evento con el aviso de la última descarga, o nulo si no lleva: lo muestra
+ *  `AvisoDescarga` en cualquier paso, sin que cada uno tenga que acordarse. */
+export const EVENTO_AVISO_DESCARGA = "cruce:aviso-descarga";
+
+function anunciarAviso(salida: SalidaDescargable) {
+  window.dispatchEvent(new CustomEvent(EVENTO_AVISO_DESCARGA, { detail: salida.aviso ?? null }));
+}
 
 /** Pide un archivo con `fetch`, espera el cuerpo entero y sólo entonces lo
  *  entrega al navegador desde memoria (véase `api.descargarEntero`). Un error
@@ -505,6 +525,17 @@ export const apiConsolidacion = {
       body: cuerpo,
     });
   },
+
+  cambiarHojaAportacion: (sesion: string, ranura: string, cambio: CambioHoja) =>
+    peticion<InfoArchivo>(
+      `/sesion/${sesion}/consolidacion/aportaciones/${ranura}/hoja`,
+      json(cambio),
+    ),
+
+  primerasFilasAportacion: (sesion: string, ranura: string) =>
+    peticion<PrimerasFilas>(
+      `/sesion/${sesion}/consolidacion/aportaciones/${ranura}/primeras-filas`,
+    ),
 
   quitarAportacion: (sesion: string, ranura: string) =>
     peticion<void>(`/sesion/${sesion}/consolidacion/aportaciones/${ranura}`, {
