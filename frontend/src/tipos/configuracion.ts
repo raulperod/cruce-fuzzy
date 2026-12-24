@@ -1,6 +1,7 @@
 /** Espejo de `backend/modelos/configuracion.py`: el archivo de configuración
  *  guardada y la respuesta de «resolver». */
 
+import type { ReglaConservar } from "./duplicados";
 import type { Algoritmo, OpcionesNormalizacion } from "./api";
 import type { OpcionesClave, Pareja } from "./consolidacion";
 import type { OpcionesLimpieza } from "./limpieza";
@@ -48,6 +49,10 @@ export interface ConfiguracionDuplicados {
   columna: string;
   /** Sin ella, el campo no va en el archivo. */
   columna_exacta?: string;
+  /** Un archivo de configuración anterior no la lleva: «la más completa». */
+  regla?: ReglaConservar;
+  /** Sólo con «la más reciente». */
+  columna_fecha?: string;
   umbral: number;
   algoritmo: Algoritmo;
   normalizacion: OpcionesNormalizacion;

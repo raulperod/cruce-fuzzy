@@ -2,7 +2,14 @@
 
 import type { Algoritmo, InfoArchivo, OpcionesNormalizacion, Progreso } from "../tipos/api";
 import type { ColumnaResuelta, ConfiguracionEnUso } from "../tipos/configuracion";
-import type { FiltroDuplicados, ResumenDuplicados } from "../tipos/duplicados";
+import type {
+  DecisionGrupo,
+  Depuracion,
+  FilasSalida,
+  FiltroDuplicados,
+  ReglaConservar,
+  ResumenDuplicados,
+} from "../tipos/duplicados";
 import {
   exactasSinDecidir,
   fusionarResolucion,
@@ -22,6 +29,9 @@ export const PASOS: { numero: Paso; titulo: string }[] = [
 /** Campos de la configuración que hay que confirmar si llegan sugeridos. */
 export const CAMPOS_DUPLICADOS = ["columna", "columna_exacta"];
 
+/** Como el servidor, que es quien lo exige. */
+export const MAX_DECISIONES = 5000;
+
 export interface EstadoDuplicados {
   paso: Paso;
   sesion: string | null;
@@ -38,6 +48,15 @@ export interface EstadoDuplicados {
   aviso: string | null;
   resumen: ResumenDuplicados | null;
   filtro: FiltroDuplicados;
+  /** Qué fila se conserva en cada grupo, y según qué columna si es «la más reciente». */
+  regla: ReglaConservar;
+  columnaFecha: string | null;
+  /** Por qué se volvió a «la más completa» sin que nadie lo pidiera. */
+  avisoRegla: string | null;
+  /** Lo decidido a mano, un elemento por grupo. Es de este resultado: se va con él. */
+  decisiones: DecisionGrupo[];
+  formato: "xlsx" | "csv";
+  filasSalida: FilasSalida;
   /** El resultado actual ya se descargó: terminar no pierde nada. */
   descargado: boolean;
   configuracion: ConfiguracionEnUso | null;
@@ -65,6 +84,12 @@ export const estadoInicial: EstadoDuplicados = {
   aviso: null,
   resumen: null,
   filtro: "todos",
+  regla: "completa",
+  columnaFecha: null,
+  avisoRegla: null,
+  decisiones: [],
+  formato: "xlsx",
+  filasSalida: "duplicados",
   descargado: false,
   configuracion: null,
   error: null,
@@ -85,6 +110,10 @@ export type Accion =
   | { tipo: "tareaPerdida"; mensaje: string }
   | { tipo: "resumen"; valor: ResumenDuplicados }
   | { tipo: "filtro"; valor: FiltroDuplicados }
+  | { tipo: "regla"; valor: ReglaConservar; columnaFecha: string | null }
+  /** `idTarea`: sobre qué resultado se decidió; si ya es otro, no se guardan. */
+  | { tipo: "decisiones"; idTarea: string; valor: DecisionGrupo[] }
+  | { tipo: "salida"; formato: "xlsx" | "csv"; filas: FilasSalida }
   | { tipo: "descargado" }
   | {
       tipo: "configuracionCargada";
@@ -107,7 +136,17 @@ function sinResultado(): Partial<EstadoDuplicados> {
     aviso: null,
     resumen: null,
     filtro: "todos",
+    decisiones: [],
     descargado: false,
+  };
+}
+
+/** Sin su columna de fecha, «la más reciente» no se puede aplicar: se dice, no se calla. */
+function reglaSinColumna(columna: string): Partial<EstadoDuplicados> {
+  return {
+    regla: "completa",
+    columnaFecha: null,
+    avisoRegla: `Se pedía conservar la fila más reciente según «${columna}», y este archivo no tiene esa columna. Mientras no elija otra, se conserva la más completa.`,
   };
 }
 
@@ -124,6 +163,11 @@ export function reductor(estado: EstadoDuplicados, accion: Accion): EstadoDuplic
         configuracion: olvidarArchivo(estado.configuracion),
         columna: null,
         columnaExacta: null,
+        avisoRegla: null,
+        ...(accion.valor &&
+          estado.columnaFecha &&
+          !accion.valor.columnas.some((c) => c.nombre === estado.columnaFecha) &&
+          reglaSinColumna(estado.columnaFecha)),
         error: null,
       };
 
@@ -195,6 +239,30 @@ export function reductor(estado: EstadoDuplicados, accion: Accion): EstadoDuplic
     case "filtro":
       return { ...estado, filtro: accion.valor };
 
+    case "regla":
+      return {
+        ...estado,
+        regla: accion.valor,
+        columnaFecha: accion.columnaFecha,
+        avisoRegla: null,
+        descargado: false,
+        error: null,
+      };
+
+    case "decisiones":
+      if (accion.idTarea !== estado.idTarea) return estado;
+      return { ...estado, decisiones: accion.valor, descargado: false };
+
+    case "salida":
+      return {
+        ...estado,
+        formato: accion.formato,
+        // En Excel las quitadas van en su hoja, no en otro archivo.
+        filasSalida:
+          accion.formato === "xlsx" && accion.filas === "quitadas" ? "depurado" : accion.filas,
+        descargado: false,
+      };
+
     case "descargado":
       return { ...estado, descargado: true };
 
@@ -205,6 +273,7 @@ export function reductor(estado: EstadoDuplicados, accion: Accion): EstadoDuplic
         umbral: number;
         algoritmo: Algoritmo;
         normalizacion: OpcionesNormalizacion;
+        regla: ReglaConservar;
       };
       return {
         ...estado,
@@ -213,6 +282,10 @@ export function reductor(estado: EstadoDuplicados, accion: Accion): EstadoDuplic
         // Si la configuración lleva columna exacta, la pone al resolverse; si no, la
         // que hubiera exigiría algo que ella no pide.
         columnaExacta: null,
+        // «La más reciente» se pone al resolverse su columna.
+        regla: opciones.regla === "reciente" ? "completa" : opciones.regla,
+        columnaFecha: null,
+        avisoRegla: null,
         umbral: opciones.umbral,
         algoritmo: opciones.algoritmo,
         normalizacion: opciones.normalizacion,
@@ -237,6 +310,15 @@ export function reductor(estado: EstadoDuplicados, accion: Accion): EstadoDuplic
       // Si la comparada propuesta es la que ya estaba como exacta, la exacta
       // se quita: el servidor rechaza que sean la misma.
       if (siguiente.columnaExacta === siguiente.columna) siguiente.columnaExacta = null;
+      const fecha = aplicar.find((c) => c.campo === "columna_fecha");
+      if (fecha?.estado === "encontrada" && fecha.columna) {
+        siguiente.regla = "reciente";
+        siguiente.columnaFecha = fecha.columna;
+        siguiente.avisoRegla = null;
+      } else if (fecha) {
+        // Una que sólo se parece no se da por buena: de ella depende qué se quita.
+        Object.assign(siguiente, reglaSinColumna(fecha.guardada));
+      }
       return siguiente;
     }
 
@@ -252,6 +334,25 @@ export function reductor(estado: EstadoDuplicados, accion: Accion): EstadoDuplic
     case "error":
       return { ...estado, error: accion.valor };
   }
+}
+
+export function conDecision(lista: DecisionGrupo[], decision: DecisionGrupo): DecisionGrupo[] {
+  return [...sinDecision(lista, decision.grupo), decision];
+}
+
+export function sinDecision(lista: DecisionGrupo[], grupo: number): DecisionGrupo[] {
+  return lista.filter((decision) => decision.grupo !== grupo);
+}
+
+/** Lo que el servidor necesita para saber qué filas se conservan. */
+export function depuracionDe(
+  estado: Pick<EstadoDuplicados, "regla" | "columnaFecha" | "decisiones">,
+): Depuracion {
+  return {
+    regla: estado.regla,
+    columna_fecha: estado.columnaFecha,
+    decisiones: estado.decisiones,
+  };
 }
 
 /** La búsqueda está lanzada y todavía no terminó. Mientras tanto no se puede

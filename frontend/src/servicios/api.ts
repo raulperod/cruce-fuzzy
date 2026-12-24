@@ -66,11 +66,13 @@ import type {
   RespuestaRevisarReglas,
 } from "../tipos/reglas";
 import type {
+  Depuracion,
   FilasSalida,
   FiltroDuplicados,
   RespuestaLanzamientoDuplicados,
   ResumenDuplicados,
   SolicitudDuplicados,
+  VistaPreviaDuplicados,
 } from "../tipos/duplicados";
 
 const BASE = "/api";
@@ -562,9 +564,15 @@ export const apiDuplicados = {
   vistaPrevia: (
     sesion: string,
     tarea: string,
-    cuerpo: { filtro: FiltroDuplicados; limite: number; desplazamiento: number },
+    cuerpo: Depuracion & {
+      filtro: FiltroDuplicados;
+      limite: number;
+      desplazamiento: number;
+      /** Sólo este grupo, sin mirar el filtro. */
+      grupo?: number;
+    },
   ) =>
-    peticion<RespuestaVistaPrevia>(
+    peticion<VistaPreviaDuplicados>(
       `/sesion/${sesion}/duplicados/${tarea}/vista_previa`,
       json(cuerpo),
     ),
@@ -572,7 +580,7 @@ export const apiDuplicados = {
   generarSalida: (
     sesion: string,
     tarea: string,
-    cuerpo: { formato: "xlsx" | "csv"; filas: FilasSalida },
+    cuerpo: Depuracion & { formato: "xlsx" | "csv"; filas: FilasSalida },
   ) =>
     peticion<RespuestaLanzamientoTarea>(
       `/sesion/${sesion}/duplicados/${tarea}/salida`,

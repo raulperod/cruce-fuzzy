@@ -1,9 +1,10 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useCallback, useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import AvisoError from "../componentes/AvisoError";
 import Boton from "../componentes/Boton";
 import { CargarConfiguracion, FranjaConfiguracion } from "../componentes/Configuracion";
+import Dialogo from "../componentes/Dialogo";
 import IndicadorPasos from "../componentes/IndicadorPasos";
 import { useAvisarEnMarcha } from "../componentes/useSondeo";
 import {
@@ -14,6 +15,7 @@ import {
   useDireccionPaso,
 } from "../componentes/Pantalla";
 import {
+  type Accion,
   CAMPOS_DUPLICADOS,
   type EstadoDuplicados,
   PASOS,
@@ -48,11 +50,20 @@ interface Props {
   onInicio: () => void;
 }
 
+/** Cambiar algo de esto deja sin valor el resultado, y lo decidido a mano es de él. */
+const DESCARTAN = new Set<Accion["tipo"]>([
+  "columna",
+  "columnaExacta",
+  "umbral",
+  "algoritmo",
+  "normalizacion",
+]);
+
 const DESCRIPCIONES: Record<Paso, string> = {
   1: "Suba el archivo donde quiere buscar filas repetidas.",
   2: "Elija la columna que se compara por parecido y, si quiere, otra que deba coincidir exacta.",
   3: "Ajuste cuánto deben parecerse dos filas para considerarse posibles duplicados.",
-  4: "Revise los grupos encontrados y descargue el archivo para decidir en Excel qué hacer con cada uno.",
+  4: "Revise los grupos encontrados, elija qué fila se conserva en cada uno y descargue el archivo.",
 };
 
 export default function AsistenteDuplicados({
@@ -63,7 +74,7 @@ export default function AsistenteDuplicados({
   const [estado, despachar] = useReducer(
     reductor,
     estadoInicial,
-    (inicial) => leerGuardado<EstadoDuplicados>("duplicados") ?? inicial,
+    (inicial) => ({ ...inicial, ...leerGuardado<EstadoDuplicados>("duplicados") }),
   );
   const [ranura, setRanura] = useState<HTMLDivElement | null>(null);
   const direccion = useDireccionPaso(estado.paso);
@@ -76,6 +87,25 @@ export default function AsistenteDuplicados({
     if (!estado.sesion) despachar({ tipo: "sesion", valor: identificador });
     return identificador;
   }, [asegurarSesion, estado.sesion]);
+
+  // --- Decisiones tomadas a mano -----------------------------------------
+  const [porDescartar, setPorDescartar] = useState<(() => void)[]>([]);
+  const hayDecisiones = useRef(false);
+  hayDecisiones.current = estado.decisiones.length > 0;
+  /** Hace algo que descarta el resultado; si hay decisiones, pregunta antes. */
+  const descartando = useCallback((hacer: () => void) => {
+    if (hayDecisiones.current) setPorDescartar((espera) => [...espera, hacer]);
+    else hacer();
+  }, []);
+  // Siempre la misma función, como `despachar`: hay efectos en los pasos que dependen de
+  // ella, y con una nueva en cada dibujo pedirían lo mismo sin parar.
+  const despacharAjuste = useCallback(
+    (accion: Accion) => {
+      if (DESCARTAN.has(accion.tipo)) descartando(() => despachar(accion));
+      else despachar(accion);
+    },
+    [descartando],
+  );
 
   // --- Configuración guardada --------------------------------------------
   const [leyendoConfiguracion, setLeyendoConfiguracion] = useState(false);
@@ -185,15 +215,22 @@ export default function AsistenteDuplicados({
                 estado={estado}
                 despachar={despachar}
                 asegurarSesion={asegurarYGuardar}
+                descartando={descartando}
               />
               <CargarConfiguracion
-                onArchivo={cargarConfiguracion}
+                onArchivo={(archivo) => descartando(() => void cargarConfiguracion(archivo))}
                 cargando={leyendoConfiguracion}
               />
             </>
           )}
-          {estado.paso === 2 && <PasoColumnas estado={estado} despachar={despachar} />}
-          {estado.paso === 3 && <PasoSimilitud estado={estado} despachar={despachar} />}
+          {estado.paso === 2 && <PasoColumnas estado={estado} despachar={despacharAjuste} />}
+          {estado.paso === 3 && (
+            <PasoSimilitud
+              estado={estado}
+              despachar={despacharAjuste}
+              descartando={descartando}
+            />
+          )}
           {estado.paso === 4 && (
             <PasoResultado
               estado={estado}
@@ -203,6 +240,21 @@ export default function AsistenteDuplicados({
           )}
         </div>
       </RanuraAccion.Provider>
+
+      <Dialogo
+        abierto={porDescartar.length > 0}
+        destructivo
+        titulo={`¿Descartar ${plural(estado.decisiones.length, "grupo decidido", "grupos decididos")} a mano?`}
+        textoConfirmar="Continuar"
+        onCancelar={() => setPorDescartar([])}
+        onConfirmar={() => {
+          porDescartar.forEach((hacer) => hacer());
+          setPorDescartar([]);
+        }}
+      >
+        Lo que decidió es de este resultado, y al continuar se descarta. Si lo necesita,
+        descárguelo antes.
+      </Dialogo>
 
       <BarraAcciones
         ranura={setRanura}

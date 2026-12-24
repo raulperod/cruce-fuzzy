@@ -11,10 +11,12 @@ interface Props {
   estado: EstadoDuplicados;
   despachar: (accion: Accion) => void;
   asegurarSesion: () => Promise<string>;
+  /** Pregunta antes si se van a perder decisiones tomadas a mano. */
+  descartando: (hacer: () => void) => void;
 }
 
 /** Un solo archivo, en la ranura «a» de la sesión de esta tarea. */
-export default function PasoArchivo({ estado, despachar, asegurarSesion }: Props) {
+export default function PasoArchivo({ estado, despachar, asegurarSesion, descartando }: Props) {
   const [cargando, setCargando] = useState(false);
   const [aCambiar, setACambiar] = useState(false);
 
@@ -70,7 +72,7 @@ export default function PasoArchivo({ estado, despachar, asegurarSesion }: Props
         <ResumenArchivo
           info={estado.archivo}
           cargando={cargando}
-          onCambiarHoja={cambiarHoja}
+          onCambiarHoja={(hoja) => descartando(() => void cambiarHoja(hoja))}
           onQuitar={() =>
             // Cambiar el archivo tira el resultado: si lo hay, se pregunta.
             estado.resumen ? setACambiar(true) : despachar({ tipo: "archivo", valor: null })

@@ -14,9 +14,11 @@ import { ErrorApi, apiDuplicados } from "../servicios/api";
 interface Props {
   estado: EstadoDuplicados;
   despachar: (accion: Accion) => void;
+  /** Pregunta antes si se van a perder decisiones tomadas a mano. */
+  descartando: (hacer: () => void) => void;
 }
 
-export default function PasoSimilitud({ estado, despachar }: Props) {
+export default function PasoSimilitud({ estado, despachar, descartando }: Props) {
   const [lanzando, setLanzando] = useState(false);
   const [cancelando, setCancelando] = useState(false);
 
@@ -140,7 +142,7 @@ export default function PasoSimilitud({ estado, despachar }: Props) {
 
       <AccionPrincipal>
         <Boton
-          onClick={lanzar}
+          onClick={() => descartando(() => void lanzar())}
           cargando={lanzando}
           icono={estado.progreso?.estado === "error" ? <RotateCw size={15} /> : <Play size={15} />}
         >

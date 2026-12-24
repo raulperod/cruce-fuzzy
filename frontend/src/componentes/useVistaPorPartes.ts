@@ -106,5 +106,18 @@ export function useVistaPorPartes<T extends PaginaDeFilas>(
     });
   }, []);
 
-  return { datos: estado?.datos ?? null, alDia, verMas, puedeVerMas, pidiendo, reemplazar };
+  /** Cambia lo que ya se cargó, sin volver a pedir la lista. */
+  const actualizar = useCallback((cambio: (datos: T) => T) => {
+    setEstado((anterior) => anterior && { ...anterior, datos: cambio(anterior.datos) });
+  }, []);
+
+  return {
+    datos: estado?.datos ?? null,
+    alDia,
+    verMas,
+    puedeVerMas,
+    pidiendo,
+    reemplazar,
+    actualizar,
+  };
 }

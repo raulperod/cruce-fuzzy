@@ -20,6 +20,8 @@ interface Props {
    *  añadidas (grupo, parecido, revisar, fila) y las filas se sombrean un
    *  grupo sí y otro no, como en el archivo descargado. */
   agrupar?: boolean;
+  /** Una columna que no es del archivo, delante de las demás. */
+  delante?: { titulo: string; celda: (posicion: number) => ReactNode };
   /** Cambios de «Comparar dos versiones» (CLAVE, COLUMNA, TIPO, ANTES,
    *  DESPUES, FILA_ORIGINAL, FILA_NUEVA): antes y después van en una sola
    *  celda, «antes → después», y el tipo como etiqueta. */
@@ -111,6 +113,7 @@ export default function TablaVistaPrevia({
   onRevisar,
   vacio = "No hay filas que mostrar.",
   agrupar = false,
+  delante,
   cambios = false,
 }: Props) {
   if (!columnas.length || !filas.length) {
@@ -147,6 +150,14 @@ export default function TablaVistaPrevia({
       <table className="w-full border-collapse text-left text-[0.8125rem]">
         <thead>
           <tr>
+            {delante && (
+              <th
+                scope="col"
+                className="border-b border-borde bg-fondo/60 px-3 py-2 text-xs font-semibold whitespace-nowrap text-tenue"
+              >
+                {delante.titulo}
+              </th>
+            )}
             {orden.map((indice) => (
               <th
                 key={columnas[indice]}
@@ -178,6 +189,7 @@ export default function TablaVistaPrevia({
                 key={indiceFila}
                 className={`border-b border-borde transition-colors last:border-0 hover:bg-relleno/60 ${sombra[indiceFila] ? "bg-relleno/40" : ""}`}
               >
+                {delante && <td className="px-3 py-2">{delante.celda(indiceFila)}</td>}
                 {orden.map((indiceColumna) => {
                   const valor = fila[indiceColumna];
                   let contenido: ReactNode;

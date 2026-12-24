@@ -45,7 +45,11 @@ import {
 import type { EstadoAsistente } from "./estado/asistente";
 import type { EstadoConsolidar } from "./estado/consolidacion";
 import type { EstadoComparar } from "./estado/comparar";
-import type { EstadoDuplicados } from "./estado/duplicados";
+import {
+  type EstadoDuplicados,
+  depuracionDe,
+  estadoInicial as estadoInicialDuplicados,
+} from "./estado/duplicados";
 import type { EstadoLimpiar } from "./estado/limpiar";
 import type { EstadoReglas } from "./estado/reglas";
 import type { EstadoUnir } from "./estado/unir";
@@ -219,7 +223,9 @@ function trabajoPendiente(tarea: Tarea): Pendiente | null {
     };
   }
   if (tarea === "duplicados") {
-    const estado = leerGuardado<EstadoDuplicados>("duplicados");
+    const guardado = leerGuardado<EstadoDuplicados>("duplicados");
+    // Uno guardado por la versión anterior no trae lo de depurar.
+    const estado = guardado && { ...estadoInicialDuplicados, ...guardado };
     if (!estado?.resumen || estado.descargado || !estado.idTarea) return null;
     const idTarea = estado.idTarea;
     return {
@@ -228,8 +234,9 @@ function trabajoPendiente(tarea: Tarea): Pendiente | null {
         return esperarGeneracion(
           () =>
             apiDuplicados.generarSalida(sesion, idTarea, {
-              formato: "xlsx",
-              filas: "duplicados",
+              ...depuracionDe(estado),
+              formato: estado.formato,
+              filas: estado.filasSalida,
             }),
           (generacion) => apiDuplicados.progresoSalida(sesion, idTarea, generacion),
           (generacion) => apiDuplicados.resultadoSalida(sesion, idTarea, generacion),
