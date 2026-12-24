@@ -210,7 +210,11 @@ export function reductor(estado: EstadoAsistente, accion: Accion): EstadoAsisten
       };
       return {
         ...estado,
+        ...sinResultado(),
         configuracion: accion.valor,
+        // Si la configuración lleva columnas exactas, las pone al resolverse; si no,
+        // las que hubiera exigirían algo que ella no pide.
+        columnasExactas: { a: null, b: null },
         umbral: opciones.umbral,
         algoritmo: opciones.algoritmo,
         normalizacion: opciones.normalizacion,

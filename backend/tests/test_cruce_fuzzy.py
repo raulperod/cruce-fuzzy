@@ -535,3 +535,20 @@ def test_motivo_sin_cruce(
     motivo: str | None,
 ) -> None:
     assert motivo_sin_cruce(clave_a, clave_b, puntuacion, 85, desplazada) == motivo
+
+
+def test_el_mejor_candidato_no_llega_al_umbral_por_redondeo() -> None:
+    """Revisión final: 84,6 se mostraba como 85 y pasaba por alcanzar un umbral de 85, así
+    que la vista previa culpaba a la columna exacta de un nombre que no llegaba."""
+    a, b = pl.Series(["HCJJAAFJDCEAC"]), pl.Series(["HCJJAAFIDCEAD"])
+    config = ConfiguracionCruce(umbral=85)
+    assert ejecutar_cruce(a, b, config).tabla["estado"].to_list() == [ESTADO_SIN_CRUCE]
+    assert mejores_candidatos(a, b, config) == [(0, 84)]
+
+
+def test_el_mejor_candidato_prefiere_el_que_si_alcanza() -> None:
+    # El primero da 84,6 y el segundo 85,2: iguales al redondear, pero sólo el segundo llega.
+    letras = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    b = pl.Series([letras[:22] + "1234", letras[:23] + "12345"])
+    config = ConfiguracionCruce(umbral=85)
+    assert mejores_candidatos(pl.Series([letras]), b, config) == [(1, 85)]

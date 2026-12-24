@@ -179,3 +179,12 @@ def test_clave_exacta_no_adivina_el_siglo() -> None:
 
 def test_clave_exacta_vacia() -> None:
     assert clave_exacta(pl.Series([], dtype=pl.String)).to_list() == []
+
+
+def test_clave_exacta_no_iguala_fechas_con_el_ano_corto() -> None:
+    """Revisión final: «%Y» acepta años de una o dos cifras y cada formato los pone en un
+    extremo. «05-03-12» (5 de marzo) y «12/03/05» (12 de marzo) se leían las dos como el año
+    5 y cruzaban a dos homónimos. Sin las cuatro cifras, se comparan como texto."""
+    guiones, barras = clave_exacta(pl.Series(["05-03-12", "12/03/05"])).to_list()
+    assert guiones != barras
+    assert clave_exacta(pl.Series(["1-2-3", "01-02-03"])).to_list() == ["1-2-3", "01-02-03"]

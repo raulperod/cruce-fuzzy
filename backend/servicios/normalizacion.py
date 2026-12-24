@@ -206,10 +206,11 @@ def clave_exacta(serie: pl.Series) -> pl.Series:
     if serie.dtype != pl.String or len(texto) == 0:
         return texto.fill_null("").str.to_lowercase()
     fechas = _leer_fechas(texto)
+    # Con el año de una o dos cifras no se sabe en qué extremo está: «05-03-12» y
+    # «12/03/05» se leerían como la misma fecha, y son dos.
+    con_ano_entero = (fechas.dt.year() >= 1000).fill_null(False)
     return pl.select(
-        pl.when(fechas.is_not_null())
-        .then(_fecha_a_texto(fechas))
-        .otherwise(texto.str.to_lowercase())
+        pl.when(con_ano_entero).then(_fecha_a_texto(fechas)).otherwise(texto.str.to_lowercase())
     ).to_series()
 
 

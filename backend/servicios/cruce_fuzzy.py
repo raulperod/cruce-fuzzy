@@ -672,15 +672,25 @@ def mejores_candidatos(
     if len(lado_a.textos) == 0 or len(candidatos.opciones) == 0:
         return [None] * len(valores_a)
 
-    matriz = process.cdist(
-        lado_a.textos,
-        candidatos.opciones,
-        scorer=ALGORITMOS[config.algoritmo],
-        workers=-1,
-        dtype=np.uint8,
-    )
-    mejor = matriz.argmax(axis=1)
-    puntuacion = matriz.max(axis=1)
+    def comparar(textos: list[str], corte: int | None) -> tuple[np.ndarray, np.ndarray]:
+        matriz = process.cdist(
+            textos,
+            candidatos.opciones,
+            scorer=ALGORITMOS[config.algoritmo],
+            score_cutoff=corte,
+            workers=-1,
+            dtype=np.uint8,
+        )
+        return matriz.argmax(axis=1), matriz.max(axis=1)
+
+    # Primero con el corte del cruce, que mira la puntuación sin redondear. Los que no
+    # llegan se comparan sin él y se quedan por debajo: un 84,6 redondeado a 85 parecería
+    # alcanzar un umbral de 85.
+    mejor, puntuacion = comparar(lado_a.textos, config.umbral)
+    lejos = np.flatnonzero(puntuacion < config.umbral)
+    if len(lejos):
+        mejor[lejos], sin_corte = comparar([lado_a.textos[i] for i in lejos], None)
+        puntuacion[lejos] = np.minimum(sin_corte, config.umbral - 1)
 
     salida: list[tuple[int, int] | None] = []
     for id_norm in lado_a.id_norm_por_fila:
