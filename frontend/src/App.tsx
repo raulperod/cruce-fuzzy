@@ -137,6 +137,8 @@ function trabajoPendiente(tarea: Tarea): Pendiente | null {
               columnas_b: estado.salidaB,
               formato: "xlsx",
               solo_sin_cruce: false,
+              // Un estado guardado por la versión anterior no las trae.
+              decisiones: estado.decisiones ?? [],
             }),
           (generacion) => api.progresoSalida(sesion, idTarea, generacion),
           (generacion) => api.resultadoSalida(sesion, idTarea, generacion),

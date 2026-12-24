@@ -398,6 +398,7 @@ def test_la_sesion_de_otra_persona_no_existe(
         subir(otro_cliente, sesion, "a", archivo),
         otro_cliente.get(f"/api/sesion/{sesion}/descargas/{descarga}"),
         otro_cliente.get(f"/api/sesion/{sesion}/consolidacion"),
+        otro_cliente.post(f"/api/sesion/{sesion}/cruce/x/candidatos", json={"indice_a": 0}),
     ]
     for respuesta in intentos:
         assert respuesta.status_code == 404

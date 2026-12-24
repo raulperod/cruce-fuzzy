@@ -1,9 +1,10 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useCallback, useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import AvisoError from "../componentes/AvisoError";
 import { CargarConfiguracion, FranjaConfiguracion } from "../componentes/Configuracion";
 import Boton from "../componentes/Boton";
+import Dialogo from "../componentes/Dialogo";
 import IndicadorPasos from "../componentes/IndicadorPasos";
 import { useAvisarEnMarcha } from "../componentes/useSondeo";
 import {
@@ -14,6 +15,7 @@ import {
   useDireccionPaso,
 } from "../componentes/Pantalla";
 import {
+  type Accion,
   type EstadoAsistente,
   PASOS,
   type Paso,
@@ -77,6 +79,27 @@ export default function AsistenteCruce({
   // Mientras se prepara una descarga del paso 4, como con el cruce en marcha.
   const [descargaEnMarcha, setDescargaEnMarcha] = useState(false);
   useAvisarEnMarcha(descargaEnMarcha, onDescargaEnMarcha);
+
+  // Lo que espera a que se confirme que se pierden las decisiones tomadas a mano. Una
+  // lista: «Seguir sin columna exacta» quita la de los dos archivos a la vez.
+  const [porDescartar, setPorDescartar] = useState<(() => void)[]>([]);
+  const hayDecisiones = useRef(false);
+  hayDecisiones.current = estado.decisiones.length > 0;
+  /** Hace algo que descarta el resultado; si hay decisiones, pregunta antes. */
+  const descartando = useCallback((hacer: () => void) => {
+    if (hayDecisiones.current) setPorDescartar((espera) => [...espera, hacer]);
+    else hacer();
+  }, []);
+  // Siempre la misma función, como `despachar`: el paso 2 pide el perfil de la columna en
+  // un efecto que depende de ella, y con una nueva en cada dibujo lo pediría sin parar.
+  const despacharColumnas = useCallback(
+    (accion: Accion) => {
+      if (accion.tipo === "columna" || accion.tipo === "columnaExacta") {
+        descartando(() => despachar(accion));
+      } else despachar(accion);
+    },
+    [descartando],
+  );
 
   async function cargarConfiguracion(archivo: File) {
     setLeyendoConfiguracion(true);
@@ -185,15 +208,18 @@ export default function AsistenteCruce({
               estado={estado}
               despachar={despachar}
               asegurarSesion={asegurarYGuardar}
+              descartando={descartando}
             />
             <CargarConfiguracion
-              onArchivo={cargarConfiguracion}
+              onArchivo={(archivo) => descartando(() => void cargarConfiguracion(archivo))}
               cargando={leyendoConfiguracion}
             />
           </>
         )}
-        {estado.paso === 2 && <Paso2Columnas estado={estado} despachar={despachar} />}
-        {estado.paso === 3 && <Paso3Similitud estado={estado} despachar={despachar} />}
+        {estado.paso === 2 && <Paso2Columnas estado={estado} despachar={despacharColumnas} />}
+        {estado.paso === 3 && (
+          <Paso3Similitud estado={estado} despachar={despachar} descartando={descartando} />
+        )}
         {estado.paso === 4 && (
           <Paso4Salida
             estado={estado}
@@ -203,6 +229,21 @@ export default function AsistenteCruce({
         )}
       </div>
       </RanuraAccion.Provider>
+
+      <Dialogo
+        abierto={porDescartar.length > 0}
+        destructivo
+        titulo={`¿Descartar ${plural(estado.decisiones.length, "decisión tomada", "decisiones tomadas")} a mano?`}
+        textoConfirmar="Continuar"
+        onCancelar={() => setPorDescartar([])}
+        onConfirmar={() => {
+          porDescartar.forEach((hacer) => hacer());
+          setPorDescartar([]);
+        }}
+      >
+        Las filas que revisó a mano son de este resultado, y al continuar se descarta. Si lo
+        necesita, descárguelo antes.
+      </Dialogo>
 
       <BarraAcciones
         ranura={setRanura}

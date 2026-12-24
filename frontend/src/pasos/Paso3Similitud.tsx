@@ -16,9 +16,11 @@ import { duracion } from "../servicios/formato";
 interface Props {
   estado: EstadoAsistente;
   despachar: (accion: Accion) => void;
+  /** Pregunta antes si se van a perder decisiones tomadas a mano. */
+  descartando: (hacer: () => void) => void;
 }
 
-export default function Paso3Similitud({ estado, despachar }: Props) {
+export default function Paso3Similitud({ estado, despachar, descartando }: Props) {
   const [lanzando, setLanzando] = useState(false);
   const [cancelando, setCancelando] = useState(false);
 
@@ -179,7 +181,7 @@ export default function Paso3Similitud({ estado, despachar }: Props) {
       <AccionPrincipal>
         <Boton
           tono={estado.resumen ? "secundario" : "primario"}
-          onClick={lanzar}
+          onClick={() => descartando(() => void lanzar())}
           cargando={lanzando}
           icono={estado.resumen ? <RotateCw size={15} /> : <Play size={15} />}
         >

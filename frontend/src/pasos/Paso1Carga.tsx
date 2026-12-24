@@ -14,11 +14,13 @@ interface Props {
   estado: EstadoAsistente;
   despachar: (accion: Accion) => void;
   asegurarSesion: () => Promise<string>;
+  /** Pregunta antes si se van a perder decisiones tomadas a mano. */
+  descartando: (hacer: () => void) => void;
 }
 
 const ETIQUETAS: Record<Ranura, string> = { a: "Archivo A", b: "Archivo B" };
 
-export default function Paso1Carga({ estado, despachar, asegurarSesion }: Props) {
+export default function Paso1Carga({ estado, despachar, asegurarSesion, descartando }: Props) {
   const [cargando, setCargando] = useState<Ranura | null>(null);
   const [aCambiar, setACambiar] = useState<Ranura | null>(null);
 
@@ -76,7 +78,8 @@ export default function Paso1Carga({ estado, despachar, asegurarSesion }: Props)
           setACambiar(null);
         }}
       >
-        Se descartará el resultado del cruce que ya tiene. Si lo necesita, descárguelo antes.
+        Se descartará el resultado del cruce que ya tiene
+        {estado.decisiones.length > 0 && ", con lo que revisó a mano"}. Si lo necesita, descárguelo antes.
       </Dialogo>
       {(["a", "b"] as Ranura[]).map((ranura) => {
         const info = estado.archivos[ranura];
@@ -87,7 +90,7 @@ export default function Paso1Carga({ estado, despachar, asegurarSesion }: Props)
               <ResumenArchivo
                 info={info}
                 cargando={cargando === ranura}
-                onCambiarHoja={(hoja) => cambiarHoja(ranura, hoja)}
+                onCambiarHoja={(hoja) => descartando(() => void cambiarHoja(ranura, hoja))}
                 onQuitar={() => pedirCambio(ranura)}
               />
             ) : (

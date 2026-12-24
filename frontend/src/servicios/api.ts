@@ -1,7 +1,9 @@
 /** Cliente de la API. Traduce el envoltorio de error del backend a mensajes. */
 
 import type {
+  Decision,
   FiltroEstado,
+  RespuestaCandidatos,
   InfoAlgoritmo,
   InfoArchivo,
   PerfilColumna,
@@ -335,9 +337,25 @@ export const api = {
       estado: FiltroEstado;
       limite: number;
       desplazamiento: number;
+      decisiones: Decision[];
+      /** Sólo esa fila de A, sin mirar el filtro. */
+      fila?: number;
     },
   ) =>
     peticion<RespuestaVistaPrevia>(`/sesion/${sesion}/cruce/${tarea}/vista_previa`, json(cuerpo)),
+
+  /** Las filas de B que podrían ser la pareja de una de A. */
+  candidatos: (
+    sesion: string,
+    tarea: string,
+    cuerpo: {
+      indice_a: number;
+      busqueda: string | null;
+      columnas_a: string[];
+      columnas_b: string[];
+      decisiones: Decision[];
+    },
+  ) => peticion<RespuestaCandidatos>(`/sesion/${sesion}/cruce/${tarea}/candidatos`, json(cuerpo)),
 
   generarSalida: (
     sesion: string,
@@ -347,6 +365,7 @@ export const api = {
       columnas_b: string[];
       formato: "xlsx" | "csv";
       solo_sin_cruce: boolean;
+      decisiones: Decision[];
     },
   ) =>
     peticion<RespuestaLanzamientoTarea>(`/sesion/${sesion}/cruce/${tarea}/salida`, json(cuerpo)),

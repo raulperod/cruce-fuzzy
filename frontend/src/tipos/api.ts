@@ -121,9 +121,49 @@ export interface ResumenCruce {
   segundos_total: number;
 }
 
-export type FiltroEstado = "TODOS" | "CRUZADO" | "DUDOSO" | "SIN_CRUCE";
+export type FiltroEstado = "TODOS" | "CRUZADO" | "DUDOSO" | "SIN_CRUCE" | "REVISADO";
+
+/** Lo que una persona decidió sobre una fila de A del cruce. */
+export interface Decision {
+  indice_a: number;
+  accion: "confirmar" | "usar" | "quitar";
+  /** La fila de B elegida; sólo con «usar». */
+  indice_b: number | null;
+}
+
+/** Cómo va el resultado con las decisiones. Las dudosas son las del programa. */
+export interface ConteosCruce {
+  cruzadas: number;
+  sin_cruce: number;
+  dudosas: number;
+  dudosas_revisadas: number;
+  revisadas: number;
+}
+
+export interface CandidatoSalida {
+  indice_b: number;
+  valor: string;
+  puntuacion: number;
+  celdas: (string | null)[];
+  exacto: string | null;
+  situacion_exacta: "igual" | "distinto" | "sin_dato" | null;
+  /** El valor de otra fila de A que ya la tiene de pareja. */
+  usada_por: string | null;
+}
+
+export interface RespuestaCandidatos {
+  valor_a: string;
+  exacto_a: string | null;
+  celdas_a: (string | null)[];
+  actual: CandidatoSalida | null;
+  candidatos: CandidatoSalida[];
+  hay_mas: boolean;
+}
 
 export interface DetalleFilaPrevia {
+  indice_a: number;
+  /** Lo decidido a mano: el valor de REVISION en el archivo, o nulo. */
+  revision: string | null;
   /** Otra fila de A se cruzó con la misma fila de B. */
   repetido: boolean;
   /** Sólo en las filas sin cruce: lo más parecido que había en B. */
@@ -142,6 +182,8 @@ export interface RespuestaVistaPrevia {
   total: number;
   detalles: DetalleFilaPrevia[];
   umbral: number;
+  /** Sólo en el cruce. */
+  conteos: ConteosCruce | null;
 }
 
 /** Una tarea puesta en cola (`RespuestaLanzamientoTarea`): un trabajo o una

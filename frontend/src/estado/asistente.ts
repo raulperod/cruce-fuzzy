@@ -2,6 +2,7 @@
 
 import type {
   Algoritmo,
+  Decision,
   InfoArchivo,
   OpcionesNormalizacion,
   PerfilColumna,
@@ -45,6 +46,9 @@ export interface EstadoAsistente {
   resumen: ResumenCruce | null;
   salidaA: string[];
   salidaB: string[];
+  /** Lo decidido a mano sobre el resultado, una por fila de A. Vive aquí y se envía con
+   *  cada petición: el servidor no la guarda. */
+  decisiones: Decision[];
   /** El resultado actual ya se descargó: terminar no pierde nada. */
   descargado: boolean;
   /** La configuración guardada que se está usando, si hay una. */
@@ -74,6 +78,7 @@ export const estadoInicial: EstadoAsistente = {
   resumen: null,
   salidaA: [],
   salidaB: [],
+  decisiones: [],
   descargado: false,
   configuracion: null,
   error: null,
@@ -94,6 +99,7 @@ export type Accion =
   | { tipo: "cruceCancelado" }
   /** Ya no hay cruce que esperar (no existe, o se dejó de esperar): se suelta. */
   | { tipo: "crucePerdido"; mensaje: string }
+  | { tipo: "decisiones"; valor: Decision[] }
   | { tipo: "descargado" }
   | {
       tipo: "configuracionCargada";
@@ -128,6 +134,7 @@ export function reductor(estado: EstadoAsistente, accion: Accion): EstadoAsisten
         idTarea: null,
         progreso: null,
         resumen: null,
+        decisiones: [],
         // Sólo la salida del lado que cambió: la del otro sigue valiendo, y
         // con una configuración en uso no se volvería a aplicar.
         salidaA: accion.ranura === "a" ? [] : estado.salidaA,
@@ -186,6 +193,7 @@ export function reductor(estado: EstadoAsistente, accion: Accion): EstadoAsisten
         avisoCruce: accion.aviso,
         progreso: null,
         resumen: null,
+        decisiones: [],
         error: null,
       };
 
@@ -196,6 +204,10 @@ export function reductor(estado: EstadoAsistente, accion: Accion): EstadoAsisten
         progreso: accion.valor,
         error: accion.valor.estado === "error" ? estado.error : null,
       };
+
+    case "decisiones":
+      // Lo que se descargó antes ya no es el resultado de ahora.
+      return { ...estado, decisiones: accion.valor, descargado: false };
 
     case "descargado":
       return { ...estado, descargado: true };
@@ -316,6 +328,18 @@ export function enMarcha(estado: EstadoAsistente): boolean {
   return Boolean(estado.idTarea) && !estado.resumen && estado.progreso?.estado !== "error";
 }
 
+/** El mismo tope que el servidor. */
+export const MAX_DECISIONES = 5000;
+
+/** Las decisiones con una más, que sustituye a la que hubiera para su fila. */
+export function conDecision(actuales: Decision[], nueva: Decision): Decision[] {
+  return [...sinDecision(actuales, nueva.indice_a), nueva];
+}
+
+export function sinDecision(actuales: Decision[], indiceA: number): Decision[] {
+  return actuales.filter((decision) => decision.indice_a !== indiceA);
+}
+
 /** Se eligió la columna exacta de un archivo y no la del otro. */
 export function faltaUnaExacta(estado: EstadoAsistente): boolean {
   return Boolean(estado.columnasExactas.a) !== Boolean(estado.columnasExactas.b);
@@ -324,9 +348,9 @@ export function faltaUnaExacta(estado: EstadoAsistente): boolean {
 /** Lo que se olvida cuando el resultado deja de corresponder a lo elegido. */
 function sinResultado(): Pick<
   EstadoAsistente,
-  "idTarea" | "progreso" | "avisoCruce" | "resumen"
+  "idTarea" | "progreso" | "avisoCruce" | "resumen" | "decisiones"
 > {
-  return { idTarea: null, progreso: null, avisoCruce: null, resumen: null };
+  return { idTarea: null, progreso: null, avisoCruce: null, resumen: null, decisiones: [] };
 }
 
 /** Indica si se puede avanzar desde el paso indicado. */

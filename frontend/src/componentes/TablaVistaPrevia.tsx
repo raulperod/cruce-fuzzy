@@ -13,6 +13,8 @@ interface Props {
   detalles?: DetalleFilaPrevia[];
   /** Las columnas que tenían que coincidir exactas en el cruce, para decir el motivo. */
   columnasExactas?: { a: string; b: string };
+  /** Con ella, cada fila del cruce lleva «Revisar», para decidir su pareja a mano. */
+  onRevisar?: (posicion: number) => void;
   vacio?: string;
   /** Resultado de «Encontrar duplicados»: las cuatro primeras columnas son las
    *  añadidas (grupo, parecido, revisar, fila) y las filas se sombrean un
@@ -64,6 +66,13 @@ const TIPOS_CAMBIO: Record<string, { texto: string; tono: "exito" | "alerta" | "
   modificado: { texto: "Modificada", tono: "acento" },
 };
 
+/** Lo decidido a mano, por su valor en el archivo. */
+export const REVISIONES: Record<string, { texto: string; tono: "exito" | "acento" | "neutro" }> = {
+  CONFIRMADA: { texto: "Confirmada", tono: "exito" },
+  "CAMBIADA A MANO": { texto: "Cambiada a mano", tono: "acento" },
+  "QUITADA A MANO": { texto: "Quitada a mano", tono: "neutro" },
+};
+
 /** Un grupo sí y otro no: verdadero en las filas del primero, el tercero… */
 function sombreadas(filas: (string | null)[][]): boolean[] {
   let sombra = false;
@@ -99,6 +108,7 @@ export default function TablaVistaPrevia({
   umbral,
   detalles,
   columnasExactas,
+  onRevisar,
   vacio = "No hay filas que mostrar.",
   agrupar = false,
   cambios = false,
@@ -159,7 +169,10 @@ export default function TablaVistaPrevia({
               columnaEstado >= 0 &&
               fila[columnaEstado] === "CRUZADO" &&
               umbral !== undefined &&
+              // Ya la juzgó una persona: no hay nada que comprobar.
+              !detalle?.revision &&
               puntuacion < umbral + MARGEN_DUDOSO;
+            const revision = detalle?.revision ? REVISIONES[detalle.revision] : undefined;
             return (
               <tr
                 key={indiceFila}
@@ -216,6 +229,24 @@ export default function TablaVistaPrevia({
                           >
                             Repetido
                           </Etiqueta>
+                        )}
+                        {revision && (
+                          <Etiqueta
+                            tono={revision.tono}
+                            titulo={`Lo decidió una persona. En el archivo: ${detalle?.revision}`}
+                          >
+                            {revision.texto}
+                          </Etiqueta>
+                        )}
+                        {onRevisar && (
+                          <button
+                            type="button"
+                            onClick={() => onRevisar(indiceFila)}
+                            className="pulsable ml-auto rounded-md px-2 py-0.5 font-medium text-acento hover:bg-relleno"
+                          >
+                            Revisar
+                            <span className="sr-only"> la fila {indiceFila + 1}</span>
+                          </button>
                         )}
                       </span>
                     );

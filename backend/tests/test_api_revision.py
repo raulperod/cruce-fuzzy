@@ -288,6 +288,19 @@ def test_candidatos_con_columna_exacta(cliente: TestClient, tmp_path: Path) -> N
     assert primeros == [(0, "distinto"), (1, "sin_dato")]
 
 
+def test_la_quitada_a_mano_no_culpa_a_la_columna_exacta(
+    cliente: TestClient, tmp_path: Path
+) -> None:
+    """Ana sí tenía una pareja con su fecha: se la quitó una persona."""
+    url = con_homonimos(cliente, tmp_path)
+    quitar_ana = {"indice_a": 0, "accion": "quitar"}
+    ana, eva = previa(cliente, url, columnas_a=[], columnas_b=[], decisiones=[quitar_ana])[
+        "detalles"
+    ]
+    assert (ana["candidato"], ana["motivo"], ana["exacto_a"]) == ("ANA RUIZ", None, None)
+    assert eva["motivo"] == "sin_dato_a"
+
+
 def test_candidatos_de_una_fila_sin_pareja(cliente: TestClient, tmp_path: Path) -> None:
     datos = pedir(cliente, con_homonimos(cliente, tmp_path), 1)
     assert datos["actual"] is None

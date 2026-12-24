@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 /** Lo que devuelve una vista previa por páginas: sus filas y cuántas hay en total. */
 export interface PaginaDeFilas {
   filas: unknown[];
+  /** Si los trae, van alineados con `filas`. */
+  detalles?: unknown[];
   total: number;
 }
 
@@ -24,6 +26,7 @@ export function useVistaPorPartes<T extends PaginaDeFilas>(
   clave: string | null,
   pedir: (desplazamiento: number, limite: number) => Promise<T>,
   alFallar: (error: unknown) => void,
+  { primera = POR_PAGINA, maximo = MAXIMO_EN_PANTALLA }: { primera?: number; maximo?: number } = {},
 ) {
   const [estado, setEstado] = useState<{ clave: string; datos: T } | null>(null);
   const [pidiendo, setPidiendo] = useState(false);
@@ -40,7 +43,7 @@ export function useVistaPorPartes<T extends PaginaDeFilas>(
     if (clave === null) return;
     let vigente = true;
     pedirActual
-      .current(0, POR_PAGINA)
+      .current(0, primera)
       .then((datos) => {
         if (vigente) setEstado({ clave, datos });
       })
@@ -50,25 +53,31 @@ export function useVistaPorPartes<T extends PaginaDeFilas>(
     return () => {
       vigente = false;
     };
-  }, [clave]);
+  }, [clave, primera]);
 
   const alDia = estado !== null && estado.clave === clave;
   const yaHay = alDia ? estado.datos.filas.length : 0;
   const puedeVerMas =
-    alDia && !pidiendo && yaHay < Math.min(estado.datos.total, MAXIMO_EN_PANTALLA);
+    alDia && !pidiendo && yaHay < Math.min(estado.datos.total, maximo);
 
   const verMas = useCallback(() => {
     if (!puedeVerMas || clave === null) return;
     setPidiendo(true);
     pedirActual
-      .current(yaHay, Math.min(POR_PAGINA, MAXIMO_EN_PANTALLA - yaHay))
+      .current(yaHay, Math.min(POR_PAGINA, maximo - yaHay))
       .then((nuevas) => {
         if (claveVigente.current !== clave) return;
         setEstado((anterior) =>
           anterior && anterior.clave === clave
             ? {
                 clave,
-                datos: { ...nuevas, filas: [...anterior.datos.filas, ...nuevas.filas] },
+                datos: {
+                  ...nuevas,
+                  filas: [...anterior.datos.filas, ...nuevas.filas],
+                  ...(nuevas.detalles && {
+                    detalles: [...(anterior.datos.detalles ?? []), ...nuevas.detalles],
+                  }),
+                },
               }
             : anterior,
         );
@@ -77,7 +86,25 @@ export function useVistaPorPartes<T extends PaginaDeFilas>(
         if (claveVigente.current === clave) fallarActual.current(error);
       })
       .finally(() => setPidiendo(false));
-  }, [puedeVerMas, clave, yaHay]);
+  }, [puedeVerMas, clave, yaHay, maximo]);
 
-  return { datos: estado?.datos ?? null, verMas, puedeVerMas, pidiendo };
+  /** Cambia una fila en su sitio por la primera de `pagina`, sin volver a pedir la lista. */
+  const reemplazar = useCallback((posicion: number, pagina: T) => {
+    setEstado((anterior) => {
+      if (!anterior || !pagina.filas.length) return anterior;
+      const con = (lista: unknown[] | undefined, nuevo: unknown) =>
+        lista?.map((valor, indice) => (indice === posicion ? nuevo : valor));
+      const { datos } = anterior;
+      return {
+        ...anterior,
+        datos: {
+          ...datos,
+          filas: con(datos.filas, pagina.filas[0]),
+          ...(datos.detalles && { detalles: con(datos.detalles, pagina.detalles?.[0]) }),
+        } as T,
+      };
+    });
+  }, []);
+
+  return { datos: estado?.datos ?? null, alDia, verMas, puedeVerMas, pidiendo, reemplazar };
 }

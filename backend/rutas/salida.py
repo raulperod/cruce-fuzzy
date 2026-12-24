@@ -57,7 +57,12 @@ from servicios.generacion_salida import (
 )
 from servicios.normalizacion import a_texto
 from servicios.peso import peso_descarga
-from servicios.revision_cruce import Decision, aplicar_decisiones, buscar_candidatos
+from servicios.revision_cruce import (
+    REVISION_QUITADA,
+    Decision,
+    aplicar_decisiones,
+    buscar_candidatos,
+)
 from servicios.sesiones import Sesion
 
 # Cuántas filas de B se ofrecen al revisar una de A, sin buscar y buscando.
@@ -230,9 +235,17 @@ def _detalles_de_filas(
         exactos = _exactos_de_la_pagina(sesion, resultado, indices_a)
         if exactos is not None:
             de_a, de_b = exactos
+            # A la que quitó una persona no la dejó sin pareja la columna exacta.
+            quitadas = set(
+                sin_cruce.filter(pl.col("revision") == REVISION_QUITADA)
+                .get_column("indice_a")
+                .to_list()
+            )
             for posicion, (indice_a, mejor) in enumerate(
                 zip(indices_a.to_list(), mejores, strict=True)
             ):
+                if indice_a in quitadas:
+                    continue
                 motivo = motivo_sin_cruce(
                     de_a.claves[posicion],
                     de_b.claves[mejor[0]] if mejor else None,
