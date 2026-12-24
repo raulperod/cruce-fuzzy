@@ -7,7 +7,9 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
+from config import ajustes
 from errores import DemasiadasSesiones, DemasiadasSesionesPropias, SesionNoEncontrada
+from servicios import sesiones
 from servicios.sesiones import PATRON_ID, GestorSesiones, Sesion, generar_id, sanear_nombre
 
 
@@ -615,3 +617,9 @@ def test_la_carpeta_se_borra_sin_el_cerrojo_del_gestor(
                 gestor.obtener(sesion.identificador)
     assert libre == [True]
     assert not sesion.directorio.exists()
+
+
+def test_las_pruebas_no_tocan_la_carpeta_real() -> None:
+    """Al arrancar y al parar se vacía la raíz: con la real se perderían las sesiones de
+    una aplicación abierta en la misma máquina."""
+    assert sesiones.gestor.raiz != ajustes.directorio_temporal

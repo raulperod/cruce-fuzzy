@@ -21,6 +21,7 @@ from servicios.comparacion import (
     ResultadoComparacion,
     columnas_de,
     comparar_versiones,
+    tabla_filas,
 )
 from servicios.consolidacion import INCIDENCIA_CLAVE_VACIA, OpcionesClave
 
@@ -253,3 +254,11 @@ def test_clave_repetida_en_la_otra_version_se_informa() -> None:
     assert [(d.fila, d.clave) for d in otra[0].detalles] == [(0, "1")]
     datos = resultado.estadisticas
     assert datos.emparejadas + datos.anadidas + otra[0].cantidad == datos.filas_nueva
+
+
+def test_filas_con_el_nombre_y_su_dup_ocupados() -> None:
+    """Pasa al comparar otra vez un informe descargado de aquí."""
+    datos = pl.DataFrame({"FILA_NUEVA": ["a"], "FILA_NUEVA_DUP": ["b"]})
+    tabla = tabla_filas(datos, [0], "FILA_NUEVA")
+    assert tabla.columns == ["FILA_NUEVA_DUP_DUP", "FILA_NUEVA", "FILA_NUEVA_DUP"]
+    assert tabla.row(0) == (2, "a", "b")

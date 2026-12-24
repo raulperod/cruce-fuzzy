@@ -30,6 +30,7 @@ from servicios.consolidacion import (
     normalizar_clave,
 )
 from servicios.cruce_fuzzy import CallbackProgreso
+from servicios.duplicados import nombre_anadida
 from servicios.normalizacion import a_texto, canonizar_par, texto_para_mostrar
 
 registro = logging.getLogger("cruce_fuzzy.comparacion")
@@ -443,7 +444,7 @@ def tabla_filas(datos: pl.DataFrame, filas: list[int], nombre_fila: str) -> pl.D
     Si el archivo ya tenía una columna con ese nombre, la añadida lleva
     ``_DUP`` y la original no se toca.
     """
-    nombre = f"{nombre_fila}_DUP" if nombre_fila in datos.columns else nombre_fila
+    nombre = nombre_anadida(nombre_fila, datos)
     indices = pl.Series(filas, dtype=pl.Int64)
     numeros = pl.DataFrame({nombre: indices + _DESPLAZAMIENTO_FILA})
     return numeros.hstack(datos[indices] if filas else datos.clear())

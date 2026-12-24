@@ -18,6 +18,13 @@ from servicios import acceso
 from servicios.sesiones import gestor
 
 
+@pytest.fixture(autouse=True)
+def _raiz_propia(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Ninguna prueba usa la carpeta temporal real: arrancar la aplicación la vacía, y con
+    ella las sesiones de otra que esté abierta en la misma máquina."""
+    monkeypatch.setattr(gestor, "raiz", tmp_path / "sesiones")
+
+
 def escribir_csv(
     ruta: Path,
     filas: list[list[str]],
