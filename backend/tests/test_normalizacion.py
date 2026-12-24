@@ -163,7 +163,7 @@ def test_decimal_entero_por_valor() -> None:
         ),
         (["05/03/1980", "1980-03-05", "05-03-1980", "1980-03-05 00:00:00"], ["1980-03-05"] * 4),
         # Una celda ilegible no estropea las demás.
-        (["05/03/1980", "S/D", "30/02/1980"], ["1980-03-05", "s/d", "30/02/1980"]),
+        (["05/03/1980", "S/D", "30/02/1980"], ["1980-03-05", "", "30/02/1980"]),
         ([5.0, 5.5, None], ["5", "5.5", ""]),
         (["  AbC ", "007", "   ", None, "Ñandú"], ["abc", "007", "", "", "ñandú"]),
     ],
@@ -188,3 +188,25 @@ def test_clave_exacta_no_iguala_fechas_con_el_ano_corto() -> None:
     guiones, barras = clave_exacta(pl.Series(["05-03-12", "12/03/05"])).to_list()
     assert guiones != barras
     assert clave_exacta(pl.Series(["1-2-3", "01-02-03"])).to_list() == ["1-2-3", "01-02-03"]
+
+
+@pytest.mark.parametrize(
+    "relleno",
+    [
+        *("S/D", " s/d ", "N/D", "N/A", "S/N", "Sin dato", "SIN DATOS", "Sin fecha", "No aplica"),
+        *("No disponible", "NULL", "-", "---", ".", "?", "00/00/0000", "0000-00-00", "0/0/0"),
+        "0000-00-00 00:00:00",
+    ],
+)
+def test_clave_exacta_un_relleno_es_sin_dato(relleno: str) -> None:
+    """«S/D» en los dos archivos no es el mismo dato: cruzaría a dos homónimos."""
+    assert clave_exacta(pl.Series([relleno])).to_list() == [""]
+
+
+@pytest.mark.parametrize("valor", ["0", "000", "00", "NA", "SD", "A-1", "0-1", "01/01/1900", "+"])
+def test_clave_exacta_no_toma_por_relleno_un_dato(valor: str) -> None:
+    assert clave_exacta(pl.Series([valor])).to_list() != [""]
+
+
+def test_clave_exacta_la_medianoche_es_un_dato() -> None:
+    assert clave_exacta(pl.Series([dt.time(0, 0)])).to_list() == ["00:00:00"]

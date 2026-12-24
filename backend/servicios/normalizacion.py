@@ -194,23 +194,53 @@ def a_texto_canonico(serie: pl.Series) -> pl.Series:
     return a_texto(serie).str.strip_chars()
 
 
+# Lo que se escribe para decir que no hay dato. Sólo formas que no pueden ser un valor:
+# «NA» o «SD» sin barra podrían ser una clave, «0» o «000» un número y «+» un Rh.
+_RELLENOS = (
+    "s/d",
+    "n/d",
+    "n/a",
+    "s/n",
+    "sin dato",
+    "sin datos",
+    "sin fecha",
+    "no aplica",
+    "no disponible",
+    "null",
+)
+_FECHA_DE_CEROS = r"^0{1,4}[-/]0{1,2}[-/]0{1,4}( 0{1,2}:00(:00)?)?$"
+_SOLO_RAYAS_O_PUNTOS = r"^[-–—_.? ]*$"
+
+
 def clave_exacta(serie: pl.Series) -> pl.Series:
     """El valor con el que se compara una columna que tiene que coincidir exacta en
-    el cruce, sin nulos; «» es «sin dato».
+    el cruce, sin nulos; «» es «sin dato»: vacío o un relleno («S/D», «N/A», «-»,
+    «00/00/0000»). Un relleno en los dos archivos no es el mismo dato, y tomarlo por
+    tal cruzaría a dos homónimos.
 
     Las fechas se leen valor a valor, no la columna entera como en ``canonizar_par``:
-    una sola celda «S/D» dejaría sin leer todas las demás y ninguna coincidiría con
+    una sola celda ilegible dejaría sin leer todas las demás y ninguna coincidiría con
     las fechas de Excel del otro archivo. La ilegible se queda como texto.
     """
     texto = a_texto_canonico(serie)
     if serie.dtype != pl.String or len(texto) == 0:
         return texto.fill_null("").str.to_lowercase()
+    minusculas = texto.str.to_lowercase()
+    relleno = (
+        minusculas.is_in(_RELLENOS)
+        | minusculas.str.contains(_FECHA_DE_CEROS)
+        | minusculas.str.contains(_SOLO_RAYAS_O_PUNTOS)
+    )
     fechas = _leer_fechas(texto)
     # Con el año de una o dos cifras no se sabe en qué extremo está: «05-03-12» y
     # «12/03/05» se leerían como la misma fecha, y son dos.
     con_ano_entero = (fechas.dt.year() >= 1000).fill_null(False)
     return pl.select(
-        pl.when(con_ano_entero).then(_fecha_a_texto(fechas)).otherwise(texto.str.to_lowercase())
+        pl.when(relleno)
+        .then(pl.lit(""))
+        .when(con_ano_entero)
+        .then(_fecha_a_texto(fechas))
+        .otherwise(minusculas)
     ).to_series()
 
 

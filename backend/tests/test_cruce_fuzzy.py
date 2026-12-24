@@ -552,3 +552,9 @@ def test_el_mejor_candidato_prefiere_el_que_si_alcanza() -> None:
     b = pl.Series([letras[:22] + "1234", letras[:23] + "12345"])
     config = ConfiguracionCruce(umbral=85)
     assert mejores_candidatos(pl.Series([letras]), b, config) == [(1, 85)]
+
+
+def test_exacta_sin_dato_escrito_en_los_dos_no_cruza() -> None:
+    resultado = cruzar_exacta([("ANA RUIZ", "S/D")], [("ANA RUIZ", "s/d")])
+    assert resultado.tabla["estado"].to_list() == [ESTADO_SIN_CRUCE]
+    assert resultado.estadisticas.sin_exacta_a == resultado.estadisticas.sin_exacta_b == 1

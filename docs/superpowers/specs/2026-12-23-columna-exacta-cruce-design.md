@@ -43,6 +43,8 @@ Función nueva en `normalizacion.py`, `clave_exacta(serie)`, que da el texto com
   los extremos y en minúsculas.
 
 Los acentos y los ceros a la izquierda cuentan. Vacío, nulo o sólo espacios es «sin dato».
+También lo es un relleno («S/D», «N/A», «-», «00/00/0000»…): añadido el 23-12-2026, tras la revisión, a
+petición de la persona usuaria.
 
 **La lectura de fechas es valor a valor, sin exigir que toda la columna lo sea.** `_texto_a_fecha`
 devuelve `None` si un solo valor no encaja, y una celda «S/D» o «30/02/1980» dejaría sin cruce a todo

@@ -153,7 +153,7 @@ function PanelExactas({ estado, despachar }: Props) {
       </p>
       <p className="pie mt-0.5 max-w-2xl">
         Así no se confunden dos personas con el mismo nombre: por ejemplo, la fecha de nacimiento.
-        Las filas sin dato en esta columna no cruzan.
+        Las filas sin dato en esta columna (vacías, «S/D», «N/A», «00/00/0000»…) no cruzan.
       </p>
       <div className="mt-4 grid items-start gap-5 lg:grid-cols-2">
         {(["a", "b"] as const).map((ranura) => {

@@ -46,9 +46,10 @@ Medido en Python 3.14.7 con `token_sort_ratio` y umbral 85. Son 160-195 millones
 de comparaciones por segundo. **Un 20 % de desviación no es ruido**: si el
 benchmark empeora así, algo se rompió; búsquelo antes de seguir.
 
-El cruce con columna exacta (`--exacta`, 100 000 filas por lado; tres rondas): con 5 000
-fechas, entre 0,86 y 1,11 s; con un folio por fila (tantos grupos como filas), entre 1,07 y
-1,28 s. La previsión de comparaciones, antes de lanzar, entre 0,08 y 0,18 s. El cruce sin ella
+El cruce con columna exacta (`--exacta`, 100 000 filas por lado): con 5 000 fechas, entre
+0,9 y 1,9 s; con un folio por fila (tantos grupos como filas), entre 1,1 y 2,5 s, según lo ocupada
+que estuviera la máquina: compare siempre alternando con la versión anterior. La previsión de
+comparaciones, antes de lanzar, entre 0,08 y 0,35 s. El cruce sin ella
 no cambió: 20 000 filas, seis rondas alternadas con la versión anterior, 5,8 s de media frente a
 5,7 (ese día la máquina iba más lenta que en la tabla de arriba, con las dos versiones).
 
