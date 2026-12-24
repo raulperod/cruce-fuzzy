@@ -36,6 +36,7 @@ from errores import ColumnaSinDatos, ConfiguracionInvalida
 from servicios.cruce_fuzzy import (
     ALGORITMOS,
     CallbackProgreso,
+    hilos_segun_celdas,
     preparar_lado,
     todos_los_nucleos,
 )
@@ -155,13 +156,6 @@ def _codigos(serie: pl.Series) -> np.ndarray:
     return serie.cast(pl.Enum(unicos)).to_physical().to_numpy().astype(np.int64, copy=False)
 
 
-def _hilos(filas: int, columnas: int, hilos_por_bloque: Callable[[], int]) -> int:
-    """Los hilos que da ``hilos_por_bloque`` sólo cuando compensa: repartir una matriz
-    pequeña entre hilos cuesta más (1,5 ms por llamada, medido) que compararla
-    entera en uno (7 µs), y con miles de grupos o conjuntos pequeños se nota."""
-    return hilos_por_bloque() if filas * columnas >= ajustes.celdas_minimas_paralelo else 1
-
-
 def _celdas_no_nulas(matriz: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Fila y columna de cada celda distinta de cero.
 
@@ -201,7 +195,7 @@ def _comparar_conjunto(
             textos[inicio:],
             scorer=escala,
             score_cutoff=config.umbral,
-            workers=_hilos(fin - inicio, total - inicio, hilos_por_bloque),
+            workers=hilos_segun_celdas(fin - inicio, total - inicio, hilos_por_bloque),
             dtype=np.uint8,
         )
         # Filas y columnas empiezan en el mismo índice: columna > fila deja
@@ -401,7 +395,7 @@ def _marcar_revisar(
             # El mismo corte que al emparejar: sin él, un 87,5 se guarda como
             # 88 y pasaría por bueno con umbral 88. Con él, lo que no llega es 0.
             score_cutoff=config.umbral,
-            workers=_hilos(len(miembros), len(miembros), hilos_por_bloque),
+            workers=hilos_segun_celdas(len(miembros), len(miembros), hilos_por_bloque),
             dtype=np.uint8,
         )
         np.fill_diagonal(matriz, 100)

@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import random
+from typing import Any
+
+import numpy as np
 import polars as pl
 import pytest
+from rapidfuzz import process
 
 from errores import ColumnaSinDatos, ConfiguracionInvalida
 from servicios.cruce_fuzzy import (
+    ALGORITMOS,
     ESTADO_CRUZADO,
     ESTADO_SIN_CRUCE,
     ConfiguracionCruce,
+    ResultadoCruce,
     ejecutar_cruce,
     estimar_segundos,
     mejores_candidatos,
@@ -317,3 +324,176 @@ def test_pesados_en_marcha_cuenta_solo_la_cola_pesada() -> None:
         registro._en_marcha[("pesado", "luis")] = 1
         registro._en_marcha[("ligero", "ana")] = 1
     assert registro.pesados_en_marcha() == 3
+
+
+# --- La columna exacta: sólo se comparan filas con el mismo dato ----------------
+
+Fila = tuple[str, str | None]
+
+
+def cruzar_exacta(a: list[Fila], b: list[Fila], **config: Any) -> ResultadoCruce:
+    return ejecutar_cruce(
+        pl.Series("a", [nombre for nombre, _ in a], dtype=pl.String),
+        pl.Series("b", [nombre for nombre, _ in b], dtype=pl.String),
+        ConfiguracionCruce(**config),
+        exacta_a=pl.Series("ea", [dato for _, dato in a], dtype=pl.String),
+        exacta_b=pl.Series("eb", [dato for _, dato in b], dtype=pl.String),
+    )
+
+
+def test_exacta_elige_al_homonimo_de_la_misma_fecha() -> None:
+    # El mejor nombre (100) tiene otra fecha: cruza con el segundo, que sí la tiene.
+    resultado = cruzar_exacta(
+        [("JUAN PEREZ LOPEZ", "05/03/1980")],
+        [("JUAN PEREZ LOPEZ", "01/01/1990"), ("JUAN PERES LOPEZ", "1980-03-05")],
+    )
+    assert resultado.tabla["indice_b"].to_list() == [1]
+    assert 85 <= resultado.tabla["puntuacion"][0] < 100
+    assert resultado.tabla["valor_comparado_b"].to_list() == ["JUAN PERES LOPEZ"]
+
+
+def test_exacta_distinta_o_sin_dato_no_cruza() -> None:
+    resultado = cruzar_exacta(
+        [("ANA RUIZ", "1"), ("ANA RUIZ", None), ("ANA RUIZ", "3")],
+        [("ANA RUIZ", "2"), ("ANA RUIZ", " ")],
+    )
+    assert resultado.tabla["estado"].to_list() == [ESTADO_SIN_CRUCE] * 3
+    assert resultado.estadisticas.sin_exacta_a == 1
+    assert resultado.estadisticas.sin_exacta_b == 1
+    assert resultado.estadisticas.comparaciones == 0
+
+
+def test_exacta_en_un_empate_gana_la_primera_fila_del_grupo() -> None:
+    # «ANA RUIX» aparece antes en B, pero con otro dato; en el grupo «2» va después.
+    resultado = cruzar_exacta(
+        [("ANA RUIZ", "2")], [("ANA RUIX", "1"), ("ANA RUIS", "2"), ("ANA RUIX", "2")]
+    )
+    assert resultado.tabla["indice_b"].to_list() == [1]
+
+
+def test_exacta_uno_a_uno_reparte_dentro_del_grupo() -> None:
+    resultado = cruzar_exacta(
+        [("ANA RUIZ", "1"), ("ANA RUIZ", "1"), ("ANA RUIZ", "2")],
+        [("ANA RUIZ", "2"), ("ANA RUIZ", "1")],
+        permitir_multiples=False,
+    )
+    assert resultado.tabla["indice_b"].to_list() == [1, None, 0]
+    assert resultado.desplazadas is not None
+    assert resultado.desplazadas.tolist() == [False, True, False]
+
+
+@pytest.mark.parametrize("lado", ["exacta_a", "exacta_b"])
+def test_exacta_pide_las_dos_columnas(lado: str) -> None:
+    uno = pl.Series(["1"])
+    otra = {"exacta_a": None, "exacta_b": None, lado: uno}
+    with pytest.raises(ConfiguracionInvalida):
+        ejecutar_cruce(pl.Series(["X"]), pl.Series(["X"]), **otra)
+
+
+def _referencia(a: list[Fila], b: list[Fila], umbral: int) -> tuple[list[int | None], list[int]]:
+    """Fila a fila y sin agrupar: la primera de B con más parecido entre las de igual dato."""
+    escala = ALGORITMOS["token_sort_ratio"]
+    indices: list[int | None] = []
+    puntuaciones: list[int] = []
+    for nombre, dato in a:
+        mejor: tuple[int, int] | None = None
+        for posicion, (nombre_b, dato_b) in enumerate(b):
+            if not dato or dato != dato_b or not nombre or not nombre_b:
+                continue
+            valor = int(
+                process.cdist(
+                    [nombre.lower()],
+                    [nombre_b.lower()],
+                    scorer=escala,
+                    score_cutoff=umbral,
+                    dtype=np.uint8,
+                )[0, 0]
+            )
+            if valor >= umbral and (mejor is None or valor > mejor[1]):
+                mejor = (posicion, valor)
+        indices.append(mejor[0] if mejor else None)
+        puntuaciones.append(mejor[1] if mejor else 0)
+    return indices, puntuaciones
+
+
+@pytest.mark.parametrize("semilla", range(20))
+def test_exacta_da_lo_mismo_que_fila_a_fila(semilla: int) -> None:
+    azar = random.Random(semilla)
+    palabras = ["ANA", "ANNA", "LUIS", "LUISA", "RUIZ", "RUIS", "GIL", "GILL"]
+
+    def filas() -> list[Fila]:
+        return [
+            (
+                "" if azar.random() < 0.1 else " ".join(azar.choices(palabras, k=2)),
+                None if azar.random() < 0.1 else str(azar.randrange(6)),
+            )
+            for _ in range(60)
+        ]
+
+    a, b = filas(), filas()
+    umbral = (0, 70, 85)[semilla % 3]
+    esperado = _referencia(a, b, umbral)
+    for tamano_bloque in (1, 7, 2_000):
+        tabla = cruzar_exacta(a, b, umbral=umbral, tamano_bloque=tamano_bloque).tabla
+        assert (tabla["indice_b"].to_list(), tabla["puntuacion"].to_list()) == esperado
+
+
+def test_exacta_se_cancela_entre_bloques() -> None:
+    class Parada(Exception):
+        pass
+
+    avisos = 0
+
+    def progreso(fase: str, hechas: int, total: int) -> None:
+        nonlocal avisos
+        if fase == "comparando":
+            avisos += 1
+            if avisos == 2:
+                raise Parada
+
+    serie_a = pl.Series([f"NOMBRE {i}" for i in range(10)])
+    dato = pl.Series(["1"] * 10)
+    with pytest.raises(Parada):
+        ejecutar_cruce(
+            serie_a,
+            serie_a,
+            ConfiguracionCruce(tamano_bloque=1),
+            progreso,
+            exacta_a=dato,
+            exacta_b=dato,
+        )
+
+
+def test_exacta_no_informa_por_cada_grupo() -> None:
+    """Con un folio hay tantos grupos como filas: avisar en cada uno costaría más que comparar."""
+    avisos: list[tuple[int, int]] = []
+
+    def progreso(fase: str, hechas: int, total: int) -> None:
+        if fase == "comparando":
+            avisos.append((hechas, total))
+
+    nombres = pl.Series([f"NOMBRE {i}" for i in range(5_000)])
+    folios = pl.Series([str(i) for i in range(5_000)])
+    resultado = ejecutar_cruce(
+        nombres,
+        nombres,
+        ConfiguracionCruce(tamano_bloque=1_000),
+        progreso,
+        exacta_a=folios,
+        exacta_b=folios,
+    )
+    assert resultado.estadisticas.cruzadas == 5_000
+    assert resultado.estadisticas.comparaciones == 5_000
+    assert len(avisos) <= 10
+    assert avisos[-1] == (5_000, 5_000)
+
+
+@pytest.mark.parametrize("permitir_multiples", [True, False])
+def test_sin_exacta_todo_igual(permitir_multiples: bool) -> None:
+    a = pl.Series(["ANA RUIZ", "", "LUIS GIL", "ana ruiz", "PEDRO"])
+    b = pl.Series(["LUIS GILL", "ANA RUIZ", "ANA RUIZ", ""])
+    config = ConfiguracionCruce(permitir_multiples=permitir_multiples)
+    sin = ejecutar_cruce(a, b, config)
+    con = ejecutar_cruce(a, b, config, exacta_a=pl.Series(["x"] * 5), exacta_b=pl.Series(["X"] * 4))
+    assert sin.tabla.equals(con.tabla)
+    assert sin.estadisticas.sin_exacta_a == sin.estadisticas.sin_exacta_b == 0
