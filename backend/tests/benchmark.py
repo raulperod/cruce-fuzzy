@@ -14,6 +14,7 @@ y otra parte de nombres nuevos que no deben cruzar.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import os
 import random
 import statistics
@@ -34,7 +35,7 @@ from config import ajustes
 from servicios import generacion_salida
 from servicios.comparacion import ConfiguracionComparacion, comparar_versiones
 from servicios.consolidacion import TIPO_MODIFICACION, Cambio, OpcionesClave, aplicar
-from servicios.cruce_fuzzy import ConfiguracionCruce, ejecutar_cruce
+from servicios.cruce_fuzzy import ConfiguracionCruce, ejecutar_cruce, prever_comparaciones
 from servicios.duplicados import ConfiguracionDuplicados, buscar_duplicados
 from servicios.escritura_base import (
     escribir_base_actualizada,
@@ -179,6 +180,54 @@ def ejecutar(tamanos: list[int], escribir: bool) -> None:
             )
         )
         destino.unlink()
+
+
+def ejecutar_exacta(tamanos: list[int]) -> None:
+    """El cruce con columna exacta: con 5 000 fechas (muchos grupos pequeños) y con un
+    folio por fila (tantos grupos como filas). El 80 % de las filas de B son una de A,
+    con el nombre alterado y el mismo dato.
+
+    «previsión» es lo que tarda en saber cuántas comparaciones habrá, antes de lanzar.
+    """
+    cabecera = (
+        f"{'caso':>26} | {'comparaciones':>15} | {'previsión':>9} | {'TOTAL':>7} | {'cruzadas':>8}"
+    )
+    print(cabecera)
+    print("-" * len(cabecera))
+    dia_cero = dt.date(1950, 1, 1)
+    for filas in tamanos:
+        serie_a, _ = generar_datos(filas)
+        for etiqueta, folios in (("5 000 fechas", False), ("un folio por fila", True)):
+            azar = random.Random(17)
+
+            def dato(numero: int, folios: bool = folios, azar: random.Random = azar) -> str:
+                if folios:
+                    return f"F{numero:07d}"
+                return f"{dia_cero + dt.timedelta(days=azar.randrange(5_000)):%d/%m/%Y}"
+
+            lado_a = [(nombre, dato(numero)) for numero, nombre in enumerate(serie_a)]
+            lado_b = [
+                (_alterar(nombre, azar), exacto)
+                if azar.random() < 0.8
+                else (_nombre(azar), dato(filas + numero))
+                for numero, (nombre, exacto) in enumerate(lado_a)
+            ]
+            azar.shuffle(lado_b)
+            nombres_b = pl.Series("b", [nombre for nombre, _ in lado_b])
+            exacta_a = pl.Series("exacta_a", [exacto for _, exacto in lado_a])
+            exacta_b = pl.Series("exacta_b", [exacto for _, exacto in lado_b])
+
+            inicio = time.perf_counter()
+            prever_comparaciones(serie_a, nombres_b, exacta_a, exacta_b)
+            prevision = time.perf_counter() - inicio
+            medida = ejecutar_cruce(
+                serie_a, nombres_b, ConfiguracionCruce(), exacta_a=exacta_a, exacta_b=exacta_b
+            ).estadisticas
+            caso = f"{filas:,} filas, {etiqueta}".replace(",", " ", 1)
+            print(
+                f"{caso:>26} | {medida.comparaciones:>15,} | {prevision:>9.2f} | "
+                f"{medida.segundos_total:>7.2f} | {medida.cruzadas:>8,}".replace(",", " ")
+            )
 
 
 def ejecutar_duplicados(tamanos: list[int]) -> None:
@@ -957,6 +1006,9 @@ def main() -> None:
     analizador = argparse.ArgumentParser(description="Benchmark del cruce difuso")
     analizador.add_argument("--tamanos", default="1000,10000,50000")
     analizador.add_argument("--sin-escritura", action="store_true")
+    analizador.add_argument(
+        "--exacta", action="store_true", help="medir el cruce con columna exacta"
+    )
     analizador.add_argument("--unir", action="store_true", help="medir «Unir varios archivos»")
     analizador.add_argument("--limpiar", action="store_true", help="medir «Limpiar columnas»")
     analizador.add_argument(
@@ -1044,6 +1096,9 @@ def main() -> None:
         return
     if argumentos.comparar:
         ejecutar_comparar([int(valor) for valor in argumentos.tamanos.split(",")])
+        return
+    if argumentos.exacta:
+        ejecutar_exacta([int(valor) for valor in argumentos.tamanos.split(",")])
         return
     if argumentos.duplicados:
         ejecutar_duplicados([int(valor) for valor in argumentos.tamanos.split(",")])
