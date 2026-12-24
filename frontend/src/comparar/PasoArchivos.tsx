@@ -61,7 +61,7 @@ export default function PasoArchivos({ estado, despachar, asegurarSesion }: Prop
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       <Dialogo
         abierto={aCambiar !== null}
         destructivo
