@@ -575,8 +575,10 @@ def _palabras(nombre: str) -> frozenset[str]:
     return frozenset(palabras)
 
 
-def _con_forma(muestra: list[str], juzgar: Callable[[str], bool]) -> bool:
-    return bool(muestra) and sum(map(juzgar, muestra)) >= _PARTE_QUE_CUMPLE * len(muestra)
+def _con_forma(
+    muestra: list[str], juzgar: Callable[[str], bool], parte: float = _PARTE_QUE_CUMPLE
+) -> bool:
+    return bool(muestra) and sum(map(juzgar, muestra)) >= parte * len(muestra)
 
 
 def _parecen_fechas(serie: pl.Series, muestra: list[str]) -> bool:
@@ -617,8 +619,17 @@ def _proponer_revision(serie: pl.Series, palabras: frozenset[str]) -> TipoRevisi
     return next((tipo for tipo, juzgar in formas if _con_forma(muestra, juzgar)), None)
 
 
+def _lleva_los_apellidos(serie: pl.Series) -> bool:
+    """Si la mayoría de los nombres son de tres palabras o más. Con menos, los apellidos
+    van en otra parte y la CURP no cuadraría con casi ninguna fila buena."""
+    muestra = a_texto(serie.filter(~sin_dato(serie)).head(_MUESTRA)).to_list()
+    return _con_forma(muestra, lambda valor: len(valor.split()) >= 3, parte=0.5)
+
+
 def _proponer_comparacion(
-    columnas: list[ColumnaARevisar], palabras: Mapping[str, frozenset[str]]
+    datos: pl.DataFrame,
+    columnas: list[ColumnaARevisar],
+    palabras: Mapping[str, frozenset[str]],
 ) -> Comparacion | None:
     propias = [c for c in columnas if not palabras[c.nombre] & _DE_OTRA_PERSONA]
 
@@ -628,7 +639,13 @@ def _proponer_comparacion(
     curp = primera(lambda c, _: c.revision == "curp")
     if curp is None:
         return None
+    nombre = primera(lambda _, p: bool(p & {"NOMBRE", "NOMBRES"}) and p <= _DEL_NOMBRE)
     paterno = primera(lambda _, p: "PATERNO" in p or p >= {"PRIMER", "APELLIDO"})
+    materno = primera(lambda _, p: "MATERNO" in p or p >= {"SEGUNDO", "APELLIDO"})
+    if paterno is None or materno is None:
+        paterno, materno = primera(lambda _, p: p == {"APELLIDOS"}), None
+    if nombre is None or (paterno is None and not _lleva_los_apellidos(datos.get_column(nombre))):
+        nombre = paterno = materno = None
     comparacion = Comparacion(
         curp=curp,
         nacimiento=primera(
@@ -636,14 +653,10 @@ def _proponer_comparacion(
         ),
         sexo=primera(lambda _, p: bool(p & {"SEXO", "GENERO"})),
         rfc=primera(lambda c, _: c.revision == "rfc"),
-        nombre=primera(lambda _, p: bool(p & {"NOMBRE", "NOMBRES"}) and p <= _DEL_NOMBRE),
-        paterno=paterno or primera(lambda _, p: p in ({"APELLIDOS"}, {"APELLIDO"})),
-        materno=primera(lambda _, p: "MATERNO" in p or p >= {"SEGUNDO", "APELLIDO"})
-        if paterno
-        else None,
+        nombre=nombre,
+        paterno=paterno,
+        materno=materno,
     )
-    if comparacion.nombre is None:
-        comparacion = Comparacion(curp, comparacion.nacimiento, comparacion.sexo, comparacion.rfc)
     return comparacion if len(comparacion.columnas()) > 1 else None
 
 
@@ -670,7 +683,7 @@ def proponer(datos: pl.DataFrame) -> tuple[list[ColumnaARevisar], Comparacion | 
                 permitir_futuras=revision == "fecha" and bool(palabras[serie.name] & _FUTURAS),
             )
         )
-    return columnas, _proponer_comparacion(columnas, palabras)
+    return columnas, _proponer_comparacion(datos, columnas, palabras)
 
 
 # --- El informe -------------------------------------------------------------------------

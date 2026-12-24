@@ -460,8 +460,26 @@ def test_comparacion_propuesta() -> None:
 
 
 def test_comparacion_con_el_nombre_completo() -> None:
-    datos = pl.DataFrame({"CURP": ["x"], "Nombre completo": ["x"]})
+    datos = pl.DataFrame({"CURP": ["x"], "Nombre completo": ["ANA RUIZ MORA"]})
     assert proponer(datos)[1] == Comparacion(curp="CURP", nombre="Nombre completo")
+
+
+@pytest.mark.parametrize(
+    "columnas",
+    [
+        # Sólo el nombre de pila, o un solo apellido: no cuadraría casi ninguna fila buena.
+        {"NOMBRE": ["ANA MARIA"], "AP1": ["RUIZ"], "AP2": ["MORA"]},
+        {"NOMBRE": ["ANA"], "APELLIDO PATERNO": ["RUIZ"]},
+        {"NOMBRE": ["ANA"], "APELLIDO": ["RUIZ"]},
+    ],
+)
+def test_sin_los_dos_apellidos_no_se_propone_el_nombre(columnas: dict[str, list[str]]) -> None:
+    assert proponer(pl.DataFrame({"CURP": ["x"], **columnas}))[1] is None
+
+
+def test_apellidos_juntos_se_proponen() -> None:
+    datos = pl.DataFrame({"CURP": ["x"], "NOMBRE": ["ANA"], "APELLIDOS": ["RUIZ MORA"]})
+    assert proponer(datos)[1] == Comparacion(curp="CURP", nombre="NOMBRE", paterno="APELLIDOS")
 
 
 @pytest.mark.parametrize("nombres", [["CURP"], ["CURP", "FOLIO"], ["SEXO", "NOMBRE"]])

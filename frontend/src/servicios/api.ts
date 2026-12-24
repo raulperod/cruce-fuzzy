@@ -61,6 +61,14 @@ import type {
   SolicitudLimpieza,
 } from "../tipos/limpieza";
 import type {
+  FiltroProblemas,
+  RespuestaColumnasRevision,
+  RespuestaProblemas,
+  ResumenRevision,
+  SalidaRevision,
+  SolicitudRevision,
+} from "../tipos/revision";
+import type {
   OpcionesReglas,
   RespuestaColumnasReglas,
   RespuestaRevisarReglas,
@@ -787,6 +795,50 @@ export const apiReglas = {
 
   resultadoGenerar: (sesion: string, generacion: string) =>
     peticion<RespuestaSalida>(`/sesion/${sesion}/reglas/generar/${generacion}/resultado`),
+};
+
+// ---------------------------------------------------------------------------
+// Revisar un archivo (va en la ranura «a», con `api.subirArchivo`)
+// ---------------------------------------------------------------------------
+
+export const apiRevision = {
+  /** Las columnas del archivo, con lo que se propone revisar en cada una. */
+  columnas: (sesion: string) =>
+    peticion<RespuestaColumnasRevision>(`/sesion/${sesion}/revision/columnas`),
+
+  lanzar: (sesion: string, solicitud: SolicitudRevision) =>
+    peticion<RespuestaLanzamientoTarea>(`/sesion/${sesion}/revision`, json(solicitud)),
+
+  cancelar: (sesion: string, tarea: string) =>
+    peticion<void>(`/sesion/${sesion}/revision/${tarea}`, { method: "DELETE" }),
+
+  progreso: (sesion: string, tarea: string) =>
+    peticion<Progreso>(`/sesion/${sesion}/revision/${tarea}/progreso`),
+
+  resumen: (sesion: string, tarea: string) =>
+    peticion<ResumenRevision>(`/sesion/${sesion}/revision/${tarea}/resumen`),
+
+  problemas: (
+    sesion: string,
+    tarea: string,
+    cuerpo: FiltroProblemas & { limite: number; desplazamiento: number },
+  ) =>
+    peticion<RespuestaProblemas>(`/sesion/${sesion}/revision/${tarea}/problemas`, json(cuerpo)),
+
+  /** Se genera en segundo plano y se sigue con las dos de abajo. */
+  generarSalida: (sesion: string, tarea: string, formato: SalidaRevision) =>
+    peticion<RespuestaLanzamientoTarea>(
+      `/sesion/${sesion}/revision/${tarea}/salida`,
+      json({ formato }),
+    ),
+
+  progresoSalida: (sesion: string, tarea: string, generacion: string) =>
+    peticion<Progreso>(`/sesion/${sesion}/revision/${tarea}/salida/${generacion}/progreso`),
+
+  resultadoSalida: (sesion: string, tarea: string, generacion: string) =>
+    peticion<RespuestaSalida>(
+      `/sesion/${sesion}/revision/${tarea}/salida/${generacion}/resultado`,
+    ),
 };
 
 export const apiConfiguracion = {

@@ -4,7 +4,7 @@ export type Ranura = "a" | "b";
 
 /** Qué trabajo sube a las ranuras A y B, o al base (`TrabajoRanuras` y `TrabajoBase`
  * en `modelos/archivos.py`): para el registro de actividad, que no lo sabe de otra forma. */
-export type TrabajoRanuras = "cruzar" | "duplicados" | "comparar" | "limpiar" | "reglas";
+export type TrabajoRanuras = "cruzar" | "duplicados" | "comparar" | "limpiar" | "reglas" | "revisar";
 export type TrabajoBase = "consolidar" | "separar";
 
 export type Algoritmo =

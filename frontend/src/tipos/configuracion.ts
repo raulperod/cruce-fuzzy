@@ -5,9 +5,10 @@ import type { ReglaConservar } from "./duplicados";
 import type { Algoritmo, OpcionesNormalizacion } from "./api";
 import type { OpcionesClave, Pareja } from "./consolidacion";
 import type { OpcionesLimpieza } from "./limpieza";
+import type { SolicitudRevision } from "./revision";
 import type { Regla } from "./reglas";
 
-export type Tarea = "cruce" | "consolidar" | "separar" | "duplicados" | "comparar" | "limpiar" | "reglas";
+export type Tarea = "cruce" | "consolidar" | "separar" | "duplicados" | "comparar" | "limpiar" | "reglas" | "revisar";
 
 export interface ConfiguracionCruce {
   columna_a: string;
@@ -88,6 +89,7 @@ export interface ArchivoConfiguracion {
   comparar?: ConfiguracionComparar;
   limpiar?: ConfiguracionLimpiar;
   reglas?: ConfiguracionReglas;
+  revisar?: SolicitudRevision;
 }
 
 export type EstadoColumna = "encontrada" | "sugerida" | "ausente" | "pendiente";

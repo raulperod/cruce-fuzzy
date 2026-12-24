@@ -1,5 +1,6 @@
 import {
   ChevronRight,
+  ClipboardCheck,
   Combine,
   CopyCheck,
   GitCompare,
@@ -37,6 +38,7 @@ import {
   apiConsolidacion,
   apiDuplicados,
   apiLimpieza,
+  apiRevision,
   apiReglas,
   apiUnion,
   escucharEntrada,
@@ -52,6 +54,7 @@ import {
   estadoInicial as estadoInicialDuplicados,
 } from "./estado/duplicados";
 import type { EstadoLimpiar } from "./estado/limpiar";
+import { type EstadoRevisar, salidaDe } from "./estado/revisar";
 import type { EstadoReglas } from "./estado/reglas";
 import type { EstadoUnir } from "./estado/unir";
 import {
@@ -75,6 +78,7 @@ type Modo =
   | "comparar"
   | "unir"
   | "limpiar"
+  | "revisar"
   | "reglas";
 
 type Tarea = Exclude<Modo, "inicio">;
@@ -90,6 +94,7 @@ const CARGAR_ASISTENTE = {
   comparar: () => import("./comparar/AsistenteComparar"),
   unir: () => import("./unir/AsistenteUnir"),
   limpiar: () => import("./limpiar/AsistenteLimpiar"),
+  revisar: () => import("./revisar/AsistenteRevisar"),
   reglas: () => import("./reglas/AsistenteReglas"),
 } satisfies Record<Tarea, () => Promise<unknown>>;
 const AsistenteCruce = lazy(CARGAR_ASISTENTE.cruce);
@@ -99,6 +104,7 @@ const AsistenteDuplicados = lazy(CARGAR_ASISTENTE.duplicados);
 const AsistenteComparar = lazy(CARGAR_ASISTENTE.comparar);
 const AsistenteUnir = lazy(CARGAR_ASISTENTE.unir);
 const AsistenteLimpiar = lazy(CARGAR_ASISTENTE.limpiar);
+const AsistenteRevisar = lazy(CARGAR_ASISTENTE.revisar);
 const AsistenteReglas = lazy(CARGAR_ASISTENTE.reglas);
 const PantallaUsuarios = lazy(() => import("./acceso/PantallaUsuarios"));
 const PantallaActividad = lazy(() => import("./acceso/PantallaActividad"));
@@ -177,6 +183,25 @@ function trabajoPendiente(tarea: Tarea): Pendiente | null {
     return {
       mensaje: "Todavía no ha descargado el archivo limpio.",
       preparar: (sesion) => apiLimpieza.resultado(sesion, idTarea),
+    };
+  }
+  if (tarea === "revisar") {
+    const estado = leerGuardado<EstadoRevisar>("revisar");
+    if (!estado?.resumen || estado.descargado || !estado.idTarea) return null;
+    // Sin problemas no hay nada que descargar.
+    if (estado.resumen.errores + estado.resumen.por_confirmar === 0) return null;
+    const idTarea = estado.idTarea;
+    return {
+      mensaje: "Todavía no ha descargado los problemas encontrados.",
+      preparar: (sesion, senal) => {
+        return esperarGeneracion(
+          () => apiRevision.generarSalida(sesion, idTarea, salidaDe(estado)),
+          (generacion) => apiRevision.progresoSalida(sesion, idTarea, generacion),
+          (generacion) => apiRevision.resultadoSalida(sesion, idTarea, generacion),
+          undefined,
+          senal,
+        );
+      },
     };
   }
   if (tarea === "reglas") {
@@ -597,6 +622,7 @@ const NOMBRES_TAREA: Record<Tarea, string> = {
   comparar: "Comparar",
   unir: "Unir",
   limpiar: "Limpiar",
+  revisar: "Revisar",
   reglas: "Reglas",
 };
 
@@ -1140,6 +1166,13 @@ function Aplicacion({
         {modo === "limpiar" && (
           <AsistenteLimpiar asegurarSesion={asegurarSesion} onInicio={() => setModo("inicio")} />
         )}
+        {modo === "revisar" && (
+          <AsistenteRevisar
+            asegurarSesion={asegurarSesion}
+            onInicio={() => setModo("inicio")}
+            onDescargaEnMarcha={setDescargaEnMarcha}
+          />
+        )}
         {modo === "reglas" && (
           <AsistenteReglas
             asegurarSesion={asegurarSesion}
@@ -1256,6 +1289,7 @@ const SUBTITULOS: Record<Modo, string> = {
   comparar: "Comparar dos versiones",
   unir: "Unir varios archivos",
   limpiar: "Limpiar columnas",
+  revisar: "Revisar un archivo",
   reglas: "Poner reglas de captura",
 };
 
@@ -1270,6 +1304,7 @@ const ASPECTO: Record<Modo, { color: string; icono: (tamano: number) => React.Re
   comparar: { color: "bg-violeta", icono: (tamano) => <GitCompare size={tamano} /> },
   unir: { color: "bg-frambuesa", icono: (tamano) => <Combine size={tamano} /> },
   limpiar: { color: "bg-ambar", icono: (tamano) => <WandSparkles size={tamano} /> },
+  revisar: { color: "bg-pizarra", icono: (tamano) => <ClipboardCheck size={tamano} /> },
   reglas: { color: "bg-oliva", icono: (tamano) => <ListChecks size={tamano} /> },
 };
 
@@ -1404,6 +1439,17 @@ function Inicio({
           orden={8}
         />
         <Opcion
+          tarea="revisar"
+          color={ASPECTO.revisar.color}
+          icono={ASPECTO.revisar.icono(20)}
+          titulo="Revisar un archivo"
+          descripcion="Señala las celdas mal capturadas (CURP, RFC, fechas, correos, teléfonos, códigos postales, vacías y repetidas) y comprueba que la CURP cuadre con el resto de la fila. No corrige nada."
+          ejemplo="Por ejemplo, un padrón que acaba de recibir: qué está mal, en qué fila y por qué, antes de usarlo o devolverlo."
+          enCurso={enCurso.has("revisar")}
+          onElegir={() => onElegir("revisar")}
+          orden={9}
+        />
+        <Opcion
           tarea="reglas"
           color={ASPECTO.reglas.color}
           icono={ASPECTO.reglas.icono(20)}
@@ -1412,7 +1458,7 @@ function Inicio({
           ejemplo="Por ejemplo, un formato que repartirá a varias áreas: que «Estatus» sólo admita tres opciones y que «Motivo» sólo se llene si «Estatus» es «Rechazado»."
           enCurso={enCurso.has("reglas")}
           onElegir={() => onElegir("reglas")}
-          orden={9}
+          orden={10}
         />
       </div>
     </div>

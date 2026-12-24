@@ -229,7 +229,8 @@ cat <<FIN
 
   Ábralo en el navegador de este equipo. Podrá elegir entre cruzar dos
   archivos, consolidar un archivo base, separar un archivo, encontrar
-  duplicados, comparar dos versiones, unir varios archivos o limpiar columnas.
+  duplicados, comparar dos versiones, unir varios archivos, limpiar columnas o
+  revisar un archivo.
   Archivos de ejemplo para todas las funciones en: ejemplos/
 
   Es sólo para este equipo y sin usuarios: no sustituye al servicio de la

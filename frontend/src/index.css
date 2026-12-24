@@ -66,6 +66,9 @@
      blanco), a 78° de matiz: a 41° del ámbar de Limpiar, a 57° del verde de
      «Separar» y a 84° del rojo de «Borrar». */
   --color-oliva: #4a6b00;
+  /* Mosaico de «Revisar un archivo»: gris azulado (7,0:1 con el símbolo blanco),
+     el único sin color vivo, para no confundirse con ninguno. */
+  --color-pizarra: #4b5a70;
 
   /* --- Estados: versiones accesibles de los colores del sistema --------------- */
   /* Un punto más oscuro que el verde de sistema: sobre su fondo suave, a 11 px,

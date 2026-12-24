@@ -8,6 +8,7 @@ const FASES: Record<string, string> = {
   preparando: "Preparando y agrupando valores repetidos",
   preparando_descarga: "Preparando el archivo…",
   comparando: "Comparando",
+  revisando: "Revisando columnas",
   resolviendo: "Resolviendo coincidencias",
   agrupando: "Agrupando filas",
   generando: "Generando archivos",

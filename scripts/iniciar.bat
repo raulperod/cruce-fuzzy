@@ -169,8 +169,8 @@ echo   Iniciando el servidor en http://127.0.0.1:%PUERTO%
 echo.
 echo   El navegador se abrira solo en unos segundos. Podra elegir entre
 echo   cruzar dos archivos, consolidar un archivo base, separar un archivo,
-echo   encontrar duplicados, comparar dos versiones, unir varios archivos o
-echo   limpiar columnas.
+echo   encontrar duplicados, comparar dos versiones, unir varios archivos,
+echo   limpiar columnas o revisar un archivo.
 echo   Archivos de ejemplo para todas las funciones en: ejemplos\
 echo.
 echo   Para detener el servicio: presione Ctrl+C o cierre esta ventana.

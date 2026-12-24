@@ -39,7 +39,8 @@ export type TrabajoActividad =
   | "comparar"
   | "unir"
   | "limpiar"
-  | "reglas";
+  | "reglas"
+  | "revisar";
 
 export type ResultadoActividad = "bien" | "fallo" | "cancelado";
 
@@ -168,6 +169,7 @@ export const TRABAJOS_ACTIVIDAD: Record<TrabajoActividad, string> = {
   unir: "Unir",
   limpiar: "Limpiar",
   reglas: "Reglas de captura",
+  revisar: "Revisar",
 };
 
 export function textoTrabajo(trabajo: string): string {
