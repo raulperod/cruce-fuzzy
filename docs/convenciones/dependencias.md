@@ -74,7 +74,8 @@ no se puede instalar en la Pi: se busca otra versión o se descarta.
    las mismas que usa `pyo3-arrow`.
 2. `cargo update -p <paquete>` si es una subida, para que `Cargo.lock` cambie sólo lo necesario.
 3. `cargo test` y `cargo clippy -- -D warnings` en el crate.
-4. `.\scripts\construir_rust.ps1`: reconstruye las dos ruedas.
+4. `.\scripts\construir_rust.ps1`: reconstruye las dos ruedas. Si cambia la versión de Rust,
+   también `VERSION_RUST` en `.github/workflows/pruebas.yml`.
 5. Instalar la rueda de Windows nueva en `.venv` (`pip install --force-reinstall --no-deps`
    con el `.whl` `win_amd64` de `ruedas\`) y pasar pytest, ruff y mypy **con ella instalada**: sin
    ella las pruebas de equivalencia se saltan y no se vería una diferencia con xlsxwriter.

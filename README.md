@@ -1,5 +1,7 @@
 # CRUCE_FUZZY
 
+[![Pruebas](https://github.com/raulperod/cruce-fuzzy/actions/workflows/pruebas.yml/badge.svg?branch=main)](https://github.com/raulperod/cruce-fuzzy/actions/workflows/pruebas.yml)
+
 Aplicación web para trabajar con archivos tabulares (CSV o Excel). Hace nueve
 cosas, y al abrirla se elige cuál:
 
@@ -3270,6 +3272,17 @@ npm run verificar
 
 Las pruebas tratan cualquier aviso de obsolescencia de las dependencias como un
 error: es la forma de enterarse al actualizar y no meses después.
+
+### Las pruebas en GitHub
+
+Con cada subida a `main` y en cada propuesta de cambio, GitHub corre la batería en equipos
+limpios (`.github/workflows/pruebas.yml`): en Linux ARM con Python 3.13 y las versiones de la
+Raspberry, y en Windows con las suyas. También ruff, los tipos, la compilación de la interfaz
+y las pruebas del escritor de Rust, que se compila allí porque `ruedas/` no va en git. Se puede
+lanzar a mano desde la pestaña **Actions**.
+
+Avisa, pero no impide subir. No sustituye a los hooks: la lista de lo privado no está en
+GitHub, así que allí esa prueba se omite. Los resultados son públicos.
 
 ### Qué está cubierto por las pruebas
 
