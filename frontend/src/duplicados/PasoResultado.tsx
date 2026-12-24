@@ -1,5 +1,5 @@
 import { Download } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import Alerta from "../componentes/Alerta";
 import Boton from "../componentes/Boton";
@@ -77,32 +77,27 @@ export default function PasoResultado({ estado, despachar, onEnMarcha }: Props) 
     sesion && idTarea && resumen && resumen.grupos > 0
       ? JSON.stringify([sesion, idTarea, filtro, regla, columnaFecha])
       : null;
-  const claveVigente = useRef(clave);
-  claveVigente.current = clave;
   const vista = useVistaPorPartes<VistaPreviaDuplicados>(
     clave,
-    async (desplazamiento, limite) => {
-      const datos = await apiDuplicados.vistaPrevia(sesion!, idTarea!, {
+    (desplazamiento, limite) =>
+      apiDuplicados.vistaPrevia(sesion!, idTarea!, {
         ...depuracionDe(estado),
         filtro,
         limite,
         desplazamiento,
-      });
-      // Una respuesta lenta de otra regla traería las cifras de antes.
-      if (desplazamiento === 0 && claveVigente.current === clave) setCifras(datos);
-      return datos;
-    },
+      }),
     (error) =>
       despachar({
         tipo: "error",
         valor: error instanceof ErrorApi ? error.message : "No se pudo preparar la vista previa.",
       }),
-    { maximo: 5000 },
+    { maximo: 5000, alLlegar: setCifras },
   );
   const previa = vista.datos;
   // Con otra lista en camino, lo que se ve es de la regla anterior.
   const conteos = vista.alDia ? cifras?.conteos : undefined;
-  const pendientes = conteos?.pendientes ?? resumen?.grupos_revisar ?? 0;
+  // Éstos no dependen de la regla: valen aunque haya otra en camino.
+  const pendientes = cifras?.conteos.pendientes ?? resumen?.grupos_revisar ?? 0;
   const sePuedeRevisar = vista.alDia && !vista.pidiendo && !generando;
 
   /** Sólo se guarda si el servidor la acepta; si no, devuelve el motivo. */
@@ -134,7 +129,11 @@ export default function PasoResultado({ estado, despachar, onEnMarcha }: Props) 
             : d,
         ),
       }));
-      setCifras(datos);
+      setCifras({
+        conteos: datos.conteos,
+        // El servidor no cuenta el grupo pedido, y al deshacerlo vuelve a estar pendiente.
+        siguiente: datos.siguiente ?? (!decision && porRevisar ? numeroGrupo : null),
+      });
       despachar({ tipo: "decisiones", idTarea: idTarea!, valor: nuevas });
       // De un grupo por revisar se pasa al siguiente; de otro, se vuelve a la lista.
       if (decision) setGrupo(porRevisar ? datos.siguiente : null);

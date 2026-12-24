@@ -45,6 +45,7 @@ import {
 import type { EstadoAsistente } from "./estado/asistente";
 import type { EstadoConsolidar } from "./estado/consolidacion";
 import type { EstadoComparar } from "./estado/comparar";
+import type { FilasSalida } from "./tipos/duplicados";
 import {
   type EstadoDuplicados,
   depuracionDe,
@@ -231,13 +232,18 @@ function trabajoPendiente(tarea: Tarea): Pendiente | null {
     return {
       mensaje: "Todavía no ha descargado el resultado de los duplicados.",
       preparar: (sesion, senal) => {
+        const generar = (filas: FilasSalida) =>
+          apiDuplicados.generarSalida(sesion, idTarea, {
+            ...depuracionDe(estado),
+            formato: estado.formato,
+            filas,
+          });
         return esperarGeneracion(
+          // Si no se quitó ninguna fila no hay archivo de quitadas: va el depurado.
           () =>
-            apiDuplicados.generarSalida(sesion, idTarea, {
-              ...depuracionDe(estado),
-              formato: estado.formato,
-              filas: estado.filasSalida,
-            }),
+            estado.filasSalida === "quitadas"
+              ? generar("quitadas").catch(() => generar("depurado"))
+              : generar(estado.filasSalida),
           (generacion) => apiDuplicados.progresoSalida(sesion, idTarea, generacion),
           (generacion) => apiDuplicados.resultadoSalida(sesion, idTarea, generacion),
           undefined,

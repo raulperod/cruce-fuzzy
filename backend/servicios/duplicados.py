@@ -428,8 +428,11 @@ def filas_ordenadas(
 
 
 def nombre_anadida(columna: str, originales: pl.DataFrame) -> str:
-    """El de una columna que se añade: con ``_DUP`` si el archivo ya tenía una así."""
-    return f"{columna}_DUP" if columna in originales.columns else columna
+    """El de una columna que se añade: con ``_DUP`` si el archivo ya tenía una así, y otro
+    más si también lo tenía (pasa al volver a procesar lo descargado)."""
+    while columna in originales.columns:
+        columna += "_DUP"
+    return columna
 
 
 def construir_salida(originales: pl.DataFrame, filas: pl.DataFrame) -> pl.DataFrame:

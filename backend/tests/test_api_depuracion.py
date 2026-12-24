@@ -13,6 +13,7 @@ from openpyxl import load_workbook
 
 from config import ajustes
 from main import app
+from rutas import duplicados as rutas_duplicados
 from servicios.sesiones import gestor
 from tests.ayudantes_salida import capturar_pesos, generar_con_error, generar_descarga
 from tests.conftest import escribir_csv
@@ -145,6 +146,32 @@ def test_otro_archivo_subido_despues(
     subir(cliente, sesion, escribir_csv(tmp_path / "otro.csv", otras))
     respuesta = cliente.post(f"{url}/{ruta}", json={"decisiones": decisiones, "filas": "depurado"})
     assert error(respuesta) == (400, "DECISION_NO_VALIDA")
+
+
+@pytest.mark.parametrize("ruta", ["vista_previa", "salida"])
+def test_otro_archivo_subido_mientras_se_depura(
+    cliente: TestClient,
+    sesion: str,
+    url: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    ruta: str,
+) -> None:
+    """La huella ya se había comprobado: hay que volver a compararla con la de la búsqueda."""
+    otras = [FILAS[0], *[[f"OTRA {n}", "", ""] for n in range(10)]]
+    original = rutas_duplicados.depurar
+
+    def con_otra_subida(*argumentos: Any) -> Any:
+        depuracion = original(*argumentos)
+        subir(cliente, sesion, escribir_csv(tmp_path / "otro.csv", otras))
+        return depuracion
+
+    monkeypatch.setattr(rutas_duplicados, "depurar", con_otra_subida)
+    if ruta == "vista_previa":
+        assert error(cliente.post(f"{url}/vista_previa", json={})) == (400, "DECISION_NO_VALIDA")
+        return
+    estado = generar_con_error(cliente, f"{url}/salida", {"filas": "depurado", "formato": "csv"})
+    assert estado["codigo_error"] == "RESULTADO_CADUCADO"
 
 
 @pytest.mark.parametrize(

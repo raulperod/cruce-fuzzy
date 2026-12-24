@@ -21,41 +21,58 @@ export const MAXIMO_EN_PANTALLA = 200;
  * eran 500 filas de ida), y al cambiar de filtro tras «Ver más» salía además una
  * petición con el límite viejo que luego se tiraba. Mientras llega la primera página de
  * una clave nueva se sigue enseñando la anterior, como hasta ahora.
+ *
+ * `alLlegar` recibe esa primera página sólo si sigue siendo la vigente. `alDia` es falso
+ * mientras está en camino, aunque se haya vuelto a la clave de lo que ya se ve: lo que se
+ * decidiera entre tanto lo borraría la respuesta, pedida antes.
  */
 export function useVistaPorPartes<T extends PaginaDeFilas>(
   clave: string | null,
   pedir: (desplazamiento: number, limite: number) => Promise<T>,
   alFallar: (error: unknown) => void,
-  { primera = POR_PAGINA, maximo = MAXIMO_EN_PANTALLA }: { primera?: number; maximo?: number } = {},
+  {
+    primera = POR_PAGINA,
+    maximo = MAXIMO_EN_PANTALLA,
+    alLlegar,
+  }: { primera?: number; maximo?: number; alLlegar?: (datos: T) => void } = {},
 ) {
   const [estado, setEstado] = useState<{ clave: string; datos: T } | null>(null);
   const [pidiendo, setPidiendo] = useState(false);
+  const [cargando, setCargando] = useState(false);
   const pedirActual = useRef(pedir);
   const fallarActual = useRef(alFallar);
+  const llegarActual = useRef(alLlegar);
   const claveVigente = useRef<string | null>(clave);
   useEffect(() => {
     pedirActual.current = pedir;
     fallarActual.current = alFallar;
+    llegarActual.current = alLlegar;
   });
 
   useEffect(() => {
     claveVigente.current = clave;
     if (clave === null) return;
     let vigente = true;
+    setCargando(true);
     pedirActual
       .current(0, primera)
       .then((datos) => {
-        if (vigente) setEstado({ clave, datos });
+        if (!vigente) return;
+        setEstado({ clave, datos });
+        llegarActual.current?.(datos);
       })
       .catch((error: unknown) => {
         if (vigente) fallarActual.current(error);
+      })
+      .finally(() => {
+        if (vigente) setCargando(false);
       });
     return () => {
       vigente = false;
     };
   }, [clave, primera]);
 
-  const alDia = estado !== null && estado.clave === clave;
+  const alDia = estado !== null && estado.clave === clave && !cargando;
   const yaHay = alDia ? estado.datos.filas.length : 0;
   const puedeVerMas =
     alDia && !pidiendo && yaHay < Math.min(estado.datos.total, maximo);

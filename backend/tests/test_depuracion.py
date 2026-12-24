@@ -20,6 +20,7 @@ from servicios.depuracion import (
     tabla_depurada,
     tabla_quitadas,
 )
+from servicios.duplicados import nombre_anadida
 
 # Grupo 1: filas 0, 2 y 5. Grupo 2, por revisar: 1 y 3. Las demás, sin grupo.
 GRUPOS = [1, 2, 1, 2, None, 1, None, None]
@@ -280,3 +281,10 @@ def test_sin_nada_que_quitar() -> None:
     depuracion = con(DecisionGrupo(1, todas=True))
     assert tabla_quitadas(ORIGINALES, depuracion).height == 0
     assert tabla_depurada(ORIGINALES, depuracion).equals(ORIGINALES)
+
+
+def test_nombre_anadido_con_el_nombre_y_su_dup_ocupados() -> None:
+    """Pasa al volver a procesar un archivo ya descargado de aquí."""
+    originales = pl.DataFrame({"GRUPO": ["a"], "GRUPO_DUP": ["b"]})
+    assert nombre_anadida("GRUPO", originales) == "GRUPO_DUP_DUP"
+    assert nombre_anadida("DECISION", originales) == "DECISION"

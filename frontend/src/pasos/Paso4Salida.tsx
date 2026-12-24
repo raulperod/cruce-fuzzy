@@ -107,13 +107,11 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
   const alAbrir = useRef<Decision[]>(decisiones);
   const clave =
     sesion && idTarea ? JSON.stringify([sesion, idTarea, filtro, salidaA, salidaB]) : null;
-  const claveVigente = useRef(clave);
-  claveVigente.current = clave;
   const vista = useVistaPorPartes<RespuestaVistaPrevia>(
     clave,
-    async (desplazamiento, limite) => {
+    (desplazamiento, limite) => {
       if (desplazamiento === 0) alAbrir.current = decisiones;
-      const datos = await api.vistaPrevia(sesion!, idTarea!, {
+      return api.vistaPrevia(sesion!, idTarea!, {
         columnas_a: salidaA,
         columnas_b: salidaB,
         estado: filtro,
@@ -121,9 +119,6 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
         desplazamiento,
         decisiones: alAbrir.current,
       });
-      // Una respuesta lenta de otro filtro traería las cifras de antes.
-      if (desplazamiento === 0 && claveVigente.current === clave) setConteos(datos.conteos);
-      return datos;
     },
     (error) => {
       // Sin esto, buscar la siguiente fila volvería a pedir la misma página sin parar.
@@ -133,7 +128,7 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
         valor: error instanceof ErrorApi ? error.message : "No se pudo preparar la vista previa.",
       });
     },
-    { primera: 20, maximo: MAX_DECISIONES },
+    { primera: 20, maximo: MAX_DECISIONES, alLlegar: (datos) => setConteos(datos.conteos) },
   );
   const previa = vista.datos;
   const detalles = previa?.detalles;

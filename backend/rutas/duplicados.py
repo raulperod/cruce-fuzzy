@@ -20,6 +20,7 @@ from errores import (
     DecisionNoValida,
     ErrorAplicacion,
     RecursoNoEncontrado,
+    ResultadoCaducado,
     TareaNoTerminada,
 )
 from modelos.cruce import Progreso, RespuestaLanzamientoTarea
@@ -108,15 +109,25 @@ def _filas_del_archivo(sesion: Sesion, filas: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def _depurar(
-    sesion: Sesion, resultado: ResultadoDuplicados, solicitud: ConDepuracion
-) -> Depuracion:
-    """Qué filas se conservan con esa regla y esas decisiones."""
+MENSAJE_CADUCADO = (
+    "El archivo cambió mientras se preparaba la descarga: vuelva a buscar los duplicados."
+)
+
+
+def _comprobar_archivo(sesion: Sesion, resultado: ResultadoDuplicados) -> None:
+    """Las filas son posiciones: sobre otro archivo se quitaría a otras personas."""
     if huella_parquets(sesion, (RANURA,)) != resultado.huella:
         raise DecisionNoValida(
             "El archivo cambió después de buscar los duplicados y lo que ve ya no le "
             "corresponde. Vuelva a buscarlos."
         )
+
+
+def _depurar(
+    sesion: Sesion, resultado: ResultadoDuplicados, solicitud: ConDepuracion
+) -> Depuracion:
+    """Qué filas se conservan con esa regla y esas decisiones."""
+    _comprobar_archivo(sesion, resultado)
     fechas = None
     if solicitud.regla == "reciente" and solicitud.columna_fecha is not None:
         _columna_valida(sesion, solicitud.columna_fecha)
@@ -134,12 +145,15 @@ def _depurar(
         # Sólo en las filas con grupo: a las demás no hay que compararlas con ninguna.
         filas = resultado.tabla.filter(pl.col("grupo").is_not_null()).select("fila")
         cuentas = filas.with_columns(contar_vacias(_filas_del_archivo(sesion, filas)))
-        resultado.vacias = (
+        vacias = (
             resultado.tabla.select("fila")
             .join(cuentas, on="fila", how="left", maintain_order="left")
             .get_column("vacias")
             .fill_null(0)
         )
+        # Se guardan para las siguientes: que no sean las de otro archivo.
+        _comprobar_archivo(sesion, resultado)
+        resultado.vacias = vacias
     return depurar(
         resultado.tabla,
         [DecisionGrupo(d.grupo, tuple(d.conservar), d.todas) for d in solicitud.decisiones],
@@ -303,6 +317,8 @@ async def vista_previa(
             )
         trozo = ordenadas.slice(solicitud.desplazamiento, solicitud.limite)
         marco = construir_salida(_filas_del_archivo(sesion, trozo), trozo)
+        # Otra vez, ya leído: pudo cambiar mientras tanto.
+        _comprobar_archivo(sesion, resultado)
         detalles = depuracion.tabla[trozo.get_column("fila")]
         return RespuestaVistaPreviaDuplicados(
             columnas=list(marco.columns),
@@ -382,9 +398,7 @@ def generar_salida(
         trabajo="duplicados",
         detalle={"archivos": [archivo.nombre_mostrado], "formato": solicitud.formato},
         huella=lambda: huella_parquets(sesion, (RANURA,)),
-        mensaje_caducado=(
-            "El archivo cambió mientras se preparaba la descarga: vuelva a buscar los duplicados."
-        ),
+        mensaje_caducado=MENSAJE_CADUCADO,
         peso=peso_descarga(solicitud.formato, celdas),
         cifra=celdas,
     )
@@ -412,6 +426,10 @@ def _generar_depurado(
         celdas += depuracion.quedan * columnas
 
     def generar(destino: Path) -> int:
+        # Con la de la búsqueda: ``lanzar_generacion`` sólo ve los cambios desde que se
+        # encola, y el archivo pudo cambiar justo antes.
+        if huella_parquets(sesion, (RANURA,)) != resultado.huella:
+            raise ResultadoCaducado(MENSAJE_CADUCADO)
         originales = pl.read_parquet(sesion.ruta_parquet(RANURA))
         if solicitud.formato == "xlsx" and not solo_quitadas:
             hojas = [("Resultado", tabla_depurada(originales, depuracion))]
@@ -434,9 +452,7 @@ def _generar_depurado(
         trabajo="duplicados",
         detalle={"archivos": [archivo.nombre_mostrado], "formato": solicitud.formato},
         huella=lambda: huella_parquets(sesion, (RANURA,)),
-        mensaje_caducado=(
-            "El archivo cambió mientras se preparaba la descarga: vuelva a buscar los duplicados."
-        ),
+        mensaje_caducado=MENSAJE_CADUCADO,
         peso=peso_descarga(solicitud.formato, celdas),
         cifra=celdas,
         decisiones=len(solicitud.decisiones),

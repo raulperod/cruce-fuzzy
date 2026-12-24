@@ -257,7 +257,15 @@ function Contenido({
         <p className="text-sm">
           {/* La fila 1 de Excel es la cabecera. */}
           La regla propone la fila {numero(propuesta + 2)}, que está más abajo
-          {elegidas.has(propuesta) ? " y sigue marcada" : ""}.
+          {elegidas.has(propuesta) ? " y está marcada" : ""}.{" "}
+          <button
+            type="button"
+            onClick={() => marcar(propuesta, !elegidas.has(propuesta))}
+            disabled={ocupado}
+            className="pulsable rounded-md px-1 font-medium text-acento hover:bg-relleno disabled:cursor-not-allowed disabled:text-tenue"
+          >
+            {elegidas.has(propuesta) ? "Quitar la marca" : "Volver a marcarla"}
+          </button>
         </p>
       )}
       {datos && (
@@ -296,11 +304,13 @@ function Contenido({
           <>
             <Boton
               icono={<Check size={15} />}
-              disabled={ocupado || elegidas.size === 0}
+              disabled={ocupado || elegidas.size === 0 || elegidas.size > MAXIMO}
               onClick={() => void decidir({ grupo, conservar: [...elegidas], todas: false })}
             >
               {elegidas.size === 0
                 ? "Marque al menos una fila"
+                : elegidas.size > MAXIMO
+                  ? `Marque ${numero(MAXIMO)} filas como máximo`
                 : `Conservar ${numero(elegidas.size)} y quitar ${numero(Math.max(total - elegidas.size, 0))}`}
             </Boton>
             <Boton
