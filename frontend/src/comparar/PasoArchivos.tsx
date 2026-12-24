@@ -6,7 +6,7 @@ import ZonaCarga from "../componentes/ZonaCarga";
 import type { Accion, EstadoComparar } from "../estado/comparar";
 import { ResumenArchivo } from "../pasos/Paso1Carga";
 import { ErrorApi, api, comprobarTamano } from "../servicios/api";
-import type { Ranura } from "../tipos/api";
+import type { CambioHoja, Ranura } from "../tipos/api";
 
 interface Props {
   estado: EstadoComparar;
@@ -42,18 +42,18 @@ export default function PasoArchivos({ estado, despachar, asegurarSesion }: Prop
     }
   }
 
-  async function cambiarHoja(ranura: Ranura, hoja: string) {
+  async function cambiarHoja(ranura: Ranura, cambio: CambioHoja) {
     setCargando(ranura);
     try {
       despachar({
         tipo: "archivo",
         ranura,
-        valor: await api.cambiarHoja(estado.sesion!, ranura, hoja),
+        valor: await api.cambiarHoja(estado.sesion!, ranura, cambio),
       });
     } catch (error) {
       despachar({
         tipo: "error",
-        valor: error instanceof ErrorApi ? error.message : "No se pudo cambiar de hoja.",
+        valor: error instanceof ErrorApi ? error.message : "No se pudo volver a leer el archivo.",
       });
     } finally {
       setCargando(null);
@@ -88,7 +88,8 @@ export default function PasoArchivos({ estado, despachar, asegurarSesion }: Prop
               <ResumenArchivo
                 info={info}
                 cargando={cargando === ranura}
-                onCambiarHoja={(hoja) => cambiarHoja(ranura, hoja)}
+                pedirFilas={() => api.primerasFilas(estado.sesion!, ranura)}
+                onCambiarHoja={(cambio) => cambiarHoja(ranura, cambio)}
                 onQuitar={() =>
                   // Cambiar una versión tira la comparación: si la hay, se pregunta.
                   estado.resumen

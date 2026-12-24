@@ -7,6 +7,7 @@ import ZonaCarga from "../componentes/ZonaCarga";
 import { AVISO_DESCARTAR_REGLAS, type Accion, type EstadoReglas } from "../estado/reglas";
 import { ResumenArchivo } from "../pasos/Paso1Carga";
 import { ErrorApi, api, comprobarTamano } from "../servicios/api";
+import type { CambioHoja } from "../tipos/api";
 
 interface Props {
   estado: EstadoReglas;
@@ -15,7 +16,7 @@ interface Props {
 }
 
 /** Algo que tiraría las reglas escritas: se pregunta antes. */
-type Pendiente = { tipo: "quitar" } | { tipo: "hoja"; hoja: string };
+type Pendiente = { tipo: "quitar" } | { tipo: "hoja"; cambio: CambioHoja };
 
 /** Un solo archivo, en la ranura «a» de la sesión de esta tarea. */
 export default function PasoArchivoReglas({ estado, despachar, asegurarSesion }: Props) {
@@ -40,14 +41,14 @@ export default function PasoArchivoReglas({ estado, despachar, asegurarSesion }:
     }
   }
 
-  async function cambiarHoja(hoja: string) {
+  async function cambiarHoja(cambio: CambioHoja) {
     setCargando(true);
     try {
-      despachar({ tipo: "archivo", valor: await api.cambiarHoja(estado.sesion!, "a", hoja) });
+      despachar({ tipo: "archivo", valor: await api.cambiarHoja(estado.sesion!, "a", cambio) });
     } catch (error) {
       despachar({
         tipo: "error",
-        valor: error instanceof ErrorApi ? error.message : "No se pudo cambiar de hoja.",
+        valor: error instanceof ErrorApi ? error.message : "No se pudo volver a leer el archivo.",
       });
     } finally {
       setCargando(false);
@@ -56,7 +57,7 @@ export default function PasoArchivoReglas({ estado, despachar, asegurarSesion }:
 
   function ejecutar(accion: Pendiente) {
     if (accion.tipo === "quitar") despachar({ tipo: "archivo", valor: null });
-    else cambiarHoja(accion.hoja);
+    else cambiarHoja(accion.cambio);
   }
 
   /** Con reglas escritas, cambiar de archivo u hoja las tira: se pregunta. */
@@ -71,7 +72,13 @@ export default function PasoArchivoReglas({ estado, despachar, asegurarSesion }:
         abierto={pendiente !== null}
         destructivo
         icono={<Trash2 size={20} className="text-fallo" />}
-        titulo={pendiente?.tipo === "hoja" ? "¿Cambiar de hoja?" : "¿Cambiar el archivo?"}
+        titulo={
+          pendiente?.tipo !== "hoja"
+            ? "¿Cambiar el archivo?"
+            : "hoja" in pendiente.cambio
+              ? "¿Cambiar de hoja?"
+              : "¿Cambiar la fila de los nombres?"
+        }
         textoConfirmar="Cambiar"
         onCancelar={() => setPendiente(null)}
         onConfirmar={() => {
@@ -85,7 +92,8 @@ export default function PasoArchivoReglas({ estado, despachar, asegurarSesion }:
         <ResumenArchivo
           info={estado.archivo}
           cargando={cargando}
-          onCambiarHoja={(hoja) => pedir({ tipo: "hoja", hoja })}
+          pedirFilas={() => api.primerasFilas(estado.sesion!, "a")}
+          onCambiarHoja={(cambio) => pedir({ tipo: "hoja", cambio })}
           onQuitar={() => pedir({ tipo: "quitar" })}
         />
       ) : (

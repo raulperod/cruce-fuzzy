@@ -1,11 +1,13 @@
 /** Cliente de la API. Traduce el envoltorio de error del backend a mensajes. */
 
 import type {
+  CambioHoja,
   Decision,
   FiltroEstado,
   RespuestaCandidatos,
   InfoAlgoritmo,
   InfoArchivo,
+  PrimerasFilas,
   PerfilColumna,
   Progreso,
   Ranura,
@@ -318,8 +320,11 @@ export const api = {
     });
   },
 
-  cambiarHoja: (sesion: string, ranura: Ranura, hoja: string) =>
-    peticion<InfoArchivo>(`/sesion/${sesion}/archivos/${ranura}/hoja`, json({ hoja })),
+  cambiarHoja: (sesion: string, ranura: Ranura, cambio: CambioHoja) =>
+    peticion<InfoArchivo>(`/sesion/${sesion}/archivos/${ranura}/hoja`, json(cambio)),
+
+  primerasFilas: (sesion: string, ranura: Ranura) =>
+    peticion<PrimerasFilas>(`/sesion/${sesion}/archivos/${ranura}/primeras-filas`),
 
   perfilColumna: (sesion: string, ranura: Ranura, columna: string) =>
     peticion<PerfilColumna>(
@@ -485,8 +490,11 @@ export const apiConsolidacion = {
     });
   },
 
-  cambiarHojaBase: (sesion: string, hoja: string) =>
-    peticion<InfoArchivo>(`/sesion/${sesion}/consolidacion/base/hoja`, json({ hoja })),
+  cambiarHojaBase: (sesion: string, cambio: CambioHoja) =>
+    peticion<InfoArchivo>(`/sesion/${sesion}/consolidacion/base/hoja`, json(cambio)),
+
+  primerasFilasBase: (sesion: string) =>
+    peticion<PrimerasFilas>(`/sesion/${sesion}/consolidacion/base/primeras-filas`),
 
   cargarAportacion: async (sesion: string, archivo: File) => {
     comprobarTamano(archivo);
@@ -686,8 +694,11 @@ export const apiUnion = {
     });
   },
 
-  cambiarHoja: (sesion: string, ranura: string, hoja: string) =>
-    peticion<InfoArchivo>(`/sesion/${sesion}/union/archivos/${ranura}/hoja`, json({ hoja })),
+  cambiarHoja: (sesion: string, ranura: string, cambio: CambioHoja) =>
+    peticion<InfoArchivo>(`/sesion/${sesion}/union/archivos/${ranura}/hoja`, json(cambio)),
+
+  primerasFilas: (sesion: string, ranura: string) =>
+    peticion<PrimerasFilas>(`/sesion/${sesion}/union/archivos/${ranura}/primeras-filas`),
 
   quitar: (sesion: string, ranura: string) =>
     peticion<void>(`/sesion/${sesion}/union/archivos/${ranura}`, { method: "DELETE" }),

@@ -3,11 +3,12 @@ import { useRef, useState } from "react";
 
 import Alerta from "../componentes/Alerta";
 import Dialogo from "../componentes/Dialogo";
+import FilaNombres from "../componentes/FilaNombres";
 import ZonaCarga from "../componentes/ZonaCarga";
 import type { Accion, EstadoUnir } from "../estado/unir";
 import { ErrorApi, apiUnion, comprobarTamano } from "../servicios/api";
 import { numero, plural } from "../servicios/formato";
-import type { InfoArchivo } from "../tipos/api";
+import type { CambioHoja, InfoArchivo } from "../tipos/api";
 
 interface Props {
   estado: EstadoUnir;
@@ -56,15 +57,15 @@ export default function PasoArchivosUnir({ estado, despachar, asegurarSesion }: 
     });
   }
 
-  async function cambiarHoja(info: InfoArchivo, hoja: string) {
+  async function cambiarHoja(info: InfoArchivo, cambio: CambioHoja) {
     setOcupado(info.ranura);
     try {
       despachar({
         tipo: "archivoCambiado",
-        valor: await apiUnion.cambiarHoja(estado.sesion!, info.ranura, hoja),
+        valor: await apiUnion.cambiarHoja(estado.sesion!, info.ranura, cambio),
       });
     } catch (error) {
-      fallo(error, "No se pudo cambiar de hoja.");
+      fallo(error, "No se pudo volver a leer el archivo.");
     } finally {
       setOcupado(null);
     }
@@ -203,7 +204,7 @@ export default function PasoArchivosUnir({ estado, despachar, asegurarSesion }: 
                     <select
                       value={info.hoja_activa ?? ""}
                       disabled={ocupado !== null}
-                      onChange={(evento) => cambiarHoja(info, evento.target.value)}
+                      onChange={(evento) => cambiarHoja(info, { hoja: evento.target.value })}
                       className="rounded-(--radius-control) border border-borde bg-elevada px-3 py-1.5 text-sm font-medium"
                     >
                       {info.hojas.map((hoja) => (
@@ -214,6 +215,14 @@ export default function PasoArchivosUnir({ estado, despachar, asegurarSesion }: 
                     </select>
                   </label>
                 )}
+                <div className="pl-10">
+                  <FilaNombres
+                    info={info}
+                    cargando={ocupado !== null}
+                    pedir={() => apiUnion.primerasFilas(estado.sesion!, info.ranura)}
+                    onUsar={(fila) => cambiarHoja(info, { fila_cabecera: fila })}
+                  />
+                </div>
                 {info.avisos.map((aviso) => (
                   <p key={aviso} className="pie pl-10 text-alerta">
                     {aviso}

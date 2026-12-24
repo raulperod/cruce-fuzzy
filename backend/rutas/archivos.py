@@ -94,6 +94,22 @@ async def guardar_subida(archivo: UploadFile, destino: RutaFS) -> int:
     return tamano
 
 
+def _guardar_datos(datos: pl.DataFrame, destino: RutaFS) -> None:
+    """Escribe el Parquet aparte y lo pone en su sitio de una vez: al cambiar de hoja o de
+    fila, otra petición puede estar leyéndolo, y si el disco falla queda el de antes."""
+    provisional = destino.with_suffix(".nuevo")
+    try:
+        guardar_parquet(datos, provisional)
+        os.replace(provisional, destino)
+    except OSError as error:
+        with contextlib.suppress(OSError):
+            provisional.unlink(missing_ok=True)
+        raise ArchivoNoGuardado(
+            "El archivo se leyó bien, pero no se pudo guardar en el servidor. Compruebe con "
+            "quien administra el servidor que queda espacio en el disco y vuelva a intentarlo."
+        ) from error
+
+
 def procesar_archivo(
     sesion: Sesion,
     ranura: str,
@@ -112,7 +128,7 @@ def procesar_archivo(
     inicio = time.perf_counter()
     ruta = sesion.ruta_origen(ranura, extension)
     lectura = leer_archivo(ruta, hoja=hoja, fila_cabecera=fila_cabecera)
-    guardar_parquet(lectura.datos, sesion.ruta_parquet(ranura))
+    _guardar_datos(lectura.datos, sesion.ruta_parquet(ranura))
 
     info = ArchivoSesion(
         ranura=ranura,

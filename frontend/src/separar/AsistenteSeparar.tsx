@@ -14,11 +14,13 @@ import {
 import SepararPorColumnas from "../componentes/SepararPorColumnas";
 import TablaVistaPrevia from "../componentes/TablaVistaPrevia";
 import Tarjeta from "../componentes/Tarjeta";
+import Alerta from "../componentes/Alerta";
+import FilaNombres from "../componentes/FilaNombres";
 import ZonaCarga from "../componentes/ZonaCarga";
 import { ErrorApi, apiConsolidacion, comprobarTamano } from "../servicios/api";
 import { bytes, numero } from "../servicios/formato";
 import { guardar, leerGuardado } from "../servicios/persistencia";
-import type { InfoArchivo } from "../tipos/api";
+import type { CambioHoja, InfoArchivo } from "../tipos/api";
 import { CargarConfiguracion, FranjaConfiguracion } from "../componentes/Configuracion";
 import { apiConfiguracion } from "../servicios/api";
 import {
@@ -179,14 +181,14 @@ export default function AsistenteSeparar({ asegurarSesion, onInicio }: Props) {
     }
   }
 
-  async function cambiarHoja(hoja: string) {
+  async function cambiarHoja(cambio: CambioHoja) {
     setCargando(true);
     setError(null);
     try {
-      setArchivo(await apiConsolidacion.cambiarHojaBase(await asegurarSesion(), hoja));
+      setArchivo(await apiConsolidacion.cambiarHojaBase(await asegurarSesion(), cambio));
       olvidarResolucion();
     } catch (fallo) {
-      setError(fallo instanceof ErrorApi ? fallo.message : "No se pudo cambiar de hoja.");
+      setError(fallo instanceof ErrorApi ? fallo.message : "No se pudo volver a leer el archivo.");
     } finally {
       setCargando(false);
     }
@@ -300,7 +302,7 @@ export default function AsistenteSeparar({ asegurarSesion, onInicio }: Props) {
                 <select
                   value={archivo.hoja_activa ?? ""}
                   disabled={cargando}
-                  onChange={(evento) => cambiarHoja(evento.target.value)}
+                  onChange={(evento) => cambiarHoja({ hoja: evento.target.value })}
                   className="rounded-(--radius-control) border border-borde bg-elevada px-3 py-1.5 text-sm font-medium"
                 >
                   {archivo.hojas.map((hoja) => (
@@ -312,6 +314,22 @@ export default function AsistenteSeparar({ asegurarSesion, onInicio }: Props) {
                 <span className="pie">Se separa sólo esta hoja.</span>
               </label>
             )}
+
+            <div className="mt-4">
+              <FilaNombres
+                info={archivo}
+                cargando={cargando}
+                pedir={async () => apiConsolidacion.primerasFilasBase(await asegurarSesion())}
+                onUsar={(fila) => cambiarHoja({ fila_cabecera: fila })}
+              />
+              {archivo.avisos
+                .filter((aviso) => aviso.startsWith("Los nombres de las columnas se tomaron"))
+                .map((aviso) => (
+                  <div key={aviso} className="mt-3">
+                    <Alerta tono="aviso">{aviso}</Alerta>
+                  </div>
+                ))}
+            </div>
 
             <div className="mt-4">
               <p className="pie mb-2 font-medium">Primeras filas</p>

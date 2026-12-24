@@ -41,7 +41,19 @@ export interface InfoArchivo {
   hoja_activa: string | null;
   codificacion: string | null;
   delimitador: string | null;
+  /** En qué fila del archivo están los nombres, desde 1. */
+  fila_cabecera: number;
   avisos: string[];
+}
+
+/** Otra hoja u otra fila de nombres. Con otra hoja y sin fila, el servidor la propone. */
+export type CambioHoja = { hoja: string } | { fila_cabecera: number };
+
+/** Las primeras filas tal como están en el archivo. */
+export interface PrimerasFilas {
+  filas: (string | null)[][];
+  columnas_fuera: number;
+  fila_cabecera: number;
 }
 
 export interface PerfilColumna {

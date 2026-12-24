@@ -5,10 +5,12 @@ import Alerta from "../componentes/Alerta";
 import Dialogo from "../componentes/Dialogo";
 import TablaVistaPrevia from "../componentes/TablaVistaPrevia";
 import Tarjeta from "../componentes/Tarjeta";
+import FilaNombres from "../componentes/FilaNombres";
 import ZonaCarga from "../componentes/ZonaCarga";
 import type { AccionConsolidar, EstadoConsolidar } from "../estado/consolidacion";
 import { ErrorApi, apiConsolidacion, comprobarTamano } from "../servicios/api";
 import { bytes, momentoLegible, numero } from "../servicios/formato";
+import type { CambioHoja } from "../tipos/api";
 
 interface Props {
   estado: EstadoConsolidar;
@@ -44,18 +46,18 @@ export default function PasoBase({ estado, despachar, asegurarSesion }: Props) {
     }
   }
 
-  async function cambiarHoja(hoja: string) {
+  async function cambiarHoja(cambio: CambioHoja) {
     setCargando(true);
     try {
       const info = await apiConsolidacion.cambiarHojaBase(
         await asegurarSesion(),
-        hoja,
+        cambio,
       );
       despachar({ tipo: "base", valor: info });
     } catch (error) {
       despachar({
         tipo: "error",
-        valor: error instanceof ErrorApi ? error.message : "No se pudo cambiar de hoja.",
+        valor: error instanceof ErrorApi ? error.message : "No se pudo volver a leer el archivo.",
       });
     } finally {
       setCargando(false);
@@ -143,7 +145,7 @@ export default function PasoBase({ estado, despachar, asegurarSesion }: Props) {
             <select
               value={base.hoja_activa ?? ""}
               disabled={cargando || estado.version > 0}
-              onChange={(evento) => cambiarHoja(evento.target.value)}
+              onChange={(evento) => cambiarHoja({ hoja: evento.target.value })}
               className="rounded-(--radius-control) border border-borde bg-elevada px-3 py-1.5 text-sm font-medium disabled:text-tenue"
             >
               {base.hojas.map((hoja) => (
@@ -159,6 +161,18 @@ export default function PasoBase({ estado, despachar, asegurarSesion }: Props) {
             )}
           </label>
         )}
+
+        <div className="mt-4">
+          <FilaNombres
+            info={base}
+            cargando={cargando}
+            impedimento={
+              estado.version > 0 ? "No se puede cambiar con cambios ya aplicados." : undefined
+            }
+            pedir={async () => apiConsolidacion.primerasFilasBase(await asegurarSesion())}
+            onUsar={(fila) => cambiarHoja({ fila_cabecera: fila })}
+          />
+        </div>
 
         {base.avisos.map((aviso) => (
           <div key={aviso} className="mt-4">

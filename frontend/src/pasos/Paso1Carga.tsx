@@ -4,11 +4,12 @@ import { useState } from "react";
 import Alerta from "../componentes/Alerta";
 import Dialogo from "../componentes/Dialogo";
 import TablaVistaPrevia from "../componentes/TablaVistaPrevia";
+import FilaNombres from "../componentes/FilaNombres";
 import ZonaCarga from "../componentes/ZonaCarga";
 import type { Accion, EstadoAsistente } from "../estado/asistente";
 import { ErrorApi, api, comprobarTamano } from "../servicios/api";
 import { bytes, delimitadorLegible, numero } from "../servicios/formato";
-import type { InfoArchivo, Ranura } from "../tipos/api";
+import type { CambioHoja, InfoArchivo, PrimerasFilas, Ranura } from "../tipos/api";
 
 interface Props {
   estado: EstadoAsistente;
@@ -49,15 +50,15 @@ export default function Paso1Carga({ estado, despachar, asegurarSesion, descarta
     }
   }
 
-  async function cambiarHoja(ranura: Ranura, hoja: string) {
+  async function cambiarHoja(ranura: Ranura, cambio: CambioHoja) {
     setCargando(ranura);
     try {
-      const info = await api.cambiarHoja(estado.sesion!, ranura, hoja);
+      const info = await api.cambiarHoja(estado.sesion!, ranura, cambio);
       despachar({ tipo: "archivo", ranura, valor: info });
     } catch (error) {
       despachar({
         tipo: "error",
-        valor: error instanceof ErrorApi ? error.message : "No se pudo cambiar de hoja.",
+        valor: error instanceof ErrorApi ? error.message : "No se pudo volver a leer el archivo.",
       });
     } finally {
       setCargando(null);
@@ -90,7 +91,8 @@ export default function Paso1Carga({ estado, despachar, asegurarSesion, descarta
               <ResumenArchivo
                 info={info}
                 cargando={cargando === ranura}
-                onCambiarHoja={(hoja) => descartando(() => void cambiarHoja(ranura, hoja))}
+                pedirFilas={() => api.primerasFilas(estado.sesion!, ranura)}
+                onCambiarHoja={(cambio) => descartando(() => void cambiarHoja(ranura, cambio))}
                 onQuitar={() => pedirCambio(ranura)}
               />
             ) : (
@@ -110,11 +112,13 @@ export default function Paso1Carga({ estado, despachar, asegurarSesion, descarta
 interface PropsResumen {
   info: InfoArchivo;
   cargando: boolean;
-  onCambiarHoja: (hoja: string) => void;
+  /** Las primeras filas del archivo, para elegir la de los nombres. */
+  pedirFilas: () => Promise<PrimerasFilas>;
+  onCambiarHoja: (cambio: CambioHoja) => void;
   onQuitar: () => void;
 }
 
-export function ResumenArchivo({ info, cargando, onCambiarHoja, onQuitar }: PropsResumen) {
+export function ResumenArchivo({ info, cargando, pedirFilas, onCambiarHoja, onQuitar }: PropsResumen) {
   return (
     <div className="flex flex-col gap-4 rounded-(--radius-tarjeta) bg-superficie p-5">
       <div className="flex items-start justify-between gap-3">
@@ -149,7 +153,7 @@ export function ResumenArchivo({ info, cargando, onCambiarHoja, onQuitar }: Prop
           <select
             value={info.hoja_activa ?? ""}
             disabled={cargando}
-            onChange={(evento) => onCambiarHoja(evento.target.value)}
+            onChange={(evento) => onCambiarHoja({ hoja: evento.target.value })}
             className="rounded-(--radius-control) border border-borde bg-elevada px-3 py-1.5 text-sm font-medium disabled:text-tenue"
           >
             {info.hojas.map((hoja) => (
@@ -161,6 +165,13 @@ export function ResumenArchivo({ info, cargando, onCambiarHoja, onQuitar }: Prop
           {cargando && <span className="pie">Releyendo…</span>}
         </label>
       )}
+
+      <FilaNombres
+        info={info}
+        cargando={cargando}
+        pedir={pedirFilas}
+        onUsar={(fila) => onCambiarHoja({ fila_cabecera: fila })}
+      />
 
       {info.avisos.map((aviso) => (
         <Alerta key={aviso} tono="aviso">

@@ -5,6 +5,7 @@ import ZonaCarga from "../componentes/ZonaCarga";
 import type { Accion, EstadoRevisar } from "../estado/revisar";
 import { ResumenArchivo } from "../pasos/Paso1Carga";
 import { ErrorApi, api, comprobarTamano } from "../servicios/api";
+import type { CambioHoja } from "../tipos/api";
 
 interface Props {
   estado: EstadoRevisar;
@@ -34,14 +35,14 @@ export default function PasoArchivoRevisar({ estado, despachar, asegurarSesion }
     }
   }
 
-  async function cambiarHoja(hoja: string) {
+  async function cambiarHoja(cambio: CambioHoja) {
     setCargando(true);
     try {
-      despachar({ tipo: "archivo", valor: await api.cambiarHoja(estado.sesion!, "a", hoja) });
+      despachar({ tipo: "archivo", valor: await api.cambiarHoja(estado.sesion!, "a", cambio) });
     } catch (error) {
       despachar({
         tipo: "error",
-        valor: error instanceof ErrorApi ? error.message : "No se pudo cambiar de hoja.",
+        valor: error instanceof ErrorApi ? error.message : "No se pudo volver a leer el archivo.",
       });
     } finally {
       setCargando(false);
@@ -54,6 +55,7 @@ export default function PasoArchivoRevisar({ estado, despachar, asegurarSesion }
         <ResumenArchivo
           info={estado.archivo}
           cargando={cargando}
+          pedirFilas={() => api.primerasFilas(estado.sesion!, "a")}
           onCambiarHoja={cambiarHoja}
           onQuitar={() => despachar({ tipo: "archivo", valor: null })}
         />

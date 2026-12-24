@@ -108,3 +108,26 @@ def test_lo_calculado_antes_de_cambiar_la_fila_caduca(
     url = lanzar(cliente, f"/api/sesion/{sesion}/revision", {"columnas": columnas})
     cliente.post(f"/api/sesion/{sesion}/archivos/a/hoja", json={"fila_cabecera": 2})
     assert cliente.get(f"{url}/resumen").status_code == 409
+
+
+def test_al_releer_nadie_ve_los_datos_a_medias(
+    cliente: TestClient, sesion: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Se escribía encima: quien leía en ese instante, o tras una falla del disco, se
+    encontraba un archivo cortado."""
+    subir(cliente, sesion, crear_xlsx(tmp_path / "a.xlsx", {"Datos": TABLA}))
+    datos = gestor.obtener(sesion).ruta_parquet("a")
+    antes = datos.read_bytes()
+
+    def a_medias(marco: Any, ruta: Path) -> None:
+        ruta.write_bytes(b"PAR1")
+        assert datos.read_bytes() == antes
+        raise OSError("sin espacio")
+
+    monkeypatch.setattr("rutas.archivos.guardar_parquet", a_medias)
+    respuesta = cliente.post(f"/api/sesion/{sesion}/archivos/a/hoja", json={"fila_cabecera": 2})
+    assert respuesta.status_code == 500, respuesta.text
+    assert respuesta.json()["error"]["codigo"] == "ARCHIVO_NO_GUARDADO"
+    assert datos.read_bytes() == antes
+    assert not list(datos.parent.glob("*.nuevo"))
+    assert cliente.get(f"/api/sesion/{sesion}/archivos/a").json()["filas"] == 3

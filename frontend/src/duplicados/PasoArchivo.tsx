@@ -6,6 +6,7 @@ import ZonaCarga from "../componentes/ZonaCarga";
 import type { Accion, EstadoDuplicados } from "../estado/duplicados";
 import { ResumenArchivo } from "../pasos/Paso1Carga";
 import { ErrorApi, api, comprobarTamano } from "../servicios/api";
+import type { CambioHoja } from "../tipos/api";
 
 interface Props {
   estado: EstadoDuplicados;
@@ -38,14 +39,14 @@ export default function PasoArchivo({ estado, despachar, asegurarSesion, descart
     }
   }
 
-  async function cambiarHoja(hoja: string) {
+  async function cambiarHoja(cambio: CambioHoja) {
     setCargando(true);
     try {
-      despachar({ tipo: "archivo", valor: await api.cambiarHoja(estado.sesion!, "a", hoja) });
+      despachar({ tipo: "archivo", valor: await api.cambiarHoja(estado.sesion!, "a", cambio) });
     } catch (error) {
       despachar({
         tipo: "error",
-        valor: error instanceof ErrorApi ? error.message : "No se pudo cambiar de hoja.",
+        valor: error instanceof ErrorApi ? error.message : "No se pudo volver a leer el archivo.",
       });
     } finally {
       setCargando(false);
@@ -72,7 +73,8 @@ export default function PasoArchivo({ estado, despachar, asegurarSesion, descart
         <ResumenArchivo
           info={estado.archivo}
           cargando={cargando}
-          onCambiarHoja={(hoja) => descartando(() => void cambiarHoja(hoja))}
+          pedirFilas={() => api.primerasFilas(estado.sesion!, "a")}
+          onCambiarHoja={(cambio) => descartando(() => void cambiarHoja(cambio))}
           onQuitar={() =>
             // Cambiar el archivo tira el resultado: si lo hay, se pregunta.
             estado.resumen ? setACambiar(true) : despachar({ tipo: "archivo", valor: null })
