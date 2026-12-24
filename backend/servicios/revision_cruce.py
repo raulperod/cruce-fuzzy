@@ -108,10 +108,11 @@ def aplicar_decisiones(
     valores_b = tabla.get_column("valor_comparado_b").to_list()
     revision: list[str | None] = [None] * tabla.height
     del_programa = indice_b.copy()
+    tenia_pareja = del_programa >= 0
 
     elegidas: list[tuple[int, int]] = []
     for decision in decisiones:
-        _comprobar(decision, tabla.height, del_programa >= 0)
+        _comprobar(decision, tabla.height, tenia_pareja)
         fila = decision.indice_a
         if revision[fila] is not None:
             raise DecisionNoValida("Hay dos decisiones para la misma fila. Recargue la página.")

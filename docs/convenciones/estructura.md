@@ -100,7 +100,7 @@ componentes:
 
 | | Servicios | Rutas |
 |---|---|---|
-| Cruzar dos archivos | `cruce_fuzzy.py`, `generacion_salida.py` | `rutas/cruce.py`, `rutas/salida.py` |
+| Cruzar dos archivos | `cruce_fuzzy.py`, `revision_cruce.py` (las decisiones a mano), `generacion_salida.py` | `rutas/cruce.py`, `rutas/salida.py` |
 | Consolidar un base | `consolidacion.py`, `escritura_base.py` | `rutas/consolidacion.py` |
 | Separar un archivo | `consolidacion.agrupar_por_columnas`, `escritura_base.separar_por_columna` | las de separar de `rutas/consolidacion.py` (con la sección opcional `reglas`, que usa `escritura_reglas` y `reglas_validacion`) |
 | Encontrar duplicados | `duplicados.py` (reutiliza `cruce_fuzzy.preparar_lado` y `generacion_salida.escribir`) | `rutas/duplicados.py` |

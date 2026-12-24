@@ -53,6 +53,11 @@ comparaciones, antes de lanzar, entre 0,08 y 0,35 s. El cruce sin ella
 no cambió: 20 000 filas, seis rondas alternadas con la versión anterior, 5,8 s de media frente a
 5,7 (ese día la máquina iba más lenta que en la tabla de arriba, con las dos versiones).
 
+Decidir las parejas a mano (`--revision`, 100 000 filas por lado, por la API): el panel, 0,7 s la
+primera vez (prepara B), 0,3 s las siguientes, 0,1 s buscando y 0,45 s con 5 000 decisiones. La vista
+previa sin decisiones no cambió (de 0,10 a 0,21 s, tres rondas alternadas con la versión anterior); con
+5 000, hasta 0,15 s más.
+
 «Encontrar duplicados» tiene su propia medición (`tests\benchmark.py
 --duplicados`), con umbral 90 y una columna exacta de 5 000 valores:
 

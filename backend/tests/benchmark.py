@@ -230,6 +230,70 @@ def ejecutar_exacta(tamanos: list[int]) -> None:
             )
 
 
+def ejecutar_revision(filas: int) -> None:
+    """Decidir las parejas a mano, por la API y con columna exacta: la vista previa sin
+    decisiones y con 5 000, y el panel (la primera vez prepara B) y su buscador."""
+    from fastapi.testclient import TestClient
+
+    from main import app
+    from servicios.sesiones import gestor
+
+    azar = random.Random(17)
+    nombres, _ = generar_datos(filas)
+    fechas = [f"{dt.date(1950, 1, 1) + dt.timedelta(days=azar.randrange(5_000))}" for _ in nombres]
+    de_b = [(_alterar(nombre, azar), fecha) for nombre, fecha in zip(nombres, fechas, strict=True)]
+    azar.shuffle(de_b)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as carpeta:
+        raiz = Path(carpeta)
+        gestor.raiz = raiz / "sesiones"
+        lados = {"a": list(zip(nombres, fechas, strict=True)), "b": de_b}
+        for ranura, pares in lados.items():
+            pl.DataFrame(pares, schema=["NOMBRE", "FECHA"], orient="row").write_csv(
+                raiz / f"{ranura}.csv"
+            )
+        with TestClient(app) as cliente:
+            sesion = cliente.post("/api/sesion").json()["identificador"]
+            for ranura in lados:
+                with (raiz / f"{ranura}.csv").open("rb") as archivo:
+                    cliente.post(
+                        f"/api/sesion/{sesion}/archivos/{ranura}",
+                        files={"archivo": (f"{ranura}.csv", archivo)},
+                    ).raise_for_status()
+            base = f"/api/sesion/{sesion}/cruce"
+            comparadas = {"columna_a": "NOMBRE", "columna_b": "NOMBRE"}
+            exactas = {"columna_exacta_a": "FECHA", "columna_exacta_b": "FECHA"}
+            lanzado = cliente.post(base, json=comparadas | exactas)
+            lanzado.raise_for_status()
+            url = f"{base}/{lanzado.json()['id_tarea']}"
+            while cliente.get(f"{url}/progreso").json()["estado"] != "completado":
+                time.sleep(0.05)
+
+            def medir(ruta: str, **cuerpo: object) -> float:
+                columnas = {"columnas_a": ["NOMBRE", "FECHA"], "columnas_b": ["NOMBRE", "FECHA"]}
+                inicio = time.perf_counter()
+                cliente.post(f"{url}/{ruta}", json=columnas | cuerpo).raise_for_status()
+                return time.perf_counter() - inicio
+
+            def varias(ruta: str, **cuerpo: object) -> str:
+                tiempos = sorted(medir(ruta, **cuerpo) for _ in range(5))
+                return f"{tiempos[2]:.2f} s (de {tiempos[0]:.2f} a {tiempos[-1]:.2f})"
+
+            decisiones = [
+                {"indice_a": fila, "accion": "usar", "indice_b": fila} for fila in range(5_000)
+            ]
+            print(f"{filas} filas por lado")
+            print(f"panel, la primera vez        {medir('candidatos', indice_a=0):.2f} s")
+            print(f"panel, las siguientes        {varias('candidatos', indice_a=1)}")
+            buscando = varias("candidatos", indice_a=1, busqueda="mar")
+            print(f"panel, buscando              {buscando}")
+            con = varias("candidatos", indice_a=1, decisiones=decisiones)
+            print(f"panel con 5 000 decisiones   {con}")
+            for estado in ("TODOS", "SIN_CRUCE"):
+                sin = varias("vista_previa", estado=estado)
+                con = varias("vista_previa", estado=estado, decisiones=decisiones)
+                print(f"vista previa {estado:<15} {sin}\n   con 5 000 decisiones      {con}")
+
+
 def ejecutar_duplicados(tamanos: list[int]) -> None:
     """Encontrar duplicados: el archivo contra sí mismo, sin y con columna exacta.
 
@@ -1052,6 +1116,9 @@ def main() -> None:
     analizador.add_argument(
         "--memoria-openpyxl", choices=("unir", "limpiar"), help=argparse.SUPPRESS
     )
+    analizador.add_argument(
+        "--revision", action="store_true", help="medir decidir las parejas a mano, por la API"
+    )
     analizador.add_argument("--copias", type=int, default=2, help=argparse.SUPPRESS)
     analizador.add_argument(
         "--sin-exclusiva",
@@ -1099,6 +1166,9 @@ def main() -> None:
         return
     if argumentos.exacta:
         ejecutar_exacta([int(valor) for valor in argumentos.tamanos.split(",")])
+        return
+    if argumentos.revision:
+        ejecutar_revision(int(argumentos.tamanos.split(",")[-1]))
         return
     if argumentos.duplicados:
         ejecutar_duplicados([int(valor) for valor in argumentos.tamanos.split(",")])
