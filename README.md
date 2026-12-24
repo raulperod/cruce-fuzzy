@@ -738,15 +738,16 @@ parecidas y un buscador por palabras. Al decidir se pasa a la siguiente sin revi
 | Dejar sin pareja | La fila pasa a `SIN_CRUCE` | `QUITADA A MANO` |
 
 * «Deshacer» devuelve la fila a como la dejó el programa.
-* Los homónimos de B salen por separado. Con columna exacta, primero el del mismo dato; se puede elegir
+* Los homónimos de B salen por separado, y «Ver más» los enseña todos (hasta 1 000). Con columna exacta, primero el del mismo dato; se puede elegir
   uno con otro dato, y el panel lo advierte.
-* En uno a uno, una fila de B que ya tiene pareja no se puede usar hasta quitársela a la otra. Quitar una
+* En uno a uno, una fila de B que ya tiene pareja no se puede usar hasta quitársela a la otra; «Revisar esa fila» lleva a ella y después se vuelve. Quitar una
   pareja no reasigna ninguna otra fila.
 * Las dudosas ya decididas siguen en «Dudosas», marcadas, para que la lista no se mueva. Descargar nunca
   se bloquea, aunque falten.
 * Las decisiones viven en la pestaña del navegador: sobreviven a recargar la página, no a cerrarla. Volver
   a cruzar, o cambiar un archivo, una columna o la configuración, las descarta; antes se pregunta. Como
   máximo son 5 000 por cruce, y no van en las configuraciones guardadas.
+* Si un archivo cambió después de cruzar, no se aplican: se pide volver a cruzar.
 * El registro de actividad apunta cuántas hubo en cada descarga, nunca cuáles.
 
 ---
@@ -3108,7 +3109,7 @@ error: es la forma de enterarse al actualizar y no meses después.
 
 ### Qué está cubierto por las pruebas
 
-**2036 pruebas** a diciembre de 2026. La cifra cambia con cada prueba nueva; lo que
+**2041 pruebas** a diciembre de 2026. La cifra cambia con cada prueba nueva; lo que
 importa es el reparto, que dice qué comportamientos están fijados:
 
 | Archivo | | Qué cubre |
@@ -3128,7 +3129,7 @@ importa es el reparto, que dice qué comportamientos están fijados:
 | `test_comparacion.py` | 19 | El motor de comparación: emparejar por clave con sus opciones, añadidas y quitadas, los tres tipos de cambio, fechas y enteros escritos de otra forma que no son cambios, claves vacías y repetidas (fuera de las dos versiones), columnas comunes por la forma del nombre, excluidas, la clave propuesta y las filas que quedan fuera por una clave repetida en la otra versión |
 | `test_union.py` | 19 | El motor de unión: emparejar columnas por la forma del nombre y su orden, columnas que faltan (vacías), nombres que chocan dentro de un archivo, las reglas de tipo (y que una columna vacía no fuerce texto), fechas como texto sin microsegundos, la columna de origen (con un nombre libre), mezclas de verdadero o falso u horas con texto, y nombres hechos sólo de signos |
 | `test_revision_cruce.py` | 29 | Las decisiones a mano sobre un cruce: qué hace cada una, el parecido real (sin redondear al alza, y cero con un vacío), las que no valen, el uno a uno sin importar el orden, y sin decisiones la misma tabla; y los candidatos de una fila: los homónimos por separado, primero el del mismo dato, y la búsqueda por palabras, literal |
-| `test_api_revision.py` | 39 | Lo mismo por la API: los conteos y los filtros, las dudosas que no se mueven, una sola fila tras decidir, la columna `REVISION` en `.csv` y `.xlsx` sólo con decisiones (y sin chocar con una propia), los 400 antes de encolar, otro archivo subido después, quién usa ya cada fila de B, y que la búsqueda no llegue a los registros |
+| `test_api_revision.py` | 44 | Lo mismo por la API: los conteos y los filtros, las dudosas que no se mueven, una sola fila tras decidir, la columna `REVISION` en `.csv` y `.xlsx` sólo con decisiones (y sin chocar con una propia), los 400 antes de encolar, otro archivo subido después, quién usa ya cada fila de B, y que la búsqueda no llegue a los registros |
 | `test_api_union.py` | 23 | La API de unión de extremo a extremo: subir varios, el aviso de repetido, el tope, ordenar (y rechazar un orden que no cuadra), quitar, el plan, el resumen y la vista previa, las descargas de datos y con formato, el rechazo del formato con un CSV primero, el resultado caducado al cambiar el orden, el tope de la copia con formato, una tarea que se detiene si los archivos cambiaron en cola y registros sin datos; y que la descarga de los datos, en segundo plano, se detenga si los archivos cambiaron en cola; y el peso: unir siempre ligero, los datos en `.csv` ligeros y en `.xlsx` por sus celdas, la copia con formato por las celdas del libro y exclusiva por encima del umbral; y que un archivo dañado o sin apunte no deje nada en la sesión y que el tope se vuelva a mirar justo antes de añadirlo; y que el tope con formato cuente las otras hojas del primero |
 | `test_api_comparacion.py` | 27 | La API de comparación de extremo a extremo: columnas y clave propuesta, las tres vistas, el informe con sus hojas (sin las vacías), la copia marcada en segundo plano y su rechazo con un CSV, errores (también con el id de la otra clase de tarea), una versión resubida que invalida el resultado, el tope de Excel y registros sin datos; y el informe en segundo plano: se detiene si las versiones cambiaron en cola, y el id de la otra clase de tarea tampoco sirve en el informe; y el peso: comparar siempre ligero, el informe por sus celdas, la copia marcada por las del libro (pesada sin cifras, exclusiva por encima del umbral) y su tope de celdas (`DEMASIADAS_CELDAS`, que remite al informe), que cuenta también las otras hojas del libro |
 | `test_api_duplicados.py` | 21 | La API de duplicados de extremo a extremo: vista previa con su filtro, descargas xlsx y csv con el escape de fórmulas, errores con su envoltorio, el tope de filas de Excel y registros sin datos; y que la descarga, en segundo plano, se detenga si el archivo cambió en cola (el tope de Excel llega como error de la tarea); y el peso de la búsqueda (por sus comparaciones) y de la descarga (`.csv` ligera, `.xlsx` por sus celdas), y que la búsqueda toma su parte de los núcleos |

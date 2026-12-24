@@ -77,7 +77,7 @@ distinto o sin dato) y, si ya tiene pareja, el valor de la fila de A que la usa.
 * Sin búsqueda: la pareja actual, si la hay, y las **5 filas** de B más parecidas. Son filas y no
   textos, para que dos homónimos salgan por separado; a igual parecido, primero la del mismo dato exacto.
 * Con búsqueda: las que contienen **todas las palabras**, con la limpieza del cruce, ordenadas por
-  parecido. Hasta 20, y se dice si hay más.
+  parecido. Hasta 20 y, con «Ver más», hasta 1 000: con nombres idénticos no se puede acotar.
 * Se apoya en `candidatos_b` y `exactos_b`, ya guardados con el resultado y atados a la huella de B.
 * Es una consulta: no se apunta en el registro (regla 12). Va en `asyncio.to_thread`.
 

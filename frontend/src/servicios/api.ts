@@ -351,6 +351,7 @@ export const api = {
     cuerpo: {
       indice_a: number;
       busqueda: string | null;
+      limite: number;
       columnas_a: string[];
       columnas_b: string[];
       decisiones: Decision[];

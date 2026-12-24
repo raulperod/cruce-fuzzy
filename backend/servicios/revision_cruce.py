@@ -45,7 +45,7 @@ def _sin_redondear_al_alza(comparar: Callable[[int | None], np.ndarray], umbral:
     """Las puntuaciones de ``comparar(corte)``, con la regla de ``mejores_candidatos``: la
     que no llega al umbral se queda por debajo aunque al redondear lo alcanzara."""
     con_corte = comparar(umbral)
-    return np.where(con_corte >= umbral, con_corte, np.minimum(comparar(None), umbral - 1))
+    return np.where(con_corte >= umbral, con_corte, np.minimum(comparar(None), max(umbral - 1, 0)))
 
 
 def puntuar_parejas(
@@ -144,8 +144,7 @@ def aplicar_decisiones(
         usadas = indice_b[indice_b >= 0]
         if len(np.unique(usadas)) != len(usadas):
             raise ParejaOcupada(
-                "Esa fila del Archivo B ya es la pareja de otra. Quite antes la otra pareja, "
-                "o permita en el paso 3 que una fila de B se use varias veces."
+                "Esa fila del Archivo B ya es la pareja de otra. Deje antes sin pareja a la otra."
             )
 
     con_pareja = indice_b >= 0

@@ -188,7 +188,12 @@ def test_decisiones_mal_formadas(
 @pytest.mark.parametrize("ruta", ["vista_previa", "salida"])
 @pytest.mark.parametrize(
     "filas",
-    [[["NOMBRE", "CLAVE"], ["ANA RUIZ", "1"]], [["OTRA", "CLAVE"], ["x", "1"], ["y", "2"]]],
+    [
+        [["NOMBRE", "CLAVE"], ["ANA RUIZ", "1"]],
+        [["OTRA", "CLAVE"], ["x", "1"], ["y", "2"]],
+        # Las mismas filas y columnas, con otras personas: se aplicaba sin avisar.
+        [["NOMBRE", "CLAVE"], ["EVA PAZ", "7"], ["PEDRO SOL", "8"], ["MARTA SOTA", "9"]],
+    ],
 )
 def test_otro_b_subido_despues_no_es_un_error_interno(
     cliente: TestClient, tmp_path: Path, filas: list[list[str]], ruta: str
@@ -281,7 +286,9 @@ def test_candidatos_con_columna_exacta(cliente: TestClient, tmp_path: Path) -> N
         "exacto": "1985-05-05",
         "situacion_exacta": "igual",
         "usada_por": None,
+        "usada_por_fila": None,
     }
+    assert datos["uno_a_uno"] is False
     # La actual no se repite, y son cinco además de ella.
     assert len(datos["candidatos"]) == 5 and datos["hay_mas"]
     primeros = [(c["indice_b"], c["situacion_exacta"]) for c in datos["candidatos"][:2]]
@@ -324,15 +331,38 @@ def test_candidatos_con_busqueda(cliente: TestClient, tmp_path: Path) -> None:
     assert [c["indice_b"] for c in datos["candidatos"]] == [3] and not datos["hay_mas"]
 
 
+def test_se_llega_a_todos_los_homonimos(cliente: TestClient, tmp_path: Path) -> None:
+    """Con el nombre idéntico no hay forma de acotar la búsqueda: hay que poder ver más."""
+    sesion = crear_sesion(cliente)
+    muchos = [["NOMBRE"], *[["JUAN PEREZ"] for _ in range(60)]]
+    subir(cliente, sesion, "a", escribir_csv(tmp_path / "a.csv", [["NOMBRE"], ["Juan Perez"]]))
+    subir(cliente, sesion, "b", escribir_csv(tmp_path / "b.csv", muchos))
+    url = f"/api/sesion/{sesion}/cruce/{cruzar(cliente, sesion)}"
+    datos = pedir(cliente, url, 0, limite=100)
+    vistas = {datos["actual"]["indice_b"], *(c["indice_b"] for c in datos["candidatos"])}
+    assert vistas == set(range(60)) and not datos["hay_mas"]
+    datos = pedir(cliente, url, 0, busqueda="juan", limite=40)
+    assert len(datos["candidatos"]) == 40 and datos["hay_mas"]
+
+
+def test_con_umbral_cero_tambien_se_revisa(cliente: TestClient, tmp_path: Path) -> None:
+    sesion, _ = con_cruce(cliente, tmp_path)
+    url = f"/api/sesion/{sesion}/cruce/{cruzar(cliente, sesion, umbral=0)}"
+    assert pedir(cliente, url, 2)["candidatos"]
+    previa(cliente, url, decisiones=[{"indice_a": 0, "accion": "usar", "indice_b": 1}])
+
+
 def test_candidatos_dice_quien_usa_cada_fila(cliente: TestClient, tmp_path: Path) -> None:
     _, url = con_cruce(cliente, tmp_path, permitir_multiples=False)
 
-    def de_luis(**cuerpo: Any) -> str | None:
-        candidatos = pedir(cliente, url, 2, busqueda="luis", **cuerpo)["candidatos"]
-        return dict(candidatos[0])["usada_por"]
+    def de_luis(**cuerpo: Any) -> tuple[str | None, int | None]:
+        datos = pedir(cliente, url, 2, busqueda="luis", **cuerpo)
+        # Lo dice el cruce hecho, no el interruptor del paso 3, que pudo moverse después.
+        assert datos["uno_a_uno"] is True
+        return datos["candidatos"][0]["usada_por"], datos["candidatos"][0]["usada_por_fila"]
 
-    assert de_luis() == "Luis Gil"
-    assert de_luis(decisiones=[{"indice_a": 1, "accion": "quitar"}]) is None
+    assert de_luis() == ("Luis Gil", 1)
+    assert de_luis(decisiones=[{"indice_a": 1, "accion": "quitar"}]) == (None, None)
 
 
 def test_candidatos_sigue_la_pareja_elegida(cliente: TestClient, tmp_path: Path) -> None:
@@ -350,6 +380,7 @@ def test_candidatos_sigue_la_pareja_elegida(cliente: TestClient, tmp_path: Path)
         ({"indice_a": 0, "busqueda": "a"}, 422, None),
         ({"indice_a": 0, "busqueda": "a" * 201}, 422, None),
         ({"indice_a": -1}, 422, None),
+        ({"indice_a": 0, "limite": 1001}, 422, None),
     ],
 )
 def test_candidatos_no_validos(

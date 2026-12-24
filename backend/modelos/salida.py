@@ -103,6 +103,8 @@ class SolicitudCandidatos(SeleccionColumnas, ConDecisiones):
     indice_a: int = Field(ge=0)
     # Sin ella, las más parecidas; con ella, las que contienen todas sus palabras.
     busqueda: str | None = Field(default=None, min_length=2, max_length=200)
+    # Cuántas; sin decirlo, 5 y, buscando, 20. Más, para llegar a todos los homónimos.
+    limite: int | None = Field(default=None, ge=1, le=1000)
 
 
 class CandidatoSalida(BaseModel):
@@ -116,6 +118,7 @@ class CandidatoSalida(BaseModel):
     situacion_exacta: Literal["igual", "distinto", "sin_dato"] | None = None
     # El valor de otra fila de A que ya la tiene de pareja.
     usada_por: str | None = None
+    usada_por_fila: int | None = None
 
 
 class RespuestaCandidatos(BaseModel):
@@ -125,3 +128,5 @@ class RespuestaCandidatos(BaseModel):
     actual: CandidatoSalida | None = None
     candidatos: list[CandidatoSalida]
     hay_mas: bool
+    # Cómo se hizo este cruce: una fila de B con pareja no se puede usar en otra.
+    uno_a_uno: bool

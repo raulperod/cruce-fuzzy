@@ -22,9 +22,23 @@ import {
 } from "../estado/asistente";
 import { ErrorApi, api } from "../servicios/api";
 import { duracion, numero, plural, porcentaje } from "../servicios/formato";
-import type { ConteosCruce, Decision, FiltroEstado, RespuestaVistaPrevia } from "../tipos/api";
+import type {
+  ConteosCruce,
+  Decision,
+  DetalleFilaPrevia,
+  FiltroEstado,
+  RespuestaVistaPrevia,
+} from "../tipos/api";
 import { GuardarConfiguracion } from "../componentes/Configuracion";
 import { hoy } from "../servicios/configuracion";
+
+/** La fila que se está revisando. */
+interface Revisando {
+  detalle: DetalleFilaPrevia;
+  /** Se vino desde esta otra, porque la de B que quería ya es la pareja de ésta: al
+   *  acabar se vuelve a ella. */
+  origen?: DetalleFilaPrevia;
+}
 
 interface Props {
   estado: EstadoAsistente;
@@ -49,8 +63,8 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
   // Cómo va el resultado. Aparte de la lista: las páginas siguientes se piden con las
   // decisiones que había al abrirla y traerían unas cifras atrasadas.
   const [conteos, setConteos] = useState<ConteosCruce | null>(null);
-  /** La posición en la lista de la fila que se está revisando. */
-  const [revisando, setRevisando] = useState<number | null>(null);
+  // La fila y no su posición: si llegara otra lista, el panel cambiaría de persona solo.
+  const [revisando, setRevisando] = useState<Revisando | null>(null);
   /** Aviso al llegar al final de la lista; nulo si no se ha llegado. */
   const [finDeLista, setFinDeLista] = useState<string | null>(null);
   /** Desde qué posición se busca la siguiente fila sin decidir. */
@@ -91,8 +105,12 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
   // Con las que había al abrir la lista. Si una página siguiente llevara las de ahora,
   // «Sin cruce» ya no contaría las rescatadas mientras tanto y se saltaría otras tantas.
   const alAbrir = useRef<Decision[]>(decisiones);
+  const clave =
+    sesion && idTarea ? JSON.stringify([sesion, idTarea, filtro, salidaA, salidaB]) : null;
+  const claveVigente = useRef(clave);
+  claveVigente.current = clave;
   const vista = useVistaPorPartes<RespuestaVistaPrevia>(
-    sesion && idTarea ? JSON.stringify([sesion, idTarea, filtro, salidaA, salidaB]) : null,
+    clave,
     async (desplazamiento, limite) => {
       if (desplazamiento === 0) alAbrir.current = decisiones;
       const datos = await api.vistaPrevia(sesion!, idTarea!, {
@@ -103,7 +121,8 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
         desplazamiento,
         decisiones: alAbrir.current,
       });
-      if (desplazamiento === 0) setConteos(datos.conteos);
+      // Una respuesta lenta de otro filtro traería las cifras de antes.
+      if (desplazamiento === 0 && claveVigente.current === clave) setConteos(datos.conteos);
       return datos;
     },
     (error) => {
@@ -130,7 +149,7 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
       return;
     }
     setBuscandoDesde(null);
-    setRevisando(siguiente < 0 ? null : siguiente);
+    setRevisando(siguiente < 0 ? null : { detalle: detalles[siguiente] });
     const saltadas = detalles.filter((d) => d.revision === null).length;
     setFinDeLista(
       siguiente >= 0
@@ -146,30 +165,55 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
     setFiltro(valor);
   }
 
-  /** Sólo se guarda si el servidor la acepta; si no, devuelve el motivo. */
-  async function decidir(posicion: number, decision: Decision | null): Promise<string | null> {
-    const indiceA = detalles![posicion].indice_a;
-    const nuevas = decision ? conDecision(decisiones, decision) : sinDecision(decisiones, indiceA);
+  /** Lo que se ve de una fila tal como queda con esas decisiones. */
+  const pedirFila = (fila: number, con: Decision[]) =>
+    api.vistaPrevia(sesion!, idTarea!, {
+      columnas_a: salidaA,
+      columnas_b: salidaB,
+      estado: filtro,
+      limite: 1,
+      desplazamiento: 0,
+      decisiones: con,
+      fila,
+    });
+
+  const enLista = (fila: number) => detalles?.findIndex((d) => d.indice_a === fila) ?? -1;
+
+  /** De vuelta a la fila desde la que se vino, o a la siguiente sin decidir. */
+  function seguir({ detalle, origen }: Revisando) {
+    if (origen) setRevisando({ detalle: origen });
+    else setBuscandoDesde(enLista(detalle.indice_a) + 1);
+  }
+
+  /** Sólo se guarda si el servidor la acepta; si no, devuelve el motivo. Mientras tanto el
+   *  panel no se deja cerrar: nada más puede cambiar las decisiones ni la lista. */
+  async function decidir(actual: Revisando, decision: Decision | null): Promise<string | null> {
+    const fila = actual.detalle.indice_a;
+    const nuevas = decision ? conDecision(decisiones, decision) : sinDecision(decisiones, fila);
     if (nuevas.length > MAX_DECISIONES) {
       return `Ya decidió ${numero(MAX_DECISIONES)} filas, el máximo por cruce. Descargue el resultado y siga en Excel.`;
     }
     try {
-      const datos = await api.vistaPrevia(sesion!, idTarea!, {
-        columnas_a: salidaA,
-        columnas_b: salidaB,
-        estado: filtro,
-        limite: 1,
-        desplazamiento: 0,
-        decisiones: nuevas,
-        fila: indiceA,
-      });
-      vista.reemplazar(posicion, datos);
+      const datos = await pedirFila(fila, nuevas);
+      vista.reemplazar(enLista(fila), datos);
       setConteos(datos.conteos);
       despachar({ tipo: "decisiones", valor: nuevas });
-      if (decision) setBuscandoDesde(posicion + 1);
+      if (decision) seguir(actual);
+      else setRevisando({ ...actual, detalle: datos.detalles[0] });
       return null;
     } catch (error) {
       return error instanceof ErrorApi ? error.message : "No se pudo aplicar la decisión.";
+    }
+  }
+
+  /** Abre la fila que tiene ocupada la de B, que puede no estar entre las cargadas. */
+  async function revisarOtra(actual: Revisando, fila: number): Promise<string | null> {
+    try {
+      const datos = await pedirFila(fila, decisiones);
+      setRevisando({ detalle: datos.detalles[0], origen: actual.detalle });
+      return null;
+    } catch (error) {
+      return error instanceof ErrorApi ? error.message : "No se pudo abrir esa fila.";
     }
   }
 
@@ -335,7 +379,12 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
           umbral={previa?.umbral ?? estado.umbral}
           columnasExactas={columnasExactas}
           resaltarEstado
-          onRevisar={generacion.enMarcha ? undefined : setRevisando}
+          onRevisar={
+            // Con otra lista en camino, la que se ve ya no es la del filtro.
+            generacion.enMarcha || !alDia
+              ? undefined
+              : (posicion) => setRevisando({ detalle: detalles![posicion] })
+          }
           vacio={
             filtro === "DUDOSO"
               ? "Ninguna fila se cruzó por poco: todas pasaron el umbral con holgura."
@@ -364,17 +413,26 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
         <PanelRevision
           sesion={sesion!}
           tarea={idTarea!}
-          detalle={revisando === null ? null : (detalles?.[revisando] ?? null)}
-          avance={`Fila ${numero((revisando ?? 0) + 1)} de ${numero(previa?.total ?? 0)}`}
+          detalle={revisando?.detalle ?? null}
+          avance={
+            revisando && enLista(revisando.detalle.indice_a) >= 0
+              ? `Fila ${numero(enLista(revisando.detalle.indice_a) + 1)} de ${numero(previa?.total ?? 0)}`
+              : "Una fila de fuera de esta lista"
+          }
+          vieneDeOtra={revisando?.origen !== undefined}
           columnasA={salidaA}
           columnasB={salidaB}
           comparadas={{ a: estado.columnas.a ?? "", b: estado.columnas.b ?? "" }}
           exactas={columnasExactas}
-          unoAUno={!estado.permitirMultiples}
           decisiones={decisiones}
           onDecidir={(decision) => decidir(revisando!, decision)}
-          onSaltar={() => setBuscandoDesde(revisando! + 1)}
-          onCerrar={() => setRevisando(null)}
+          onRevisarOtra={(fila) => revisarOtra(revisando!, fila)}
+          onSaltar={() => seguir(revisando!)}
+          onCerrar={() => {
+            setRevisando(null);
+            // Si buscaba la siguiente, que no se vuelva a abrir solo.
+            setBuscandoDesde(null);
+          }}
         />
       </Tarjeta>
 

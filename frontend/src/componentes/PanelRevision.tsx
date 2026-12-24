@@ -25,16 +25,22 @@ interface Props {
   /** Las columnas que se compararon, para nombrarlas. */
   comparadas: { a: string; b: string };
   exactas?: { a: string; b: string };
-  /** Uno a uno: una fila de B que ya tiene pareja no se puede elegir. */
-  unoAUno: boolean;
+  /** Se abrió desde otra fila, a la que se vuelve al acabar. */
+  vieneDeOtra: boolean;
   decisiones: Decision[];
   /** Aplica la decisión (nulo: deshacer) y devuelve el motivo si no se pudo. */
   onDecidir: (decision: Decision | null) => Promise<string | null>;
+  /** Pasa a la fila de A que tiene ocupada una de B; devuelve el motivo si no se pudo. */
+  onRevisarOtra: (fila: number) => Promise<string | null>;
   onSaltar: () => void;
   onCerrar: () => void;
 }
 
 const ESPERA_BUSQUEDA_MS = 300;
+// Cuántas filas de B se piden, y cuántas más con «Ver más». El tope es el del servidor.
+const PARECIDAS = 5;
+const BUSCADAS = 20;
+const MAXIMO = 1000;
 
 /** Para decidir la pareja de una fila del cruce.
  *
@@ -42,6 +48,12 @@ const ESPERA_BUSQUEDA_MS = 300;
  *  tiene vuelta atrás, y aquí todo se puede deshacer. */
 export default function PanelRevision(props: Props) {
   const { detalle, onCerrar } = props;
+  // Mientras se guarda una decisión no se cierra: con otra fila abierta antes de la
+  // respuesta, la segunda decisión borraría la primera.
+  const [aplicando, setAplicando] = useState(false);
+  const cerrar = () => {
+    if (!aplicando) onCerrar();
+  };
   const dialogo = useRef<HTMLDialogElement>(null);
   const idTitulo = useId();
   const abierto = detalle !== null;
@@ -60,16 +72,23 @@ export default function PanelRevision(props: Props) {
       onCancel={(evento) => {
         // Se cierra desde el estado, no desde el navegador, para que no se desincronicen.
         evento.preventDefault();
-        onCerrar();
+        cerrar();
       }}
       onClick={(evento) => {
-        if (evento.target === dialogo.current) onCerrar();
+        if (evento.target === dialogo.current) cerrar();
       }}
       className="dialogo m-auto max-h-[calc(100dvh-1.5rem)] w-[min(44rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl bg-elevada p-0 text-tinta shadow-[0_0_0_0.5px_rgb(0_0_0/0.1),0_24px_60px_rgb(0_0_0/0.28)]"
     >
       {/* Otra fila, otro contenido: la búsqueda y los avisos de la anterior no se arrastran. */}
       {detalle && (
-        <Contenido key={detalle.indice_a} {...props} detalle={detalle} idTitulo={idTitulo} />
+        <Contenido
+          key={detalle.indice_a}
+          {...props}
+          detalle={detalle}
+          idTitulo={idTitulo}
+          aplicando={aplicando}
+          onAplicando={setAplicando}
+        />
       )}
     </dialog>
   );
@@ -84,18 +103,29 @@ function Contenido({
   columnasB,
   comparadas,
   exactas,
-  unoAUno,
+  vieneDeOtra,
   decisiones,
   onDecidir,
+  onRevisarOtra,
   onSaltar,
   onCerrar,
   idTitulo,
-}: Props & { detalle: DetalleFilaPrevia; idTitulo: string }) {
+  aplicando,
+  onAplicando,
+}: Props & {
+  detalle: DetalleFilaPrevia;
+  idTitulo: string;
+  aplicando: boolean;
+  onAplicando: (aplicando: boolean) => void;
+}) {
   const [datos, setDatos] = useState<RespuestaCandidatos | null>(null);
   const [escrito, setEscrito] = useState("");
   const [busqueda, setBusqueda] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [aplicando, setAplicando] = useState(false);
+  const [mas, setMas] = useState(0);
+  // Aparte: que una búsqueda salga bien no borra por qué se rechazó una decisión.
+  const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null);
+  const [errorDecision, setErrorDecision] = useState<string | null>(null);
+  const error = errorDecision ?? errorBusqueda;
   const titulo = useRef<HTMLHeadingElement>(null);
   const indiceA = detalle.indice_a;
 
@@ -105,7 +135,10 @@ function Contenido({
   useEffect(() => {
     const texto = escrito.trim();
     const espera = setTimeout(
-      () => setBusqueda(texto.length >= 2 ? texto : null),
+      () => {
+        setBusqueda(texto.length >= 2 ? texto : null);
+        setMas(0);
+      },
       ESPERA_BUSQUEDA_MS,
     );
     return () => clearTimeout(espera);
@@ -117,16 +150,19 @@ function Contenido({
       .candidatos(sesion, tarea, {
         indice_a: indiceA,
         busqueda,
+        limite: Math.min((busqueda ? BUSCADAS : PARECIDAS) + mas, MAXIMO),
         columnas_a: columnasA,
         columnas_b: columnasB,
         decisiones,
       })
       .then((respuesta) => {
-        if (vigente) setDatos(respuesta);
+        if (!vigente) return;
+        setDatos(respuesta);
+        setErrorBusqueda(null);
       })
       .catch((fallo: unknown) => {
         if (vigente) {
-          setError(
+          setErrorBusqueda(
             fallo instanceof ErrorApi ? fallo.message : "No se pudieron buscar las parejas.",
           );
         }
@@ -134,15 +170,18 @@ function Contenido({
     return () => {
       vigente = false;
     };
-  }, [sesion, tarea, indiceA, busqueda, columnasA, columnasB, decisiones]);
+  }, [sesion, tarea, indiceA, busqueda, mas, columnasA, columnasB, decisiones]);
 
-  async function decidir(decision: Decision | null) {
-    setAplicando(true);
-    setError(null);
-    const motivo = await onDecidir(decision);
-    setAplicando(false);
-    if (motivo) setError(motivo);
+  async function esperando(hacer: () => Promise<string | null>) {
+    onAplicando(true);
+    setErrorDecision(null);
+    const motivo = await hacer();
+    onAplicando(false);
+    setErrorDecision(motivo);
+    // El botón que se usó puede haber desaparecido («Deshacer»): el foco, al título.
+    titulo.current?.focus();
   }
+  const decidir = (decision: Decision | null) => esperando(() => onDecidir(decision));
 
   const revision = detalle.revision ? REVISIONES[detalle.revision] : undefined;
   const ocupado = aplicando || !datos;
@@ -165,8 +204,9 @@ function Contenido({
         <button
           type="button"
           onClick={onCerrar}
+          disabled={aplicando}
           aria-label="Cerrar"
-          className="pulsable shrink-0 rounded-full bg-relleno p-1.5 text-tenue hover:bg-borde"
+          className="pulsable shrink-0 rounded-full bg-relleno p-1.5 text-tenue hover:bg-borde disabled:cursor-not-allowed disabled:opacity-50"
         >
           <X size={16} aria-hidden />
         </button>
@@ -242,7 +282,7 @@ function Contenido({
               </>
             )}
             <Boton tono="sutil" disabled={aplicando} onClick={onSaltar}>
-              Siguiente sin revisar
+              {vieneDeOtra ? "Volver a la otra fila" : "Siguiente sin revisar"}
             </Boton>
           </div>
         </section>
@@ -270,8 +310,8 @@ function Contenido({
               ? busqueda
                 ? "Ninguna otra fila contiene esas palabras."
                 : "No hay otras filas parecidas."
-              : datos.hay_mas && busqueda
-                ? `Se muestran las ${datos.candidatos.length} más parecidas; escriba más para acotar.`
+              : datos.hay_mas
+                ? `Se muestran las ${datos.candidatos.length} más parecidas.`
                 : null}
           </p>
         )}
@@ -283,8 +323,12 @@ function Contenido({
                 columnas={columnasB}
                 comparada={comparadas.b}
                 exacta={exactas?.b}
-                impedido={unoAUno && candidato.usada_por !== null}
+                impedido={datos.uno_a_uno && candidato.usada_por_fila !== null}
                 desactivado={ocupado}
+                onRevisarOtra={
+                  // Una sola vuelta: desde la otra no se salta a una tercera.
+                  vieneDeOtra ? undefined : (fila) => void esperando(() => onRevisarOtra(fila))
+                }
                 onUsar={() =>
                   void decidir({
                     indice_a: indiceA,
@@ -296,6 +340,15 @@ function Contenido({
             </li>
           ))}
         </ul>
+        {datos?.hay_mas && datos.candidatos.length < MAXIMO && (
+          <button
+            type="button"
+            onClick={() => setMas((antes) => antes + BUSCADAS)}
+            className="pulsable self-start rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno"
+          >
+            Ver más
+          </button>
+        )}
       </section>
     </div>
   );
@@ -315,6 +368,7 @@ function Candidato({
   impedido = false,
   desactivado = false,
   onUsar,
+  onRevisarOtra,
 }: {
   candidato: CandidatoSalida;
   columnas: string[];
@@ -324,6 +378,7 @@ function Candidato({
   impedido?: boolean;
   desactivado?: boolean;
   onUsar?: () => void;
+  onRevisarOtra?: (fila: number) => void;
 }) {
   const situacion = candidato.situacion_exacta && SITUACIONES[candidato.situacion_exacta];
   return (
@@ -346,17 +401,31 @@ function Candidato({
           omitir={comparada}
           exacta={exacta ? { columna: exacta, valor: candidato.exacto } : undefined}
         />
-        {candidato.usada_por !== null && (
+        {candidato.usada_por_fila !== null && (
           <p className="pie mt-1 text-alerta">
-            Ya es la pareja de «{candidato.usada_por}»
+            Ya es la pareja de{" "}
+            {candidato.usada_por ? `«${candidato.usada_por}»` : "una fila sin valor"}
             {impedido && ". Para usarla aquí, quítesela antes a esa fila"}.
+            {impedido && onRevisarOtra && (
+              <button
+                type="button"
+                disabled={desactivado}
+                onClick={() => onRevisarOtra(candidato.usada_por_fila!)}
+                className="pulsable ml-1 rounded-md px-1.5 py-0.5 font-medium text-acento hover:bg-relleno disabled:text-tenue"
+              >
+                Revisar esa fila
+              </button>
+            )}
           </p>
         )}
       </div>
       {onUsar && (
         <Boton tono="secundario" disabled={desactivado || impedido} onClick={onUsar}>
           Usar ésta
-          <span className="sr-only">: {candidato.valor}</span>
+          {/* La fila distingue a dos homónimos en un lector de pantalla. */}
+          <span className="sr-only">
+            : {candidato.valor}, fila {candidato.indice_b + 1} de B
+          </span>
         </Boton>
       )}
     </div>

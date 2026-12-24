@@ -18,6 +18,7 @@ from errores import (
 )
 from modelos.cruce import Progreso, RespuestaLanzamiento, ResumenCruce, SolicitudCruce
 from rutas.dependencias import ApuntadorActual, SesionActual, lanzar_trabajo
+from rutas.generacion import huella_parquets
 from servicios.cruce_fuzzy import (
     COMPARACIONES_POR_SEGUNDO,
     EXACTA_EN_LOS_DOS,
@@ -97,6 +98,8 @@ async def lanzar_cruce(
     _columna_valida(sesion, "b", solicitud.columna_b)
     exactas = _exactas_validas(sesion, solicitud)
 
+    # Antes de leer: si un archivo cambia mientras tanto, la huella ya no será la suya.
+    huella = await asyncio.to_thread(huella_parquets, sesion, ("a", "b"))
     serie_a = await asyncio.to_thread(_leer_columna, sesion, "a", solicitud.columna_a)
     serie_b = await asyncio.to_thread(_leer_columna, sesion, "b", solicitud.columna_b)
 
@@ -154,6 +157,7 @@ async def lanzar_cruce(
             exacta_b=exacta_b,
             hilos_por_bloque=hilos_para_un_bloque,
         )
+        resultado.huella = huella
         resultado.columna_a = solicitud.columna_a
         resultado.columna_b = solicitud.columna_b
         resultado.columna_exacta_a = solicitud.columna_exacta_a

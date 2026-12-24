@@ -196,6 +196,9 @@ class ResultadoCruce:
     columna_b: str = ""
     columna_exacta_a: str | None = None
     columna_exacta_b: str | None = None
+    # De qué archivos salió (lo pone quien lanza): las decisiones tomadas a mano son
+    # posiciones, y sobre otro archivo dirían «confirmada» de otra persona.
+    huella: object = field(default=None, repr=False, compare=False)
     # Por fila de A: tenía coincidencia y el uno a uno la dejó sin pareja. Nulo si se
     # permiten múltiples.
     desplazadas: np.ndarray | None = field(default=None, repr=False, compare=False)

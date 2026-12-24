@@ -105,13 +105,7 @@ def _leer_columna(sesion: Sesion, ranura: str, columna: str) -> pl.Series:
 
 
 def _comprobar_archivos(sesion: Sesion, resultado: ResultadoCruce) -> None:
-    de_a, de_b = sesion.archivo("a"), sesion.archivo("b")
-    if (
-        de_a.filas != resultado.estadisticas.filas_a
-        or de_b.filas != resultado.estadisticas.filas_b
-        or resultado.columna_a not in de_a.nombres_columnas
-        or resultado.columna_b not in de_b.nombres_columnas
-    ):
+    if huella_parquets(sesion, ("a", "b")) != resultado.huella:
         raise DecisionNoValida(
             "Los archivos cambiaron después de cruzar y lo que revisó ya no les "
             "corresponde. Vuelva a cruzar."
@@ -362,7 +356,9 @@ async def candidatos(
 
         propia = revisada.row(indice_a, named=True)
         actual: int | None = propia["indice_b"]
-        limite = _CANDIDATOS if solicitud.busqueda is None else _CANDIDATOS_BUSCANDO
+        limite = solicitud.limite or (
+            _CANDIDATOS if solicitud.busqueda is None else _CANDIDATOS_BUSCANDO
+        )
         parejas, hay_mas = buscar_candidatos(
             valor_a,
             preparado,
@@ -383,7 +379,15 @@ async def candidatos(
             pl.col("indice_b").is_in(indices) & (pl.col("indice_a") != indice_a)
         ).unique("indice_b", keep="first", maintain_order=True)
         quienes = a_texto(crudos_a.gather(usos.get_column("indice_a"))).to_list()
-        usada_por = dict(zip(usos.get_column("indice_b").to_list(), quienes, strict=True))
+        usada_por = {
+            fila_b: (quien or "", fila_a)
+            for fila_b, fila_a, quien in zip(
+                usos.get_column("indice_b").to_list(),
+                usos.get_column("indice_a").to_list(),
+                quienes,
+                strict=True,
+            )
+        }
 
         def celdas(ranura: str, columnas: list[str], de: list[int]) -> list[list[str | None]]:
             if not columnas:
@@ -402,7 +406,8 @@ async def candidatos(
                     if exactos
                     else None
                 ),
-                usada_por=usada_por.get(fila),
+                usada_por=usada_por[fila][0] if fila in usada_por else None,
+                usada_por_fila=usada_por[fila][1] if fila in usada_por else None,
             )
             for (fila, puntuacion), suyas in zip(
                 filas, celdas("b", solicitud.columnas_b, indices), strict=True
@@ -415,6 +420,7 @@ async def candidatos(
             actual=salida[0] if actual is not None else None,
             candidatos=salida[1:] if actual is not None else salida,
             hay_mas=hay_mas,
+            uno_a_uno=not resultado.config.permitir_multiples,
         )
 
     return await asyncio.to_thread(construir)

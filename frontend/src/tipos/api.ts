@@ -149,6 +149,8 @@ export interface CandidatoSalida {
   situacion_exacta: "igual" | "distinto" | "sin_dato" | null;
   /** El valor de otra fila de A que ya la tiene de pareja. */
   usada_por: string | null;
+  /** Cuál es esa fila de A. */
+  usada_por_fila: number | null;
 }
 
 export interface RespuestaCandidatos {
@@ -158,6 +160,8 @@ export interface RespuestaCandidatos {
   actual: CandidatoSalida | null;
   candidatos: CandidatoSalida[];
   hay_mas: boolean;
+  /** Cómo se hizo el cruce, aunque después se moviera el interruptor del paso 3. */
+  uno_a_uno: boolean;
 }
 
 export interface DetalleFilaPrevia {
