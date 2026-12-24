@@ -190,6 +190,11 @@ function PanelExactas({ estado, despachar }: Props) {
                 enUso={estado.configuracion}
                 valor={elegida}
                 onConfirmar={(clave) => despachar({ tipo: "confirmarSugerencia", clave })}
+                onSeguirSinElla={() => {
+                  // Van las dos o ninguna: seguir sin una es seguir sin la otra.
+                  despachar({ tipo: "columnaExacta", ranura: "a", valor: null });
+                  despachar({ tipo: "columnaExacta", ranura: "b", valor: null });
+                }}
               />
               {falta === ranura && (
                 <p className="mt-2 text-sm text-alerta">

@@ -12,6 +12,7 @@ import type {
 import type { ColumnaResuelta, ConfiguracionEnUso } from "../tipos/configuracion";
 import {
   claveCampo,
+  exactasSinDecidir,
   fusionarResolucion,
   porConfirmar,
   propuesta,
@@ -337,7 +338,8 @@ export function puedeAvanzar(estado: EstadoAsistente, paso: Paso): boolean {
       return (
         Boolean(estado.columnas.a && estado.columnas.b) &&
         !faltaUnaExacta(estado) &&
-        porConfirmar(estado.configuracion, CAMPOS_CRUCE).length === 0
+        porConfirmar(estado.configuracion, CAMPOS_CRUCE).length === 0 &&
+        exactasSinDecidir(estado.configuracion, CAMPOS_CRUCE).length === 0
       );
     case 3:
       return Boolean(estado.resumen);

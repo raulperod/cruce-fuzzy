@@ -81,6 +81,7 @@ export default function PasoColumnas({ estado, despachar }: Props) {
           enUso={estado.configuracion}
           valor={estado.columnaExacta}
           onConfirmar={(clave) => despachar({ tipo: "confirmarSugerencia", clave })}
+          onSeguirSinElla={() => despachar({ tipo: "columnaExacta", valor: null })}
         />
         {estado.columnaExacta ? (
           <Perfil estado={estado} columna={estado.columnaExacta} despachar={despachar} />

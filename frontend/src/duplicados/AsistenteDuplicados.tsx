@@ -28,6 +28,7 @@ import {
   leerArchivoConfiguracion,
   mensajeConfiguracion,
   mensajeResolverConfiguracion,
+  exactasSinDecidir,
   porConfirmar,
 } from "../servicios/configuracion";
 import { plural } from "../servicios/formato";
@@ -226,7 +227,10 @@ export default function AsistenteDuplicados({
               ? "Cargue el archivo para continuar"
               : sinConfirmar > 0
                 ? `Confirme ${plural(sinConfirmar, "columna sugerida", "columnas sugeridas")}`
-                : "Elija la columna a comparar"}
+                : estado.columna &&
+                    exactasSinDecidir(estado.configuracion, CAMPOS_DUPLICADOS).length > 0
+                  ? "Elija otra columna exacta, o siga sin ella"
+                  : "Elija la columna a comparar"}
           </PistaAccion>
         )}
         {estado.paso < 3 && (

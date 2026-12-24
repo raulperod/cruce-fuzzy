@@ -210,3 +210,30 @@ def test_clave_exacta_no_toma_por_relleno_un_dato(valor: str) -> None:
 
 def test_clave_exacta_la_medianoche_es_un_dato() -> None:
     assert clave_exacta(pl.Series([dt.time(0, 0)])).to_list() == ["00:00:00"]
+
+
+@pytest.mark.parametrize(
+    "escrita",
+    [
+        *("05/03/1980 00:00", "05/03/1980 0:00", "05/03/1980 00:00:00", "05-03-1980 00:00"),
+        *("1980-03-05 00:00", "1980/03/05 00:00:00", "1980-03-05T00:00:00", "1980-03-05T00:00"),
+        *("05/03/1980 12:00:00 a. m.", "05/03/1980 12:00 AM", "05/03/1980 12:00:00 a.\u00a0m."),
+    ],
+)
+def test_clave_exacta_lee_la_fecha_con_hora(escrita: str) -> None:
+    """Así salen las fechas de muchos sistemas; como texto no igualaban a la de Excel."""
+    claves = clave_exacta(pl.Series([escrita, "05/03/1980"])).to_list()
+    assert claves == ["1980-03-05", "1980-03-05"]
+
+
+def test_clave_exacta_conserva_la_hora() -> None:
+    horas = ["05/03/1980 09:30", "05/03/1980 09:30:00 a. m.", "05/03/1980 09:30 p. m."]
+    assert clave_exacta(pl.Series(horas)).to_list() == [
+        "1980-03-05 09:30:00",
+        "1980-03-05 09:30:00",
+        "1980-03-05 21:30:00",
+    ]
+
+
+def test_clave_exacta_con_hora_y_ano_corto_sigue_siendo_texto() -> None:
+    assert clave_exacta(pl.Series(["05/03/80 00:00"])).to_list() == ["05/03/80 00:00"]

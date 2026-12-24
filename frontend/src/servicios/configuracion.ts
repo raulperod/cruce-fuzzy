@@ -38,6 +38,23 @@ export function porConfirmar(
   );
 }
 
+/** Las columnas exactas que la configuración pedía, no están en el archivo y sobre
+ *  las que nadie ha decidido. Al ser opcionales, sin esto se seguía sin ellas y se
+ *  perdía sin querer lo que evita confundir a dos personas con el mismo nombre. */
+export function exactasSinDecidir(
+  enUso: ConfiguracionEnUso | null,
+  campos: string[],
+): ColumnaResuelta[] {
+  if (!enUso) return [];
+  return enUso.columnas.filter(
+    (c) =>
+      c.estado === "ausente" &&
+      campos.includes(c.campo) &&
+      c.campo.startsWith("columna_exacta") &&
+      !enUso.confirmadas.includes(claveCampo(c.campo, c.indice)),
+  );
+}
+
 /** Une una resolución nueva con la anterior. `aplicar` son sólo las que antes
  *  estaban pendientes (o no existían): un archivo que llega después no pisa
  *  lo que la persona ya eligió a mano en los demás campos. */

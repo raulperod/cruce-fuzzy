@@ -31,6 +31,7 @@ import Paso4Salida from "./Paso4Salida";
 import { CAMPOS_CRUCE } from "../estado/asistente";
 import { apiConfiguracion } from "../servicios/api";
 import {
+  exactasSinDecidir,
   leerArchivoConfiguracion,
   mensajeConfiguracion,
   mensajeResolverConfiguracion,
@@ -227,9 +228,13 @@ export default function AsistenteCruce({
               ? "Cargue los dos archivos para continuar"
               : porConfirmar(estado.configuracion, CAMPOS_CRUCE).length > 0
                 ? `Confirme ${plural(porConfirmar(estado.configuracion, CAMPOS_CRUCE).length, "columna sugerida", "columnas sugeridas")}`
-                : estado.columnas.a && estado.columnas.b && faltaUnaExacta(estado)
-                  ? "Elija la columna exacta en los dos archivos, o en ninguno"
-                  : "Elija una columna de cada archivo"}
+                : estado.columnas.a &&
+                    estado.columnas.b &&
+                    exactasSinDecidir(estado.configuracion, CAMPOS_CRUCE).length > 0
+                  ? "Elija otra columna exacta, o siga sin ella"
+                  : estado.columnas.a && estado.columnas.b && faltaUnaExacta(estado)
+                    ? "Elija la columna exacta en los dos archivos, o en ninguno"
+                    : "Elija una columna de cada archivo"}
           </PistaAccion>
         )}
         {estado.paso < 3 && (

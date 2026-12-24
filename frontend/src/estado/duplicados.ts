@@ -3,7 +3,12 @@
 import type { Algoritmo, InfoArchivo, OpcionesNormalizacion, Progreso } from "../tipos/api";
 import type { ColumnaResuelta, ConfiguracionEnUso } from "../tipos/configuracion";
 import type { FiltroDuplicados, ResumenDuplicados } from "../tipos/duplicados";
-import { fusionarResolucion, porConfirmar, propuesta } from "../servicios/configuracion";
+import {
+  exactasSinDecidir,
+  fusionarResolucion,
+  porConfirmar,
+  propuesta,
+} from "../servicios/configuracion";
 
 export type Paso = 1 | 2 | 3 | 4;
 
@@ -264,7 +269,8 @@ export function puedeAvanzar(estado: EstadoDuplicados, paso: Paso): boolean {
     case 2:
       return (
         Boolean(estado.columna) &&
-        porConfirmar(estado.configuracion, CAMPOS_DUPLICADOS).length === 0
+        porConfirmar(estado.configuracion, CAMPOS_DUPLICADOS).length === 0 &&
+        exactasSinDecidir(estado.configuracion, CAMPOS_DUPLICADOS).length === 0
       );
     case 3:
       return Boolean(estado.resumen);

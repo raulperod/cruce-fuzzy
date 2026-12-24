@@ -129,7 +129,7 @@ def _fecha_a_texto(serie: pl.Series) -> pl.Series:
 _FORMATOS_FECHA_HORA = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M:%S%.f")
 
 
-def _leer_fechas(texto: pl.Series) -> pl.Series:
+def _leer_fechas(texto: pl.Series, con_hora: tuple[str, ...] = _FORMATOS_FECHA_HORA) -> pl.Series:
     """Cada texto leído como fecha en el primer formato que encaje; nulo si en ninguno.
 
     Se conserva la hora: quitársela hacía que «2026-01-01 09:00:00» igualase a
@@ -139,10 +139,7 @@ def _leer_fechas(texto: pl.Series) -> pl.Series:
     candidatas = [
         texto.str.to_date(formato, strict=False).cast(pl.Datetime("us"))
         for formato in _FORMATOS_FECHA
-    ] + [
-        texto.str.to_datetime(formato, strict=False, time_unit="us")
-        for formato in _FORMATOS_FECHA_HORA
-    ]
+    ] + [texto.str.to_datetime(formato, strict=False, time_unit="us") for formato in con_hora]
     return pl.select(pl.coalesce(candidatas)).to_series()
 
 
@@ -208,6 +205,20 @@ _RELLENOS = (
     "no disponible",
     "null",
 )
+# Las otras formas en que los sistemas escriben la fecha con hora. Sólo para la columna
+# exacta: en Comparar y Consolidar cambiarían qué cuenta como un cambio.
+_MAS_FORMATOS_FECHA_HORA = (
+    *_FORMATOS_FECHA_HORA,
+    *(
+        f"{fecha} {hora}"
+        for fecha in _FORMATOS_FECHA
+        for hora in ("%H:%M:%S", "%H:%M", "%I:%M:%S %p", "%I:%M %p")
+    ),
+    "%Y-%m-%dT%H:%M:%S",
+    "%Y-%m-%dT%H:%M",
+)
+# «a. m.», «a.m.» o «AM», también con el espacio duro que pone Windows.
+_MANANA_O_TARDE = r"\s*([ap])\.?\s*m\.?$"
 _FECHA_DE_CEROS = r"^0{1,4}[-/]0{1,2}[-/]0{1,4}( 0{1,2}:00(:00)?)?$"
 _SOLO_RAYAS_O_PUNTOS = r"^[-–—_.? ]*$"
 
@@ -231,7 +242,13 @@ def clave_exacta(serie: pl.Series) -> pl.Series:
         | minusculas.str.contains(_FECHA_DE_CEROS)
         | minusculas.str.contains(_SOLO_RAYAS_O_PUNTOS)
     )
-    fechas = _leer_fechas(texto)
+    if minusculas.str.contains(":", literal=True).any():
+        fechas = _leer_fechas(
+            minusculas.str.replace(_MANANA_O_TARDE, " ${1}m").str.to_uppercase(),
+            _MAS_FORMATOS_FECHA_HORA,
+        )
+    else:
+        fechas = _leer_fechas(texto)
     # Con el año de una o dos cifras no se sabe en qué extremo está: «05-03-12» y
     # «12/03/05» se leerían como la misma fecha, y son dos.
     con_ano_entero = (fechas.dt.year() >= 1000).fill_null(False)

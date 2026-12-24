@@ -71,12 +71,16 @@ export function MarcaColumna({
   enUso,
   valor,
   onConfirmar,
+  onSeguirSinElla,
 }: {
   columna: ColumnaResuelta | undefined;
   enUso: ConfiguracionEnUso | null;
   /** Lo elegido ahora en el selector: si ya hay algo, «no está» sobra. */
   valor?: string | null;
   onConfirmar: (clave: string) => void;
+  /** Sólo en la columna exacta, que es opcional: si no está, hay que elegir otra o
+   *  decir que se sigue sin ella. */
+  onSeguirSinElla?: () => void;
 }) {
   if (!columna || !enUso) return null;
   const clave = claveCampo(columna.campo, columna.indice);
@@ -93,6 +97,25 @@ export function MarcaColumna({
         >
           <Check size={13} aria-hidden />
           Confirmar
+        </button>
+      </span>
+    );
+  }
+  if (columna.estado === "ausente" && !valor && onSeguirSinElla) {
+    // Ya decidido: repetir el aviso sólo estorbaría.
+    if (enUso.confirmadas.includes(clave)) return null;
+    return (
+      <span className="desplegar mt-1.5 flex flex-wrap items-center gap-2">
+        <span className="pie text-alerta">
+          La configuración usaba “{columna.guardada}”, que no está en este archivo. Elija otra o
+          siga sin ella.
+        </span>
+        <button
+          type="button"
+          onClick={onSeguirSinElla}
+          className="pulsable rounded-md px-2 py-0.5 text-[0.8125rem] font-medium text-acento hover:bg-relleno"
+        >
+          Seguir sin columna exacta
         </button>
       </span>
     );
