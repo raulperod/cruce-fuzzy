@@ -78,13 +78,21 @@ export async function enPaso(page: Page, paso: string): Promise<void> {
   await cabe(page);
 }
 
-/** Elige en un control de opciones, que en pantallas estrechas es un desplegable. */
-export async function elegir(page: Page, grupo: string, opcion: string): Promise<void> {
+/** Elige en un control de opciones, que en pantallas estrechas es un desplegable. Las que
+ *  llevan una cuenta se buscan con una expresión regular. */
+export async function elegir(page: Page, grupo: string, opcion: string | RegExp): Promise<void> {
   const desplegable = page.getByRole("combobox", { name: grupo, exact: true });
   const opciones = page.getByRole("radiogroup", { name: grupo, exact: true });
   await expect(desplegable.or(opciones)).toBeVisible();
-  if (await desplegable.isVisible()) await desplegable.selectOption({ label: opcion });
-  else await opciones.getByRole("radio", { name: opcion, exact: true }).click();
+  if (!(await desplegable.isVisible())) {
+    const exact = typeof opcion === "string";
+    await opciones.getByRole("radio", { name: opcion, exact }).click();
+  } else if (typeof opcion === "string") {
+    await desplegable.selectOption({ label: opcion });
+  } else {
+    const suya = desplegable.locator("option").filter({ hasText: opcion }).first();
+    await desplegable.selectOption((await suya.getAttribute("value"))!);
+  }
 }
 
 /** Que una opción de esos controles lleve esa cuenta: «Cruzadas 12». */

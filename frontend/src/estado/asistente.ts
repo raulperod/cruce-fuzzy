@@ -5,6 +5,7 @@ import type {
   ClaveLimpieza,
   Equivalencia,
   Decision,
+  Importancia,
   InfoArchivo,
   OpcionesNormalizacion,
   PerfilColumna,
@@ -20,6 +21,7 @@ import {
   porConfirmar,
   propuesta,
 } from "../servicios/configuracion";
+import { MAX_OTROS_DATOS, faltanColumnas } from "../servicios/datosCruce";
 
 export type Paso = 1 | 2 | 3 | 4;
 
@@ -30,11 +32,30 @@ export const PASOS: { numero: Paso; titulo: string }[] = [
   { numero: 4, titulo: "Resultado" },
 ];
 
+/** Una columna puesta en un selector; vacía, si falta elegirla. */
+export interface ColumnaElegida {
+  columna: string;
+  /** La clave (`claveCampo`) de la configuración de la que salió. Va con la columna y no
+   *  con su posición: quitar una no puede confirmar la sugerida de otra. */
+  clave?: string;
+}
+
+/** Un dato que se compara además del principal. */
+export interface OtroDatoElegido {
+  id: number;
+  a: ColumnaElegida[];
+  b: ColumnaElegida[];
+  importancia: Importancia;
+}
+
 export interface EstadoAsistente {
   paso: Paso;
   sesion: string | null;
   archivos: Record<Ranura, InfoArchivo | null>;
   columnas: Record<Ranura, string | null>;
+  /** Las que se unen a la principal de cada archivo, como un solo texto. */
+  unir: Record<Ranura, ColumnaElegida[]>;
+  otrosDatos: OtroDatoElegido[];
   /** Opcionales, las dos o ninguna: las que además tienen que coincidir exactas. */
   columnasExactas: Record<Ranura, string | null>;
   perfiles: Record<Ranura, PerfilColumna | null>;
@@ -63,6 +84,8 @@ export const estadoInicial: EstadoAsistente = {
   sesion: null,
   archivos: { a: null, b: null },
   columnas: { a: null, b: null },
+  unir: { a: [], b: [] },
+  otrosDatos: [],
   columnasExactas: { a: null, b: null },
   perfiles: { a: null, b: null },
   umbral: 85,
@@ -93,6 +116,8 @@ export type Accion =
   | { tipo: "archivo"; ranura: Ranura; valor: InfoArchivo | null }
   | { tipo: "columna"; ranura: Ranura; valor: string | null }
   | { tipo: "columnaExacta"; ranura: Ranura; valor: string | null }
+  | { tipo: "unir"; ranura: Ranura; valor: ColumnaElegida[] }
+  | { tipo: "otrosDatos"; valor: OtroDatoElegido[] }
   | { tipo: "perfil"; ranura: Ranura; valor: PerfilColumna | null }
   | { tipo: "umbral"; valor: number }
   | { tipo: "algoritmo"; valor: Algoritmo }
@@ -134,6 +159,8 @@ export function reductor(estado: EstadoAsistente, accion: Accion): EstadoAsisten
         archivos,
         configuracion: olvidarLado(estado.configuracion, accion.ranura),
         columnas: { ...estado.columnas, [accion.ranura]: null },
+        // Los selectores se quedan, vacíos: quitarlos cruzaría con menos datos sin decirlo.
+        ...cambiarElegidas(estado, accion.ranura, (elegida) => ({ ...elegida, columna: "" })),
         columnasExactas: { ...estado.columnasExactas, [accion.ranura]: null },
         perfiles: { ...estado.perfiles, [accion.ranura]: null },
         idTarea: null,
@@ -157,6 +184,7 @@ export function reductor(estado: EstadoAsistente, accion: Accion): EstadoAsisten
         // Elegir a mano cuenta como confirmar lo que se hubiera sugerido.
         configuracion: confirmar(estado.configuracion, `columna_${accion.ranura}`),
         columnas: { ...estado.columnas, [accion.ranura]: accion.valor },
+        ...sinUsar(estado, accion.ranura, accion.valor),
         // La misma columna no puede compararse por parecido y exacta a la vez.
         columnasExactas:
           accion.valor !== null && accion.valor === estado.columnasExactas[accion.ranura]
@@ -170,8 +198,26 @@ export function reductor(estado: EstadoAsistente, accion: Accion): EstadoAsisten
         ...estado,
         ...sinResultado(),
         configuracion: confirmar(estado.configuracion, `columna_exacta_${accion.ranura}`),
+        ...sinUsar(estado, accion.ranura, accion.valor),
         columnasExactas: { ...estado.columnasExactas, [accion.ranura]: accion.valor },
       };
+
+    case "unir":
+    case "otrosDatos": {
+      const siguiente = {
+        ...estado,
+        ...sinResultado(),
+        ...(accion.tipo === "unir"
+          ? { unir: { ...estado.unir, [accion.ranura]: accion.valor } }
+          : { otrosDatos: accion.valor }),
+      };
+      // La que se cambió o se quitó ya no hay que confirmarla.
+      const quedan = new Map(todasLasElegidas(siguiente).map((e) => [e.clave, e.columna]));
+      siguiente.configuracion = todasLasElegidas(estado)
+        .filter(({ clave, columna }) => clave && quedan.get(clave) !== columna)
+        .reduce((enUso, { clave }) => confirmar(enUso, clave!), estado.configuracion);
+      return siguiente;
+    }
 
     case "perfil":
       return { ...estado, perfiles: { ...estado.perfiles, [accion.ranura]: accion.valor } };
@@ -231,7 +277,11 @@ export function reductor(estado: EstadoAsistente, accion: Accion): EstadoAsisten
         algoritmo: Algoritmo;
         normalizacion: OpcionesNormalizacion;
         permitir_multiples: boolean;
+        importancias?: Importancia[];
       };
+      const guardado = accion.valor.archivo.cruce;
+      const porResolver = (campo: string, columnas: string[] = []): ColumnaElegida[] =>
+        columnas.map((_, indice) => ({ columna: "", clave: claveCampo(campo, indice) }));
       return {
         ...estado,
         ...sinResultado(),
@@ -239,6 +289,16 @@ export function reductor(estado: EstadoAsistente, accion: Accion): EstadoAsisten
         // Si la configuración lleva columnas exactas, las pone al resolverse; si no,
         // las que hubiera exigirían algo que ella no pide.
         columnasExactas: { a: null, b: null },
+        unir: {
+          a: porResolver("unir_a", guardado?.unir_a),
+          b: porResolver("unir_b", guardado?.unir_b),
+        },
+        otrosDatos: (guardado?.otros_datos ?? []).map((dato, numero) => ({
+          id: numero + 1,
+          a: porResolver(`otros_datos.${numero}.columnas_a`, dato.columnas_a),
+          b: porResolver(`otros_datos.${numero}.columnas_b`, dato.columnas_b),
+          importancia: opciones.importancias?.[numero] ?? "media",
+        })),
         umbral: opciones.umbral,
         algoritmo: opciones.algoritmo,
         normalizacion: opciones.normalizacion,
@@ -253,6 +313,7 @@ export function reductor(estado: EstadoAsistente, accion: Accion): EstadoAsisten
         accion.columnas,
       );
       const siguiente = { ...estado, configuracion: { ...estado.configuracion, columnas } };
+      const resueltas = new Map(aplicar.map((c) => [claveCampo(c.campo, c.indice), c]));
       for (const ranura of ["a", "b"] as const) {
         const comparar = propuesta(
           aplicar.find((c) => c.campo === `columna_${ranura}` && c.indice === null),
@@ -265,7 +326,19 @@ export function reductor(estado: EstadoAsistente, accion: Accion): EstadoAsisten
         if (exacta !== undefined) {
           siguiente.columnasExactas = { ...siguiente.columnasExactas, [ranura]: exacta };
         }
-        if (comparar !== undefined || exacta !== undefined) {
+        const usadas = new Set([siguiente.columnas[ranura], siguiente.columnasExactas[ranura]]);
+        Object.assign(
+          siguiente,
+          cambiarElegidas(siguiente, ranura, (elegida) => {
+            const suya = elegida.clave ? resueltas.get(elegida.clave) : undefined;
+            const columna = suya ? (propuesta(suya) ?? "") : elegida.columna;
+            // Dos nombres guardados pueden parecerse a la misma: contaría doble.
+            const repetida = columna !== "" && usadas.has(columna);
+            usadas.add(columna);
+            return { ...elegida, columna: repetida ? "" : columna };
+          }),
+        );
+        if (comparar !== undefined || exacta !== undefined || resueltas.size > 0) {
           Object.assign(siguiente, sinResultado());
           if (siguiente.columnasExactas[ranura] === siguiente.columnas[ranura]) {
             siguiente.columnasExactas = { ...siguiente.columnasExactas, [ranura]: null };
@@ -356,6 +429,31 @@ export function faltaUnaExacta(estado: EstadoAsistente): boolean {
   return Boolean(estado.columnasExactas.a) !== Boolean(estado.columnasExactas.b);
 }
 
+const todasLasElegidas = (estado: EstadoAsistente): ColumnaElegida[] => [
+  ...estado.unir.a,
+  ...estado.unir.b,
+  ...estado.otrosDatos.flatMap((dato) => [...dato.a, ...dato.b]),
+];
+
+/** Las unidas y las de los otros datos de un archivo, cambiadas una a una y en orden. */
+function cambiarElegidas(
+  estado: EstadoAsistente,
+  ranura: Ranura,
+  cambiar: (elegida: ColumnaElegida) => ColumnaElegida,
+): Pick<EstadoAsistente, "unir" | "otrosDatos"> {
+  return {
+    unir: { ...estado.unir, [ranura]: estado.unir[ranura].map(cambiar) },
+    otrosDatos: estado.otrosDatos.map((dato) => ({ ...dato, [ranura]: dato[ranura].map(cambiar) })),
+  };
+}
+
+/** Una columna se usa una sola vez: la que pasa a ser la principal o la exacta deja su
+ *  sitio de antes por elegir. */
+const sinUsar = (estado: EstadoAsistente, ranura: Ranura, columna: string | null) =>
+  cambiarElegidas(estado, ranura, (elegida) =>
+    columna !== null && elegida.columna === columna ? { ...elegida, columna: "" } : elegida,
+  );
+
 /** Lo que se olvida cuando el resultado deja de corresponder a lo elegido. */
 function sinResultado(): Pick<
   EstadoAsistente,
@@ -373,6 +471,7 @@ export function puedeAvanzar(estado: EstadoAsistente, paso: Paso): boolean {
       return (
         Boolean(estado.columnas.a && estado.columnas.b) &&
         !faltaUnaExacta(estado) &&
+        !faltanColumnas(estado) &&
         porConfirmar(estado.configuracion, CAMPOS_CRUCE).length === 0 &&
         exactasSinDecidir(estado.configuracion, CAMPOS_CRUCE).length === 0
       );
@@ -399,7 +498,13 @@ function olvidarLado(
 ): ConfiguracionEnUso | null {
   if (!configuracion) return configuracion;
   const delLado = (campo: string) =>
-    [`columna_${ranura}`, `columna_exacta_${ranura}`, `salida_${ranura}`].includes(campo);
+    [
+      `columna_${ranura}`,
+      `columna_exacta_${ranura}`,
+      `salida_${ranura}`,
+      `unir_${ranura}`,
+      ...otrosCampos(ranura),
+    ].includes(campo);
   return {
     ...configuracion,
     columnas: configuracion.columnas.map((c) =>
@@ -410,7 +515,23 @@ function olvidarLado(
 }
 
 /** Campos de cruce que hay que confirmar si llegan sugeridos. */
-export const CAMPOS_CRUCE = ["columna_a", "columna_b", "columna_exacta_a", "columna_exacta_b"];
+export const CAMPOS_CRUCE = [
+  "columna_a",
+  "columna_b",
+  "columna_exacta_a",
+  "columna_exacta_b",
+  "unir_a",
+  "unir_b",
+  ...otrosCampos("a"),
+  ...otrosCampos("b"),
+];
+
+function otrosCampos(ranura: Ranura): string[] {
+  return Array.from(
+    { length: MAX_OTROS_DATOS },
+    (_, numero) => `otros_datos.${numero}.columnas_${ranura}`,
+  );
+}
 
 export function claveDeColumna(ranura: "a" | "b"): string {
   return claveCampo(`columna_${ranura}`, null);

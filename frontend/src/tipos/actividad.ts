@@ -201,6 +201,7 @@ export const ETIQUETAS_DETALLE: Record<string, string> = {
   cambios: "cambios",
   grupos: "grupos",
   coincidencias: "coincidencias",
+  datos_comparados: "datos comparados",
   sin_coincidencia: "sin coincidencia",
   duplicados: "duplicados",
   anadidas: "filas añadidas",

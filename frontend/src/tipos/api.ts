@@ -84,9 +84,23 @@ export interface OpcionesNormalizacion {
 
 export type ClaveLimpieza = Exclude<keyof OpcionesNormalizacion, "equivalencias">;
 
+/** Cuánto cuenta un dato frente al principal. */
+export type Importancia = "baja" | "media" | "alta";
+
+/** Un dato que se compara además del principal: de 1 a 4 columnas por lado. */
+export interface OtroDato {
+  columnas_a: string[];
+  columnas_b: string[];
+  importancia: Importancia;
+}
+
 export interface SolicitudCruce {
   columna_a: string;
   columna_b: string;
+  /** Las que se unen a la principal, para lo que viene en partes. */
+  unir_a: string[];
+  unir_b: string[];
+  otros_datos: OtroDato[];
   /** Las dos o ninguna: sólo cruzan las filas con el mismo dato en ellas. */
   columna_exacta_a: string | null;
   columna_exacta_b: string | null;
@@ -143,7 +157,7 @@ export interface ResumenCruce {
   segundos_total: number;
 }
 
-export type FiltroEstado = "TODOS" | "CRUZADO" | "DUDOSO" | "SIN_CRUCE" | "REVISADO";
+export type FiltroEstado = "TODOS" | "CRUZADO" | "DUDOSO" | "SIN_CRUCE" | "REVISADO" | "INCOMPLETO";
 
 /** Lo que una persona decidió sobre una fila de A del cruce. */
 export interface Decision {
@@ -153,12 +167,15 @@ export interface Decision {
   indice_b: number | null;
 }
 
-/** Cómo va el resultado con las decisiones. Las dudosas son las del programa. */
+/** Cómo va el resultado con las decisiones. Las dudosas y las incompletas son las del
+ *  programa. */
 export interface ConteosCruce {
   cruzadas: number;
   sin_cruce: number;
   dudosas: number;
   dudosas_revisadas: number;
+  /** Cruzadas sin poder comparar todos los datos. */
+  incompletas: number;
   revisadas: number;
 }
 
@@ -166,6 +183,8 @@ export interface CandidatoSalida {
   indice_b: number;
   valor: string;
   puntuacion: number;
+  /** Como en `DetalleFilaPrevia`. */
+  parecidos: (number | null)[] | null;
   celdas: (string | null)[];
   exacto: string | null;
   situacion_exacta: "igual" | "distinto" | "sin_dato" | null;
@@ -200,6 +219,9 @@ export interface DetalleFilaPrevia {
   /** Los dos valores, sólo con «exacto_distinto». */
   exacto_a: string | null;
   exacto_b: string | null;
+  /** Comparando varios datos, el parecido de cada uno con su pareja, el principal
+   *  primero; nulo dentro de la lista, el que faltó. Sin pareja, nulo entero. */
+  parecidos: (number | null)[] | null;
 }
 
 export interface RespuestaVistaPrevia {

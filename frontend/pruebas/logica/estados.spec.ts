@@ -12,6 +12,7 @@ import * as limpiar from "../../src/estado/limpiar";
 import * as reglas from "../../src/estado/reglas";
 import * as revisar from "../../src/estado/revisar";
 import * as unir from "../../src/estado/unir";
+import { columnasLibres, datosParaEnviar, reparto } from "../../src/servicios/datosCruce";
 import type { ColumnaResuelta, ConfiguracionEnUso } from "../../src/tipos/configuracion";
 
 /** Para las pruebas basta una parte de lo que responde el servidor. */
@@ -73,9 +74,12 @@ comprobar<cruzar.EstadoAsistente, cruzar.Accion>(
       { tipo: "archivo", ranura: "a", valor: archivo("otro", "X") },
       { tipo: "columna", ranura: "b", valor: "ZONA" },
       { tipo: "columnaExacta", ranura: "a", valor: "ZONA" },
+      { tipo: "unir", ranura: "a", valor: [{ columna: "ZONA" }] },
+      { tipo: "otrosDatos", valor: [] },
       { tipo: "cruceLanzado", idTarea: "t2", aviso: null },
     ],
     conservan: [
+      { tipo: "umbral", valor: 70 },
       { tipo: "salida", ranura: "a", valor: [] },
       { tipo: "paso", valor: 2 },
       { tipo: "descargado" },
@@ -390,5 +394,156 @@ test.describe("configuraciones guardadas", () => {
       valor: archivo("otro", "X"),
     });
     expect(otro.configuracion?.columnas.map((c) => c.estado)).toEqual(["pendiente"]);
+  });
+});
+
+test.describe("cruzar por varios datos", () => {
+  const lado = (nombre: string) => archivo(nombre, "NOMBRE", "MATERNO", "ZONA", "CALLE");
+  const ZONA: cruzar.OtroDatoElegido = {
+    id: 1,
+    a: [{ columna: "ZONA" }],
+    b: [{ columna: "ZONA" }],
+    importancia: "media",
+  };
+  const VARIOS: cruzar.EstadoAsistente = {
+    ...CRUCE,
+    archivos: { a: lado("a"), b: lado("b") },
+    columnas: { a: "NOMBRE", b: "NOMBRE" },
+    otrosDatos: [ZONA],
+  };
+  const hacer = (estado: cruzar.EstadoAsistente, ...acciones: cruzar.Accion[]) =>
+    acciones.reduce(cruzar.reductor, estado);
+
+  test("el reparto suma siempre 100", () => {
+    expect(reparto(["baja"])).toEqual([80, 20]);
+    expect(reparto(["media"])).toEqual([67, 33]);
+    expect(reparto(["alta"])).toEqual([57, 43]);
+    for (const a of ["baja", "media", "alta"] as const) {
+      for (const b of ["baja", "media", "alta"] as const) {
+        expect(reparto([a, b, b]).reduce((x, y) => x + y)).toBe(100);
+      }
+    }
+  });
+
+  test("se envía lo elegido, y sin nada más que el principal, listas vacías", () => {
+    expect(datosParaEnviar(CRUCE)).toEqual({ unir_a: [], unir_b: [], otros_datos: [] });
+    const unido = hacer(VARIOS, { tipo: "unir", ranura: "a", valor: [{ columna: "MATERNO" }] });
+    expect(datosParaEnviar(unido)).toEqual({
+      unir_a: ["MATERNO"],
+      unir_b: [],
+      otros_datos: [{ columnas_a: ["ZONA"], columnas_b: ["ZONA"], importancia: "media" }],
+    });
+  });
+
+  test("una columna ya usada no se ofrece en otro sitio", () => {
+    expect(columnasLibres(VARIOS, "a", "").map((c) => c.nombre)).toEqual(["MATERNO", "CALLE"]);
+    expect(columnasLibres(VARIOS, "a", "ZONA").map((c) => c.nombre)).toContain("ZONA");
+  });
+
+  test("elegirla de principal o de exacta la quita de donde estaba, y hay que elegir otra", () => {
+    expect(cruzar.puedeAvanzar(VARIOS, 2)).toBe(true);
+    for (const tipo of ["columna", "columnaExacta"] as const) {
+      const estado = hacer(VARIOS, { tipo, ranura: "a", valor: "ZONA" });
+      expect(estado.otrosDatos[0].a[0].columna).toBe("");
+      expect(estado.otrosDatos[0].b[0].columna).toBe("ZONA");
+      expect(cruzar.puedeAvanzar(estado, 2)).toBe(false);
+    }
+  });
+
+  test("otro archivo no cruza en silencio con menos datos", () => {
+    const estado = hacer(
+      VARIOS,
+      { tipo: "unir", ranura: "a", valor: [{ columna: "MATERNO" }] },
+      { tipo: "archivo", ranura: "a", valor: lado("otro") },
+      { tipo: "columna", ranura: "a", valor: "NOMBRE" },
+    );
+    expect(estado.unir.a).toEqual([{ columna: "" }]);
+    expect(estado.otrosDatos[0]).toMatchObject({ a: [{ columna: "" }], b: [{ columna: "ZONA" }] });
+    expect(cruzar.puedeAvanzar(estado, 2)).toBe(false);
+    const sin = hacer(
+      estado,
+      { tipo: "unir", ranura: "a", valor: [] },
+      { tipo: "otrosDatos", valor: [] },
+    );
+    expect(cruzar.puedeAvanzar(sin, 2)).toBe(true);
+  });
+
+  const resuelta = (campo: string, indice: number | null, estado: string, columna: string | null) =>
+    parte<ColumnaResuelta>({ campo, indice, guardada: "X", estado, columna, parecido: 90 });
+  const PRINCIPALES = [
+    resuelta("columna_a", null, "encontrada", "NOMBRE"),
+    resuelta("columna_b", null, "encontrada", "NOMBRE"),
+  ];
+  const conConfiguracion = (...columnas: ColumnaResuelta[]) =>
+    hacer(
+      { ...VARIOS, otrosDatos: [ZONA, { ...ZONA, id: 2 }] },
+      {
+        tipo: "configuracionCargada",
+        valor: parte<ConfiguracionEnUso>({
+          nombre: "c",
+          archivo: {
+            cruce: {
+              unir_a: ["X"],
+              otros_datos: [{ columnas_a: ["X"], columnas_b: ["X", "X"], importancia: "alta" }],
+            },
+          },
+          columnas: [],
+          confirmadas: [],
+        }),
+        opciones: { umbral: 80, algoritmo: "ratio", normalizacion: {}, permitir_multiples: true, importancias: ["alta"] },
+      },
+      { tipo: "configuracionResuelta", columnas: [...PRINCIPALES, ...columnas] },
+    );
+  const TODAS = [
+    resuelta("unir_a", 0, "encontrada", "MATERNO"),
+    resuelta("otros_datos.0.columnas_a", 0, "encontrada", "ZONA"),
+    resuelta("otros_datos.0.columnas_b", 0, "encontrada", "CALLE"),
+    resuelta("otros_datos.0.columnas_b", 1, "encontrada", "ZONA"),
+  ];
+
+  test("una configuración sustituye los datos por los suyos", () => {
+    const estado = conConfiguracion(...TODAS);
+    expect(datosParaEnviar(estado)).toEqual({
+      unir_a: ["MATERNO"],
+      unir_b: [],
+      otros_datos: [{ columnas_a: ["ZONA"], columnas_b: ["CALLE", "ZONA"], importancia: "alta" }],
+    });
+    expect(cruzar.puedeAvanzar(estado, 2)).toBe(true);
+  });
+
+  test("si le falta una columna, se elige otra o se quita", () => {
+    const [unir_, a, calle] = TODAS;
+    const falta = resuelta("otros_datos.0.columnas_b", 1, "ausente", null);
+    const estado = conConfiguracion(unir_, a, calle, falta);
+    expect(cruzar.puedeAvanzar(estado, 2)).toBe(false);
+    const [dato] = estado.otrosDatos;
+    const sin = hacer(estado, { tipo: "otrosDatos", valor: [{ ...dato, b: dato.b.slice(0, 1) }] });
+    expect(cruzar.puedeAvanzar(sin, 2)).toBe(true);
+  });
+
+  test("una sugerida se confirma, y quitar otra no la da por confirmada", () => {
+    const [unir_, a, calle, zona] = TODAS;
+    const dudosa = { ...zona, estado: "sugerida" as const };
+    const estado = conConfiguracion(unir_, a, calle, dudosa);
+    expect(cruzar.puedeAvanzar(estado, 2)).toBe(false);
+    const [dato] = estado.otrosDatos;
+    const sinCalle = hacer(estado, { tipo: "otrosDatos", valor: [{ ...dato, b: dato.b.slice(1) }] });
+    expect(sinCalle.otrosDatos[0].b).toMatchObject([{ columna: "ZONA" }]);
+    expect(cruzar.puedeAvanzar(sinCalle, 2)).toBe(false);
+    const otra = hacer(estado, {
+      tipo: "otrosDatos",
+      valor: [{ ...dato, b: [dato.b[0], { ...dato.b[1], columna: "MATERNO" }] }],
+    });
+    expect(cruzar.puedeAvanzar(otra, 2)).toBe(true);
+  });
+
+  test("con otro archivo, la configuración vuelve a poner sus columnas", () => {
+    const estado = hacer(
+      conConfiguracion(...TODAS),
+      { tipo: "archivo", ranura: "b", valor: lado("otro") },
+      { tipo: "configuracionResuelta", columnas: [...PRINCIPALES, ...TODAS] },
+    );
+    expect(estado.otrosDatos[0].b.map((c) => c.columna)).toEqual(["CALLE", "ZONA"]);
+    expect(cruzar.puedeAvanzar(estado, 2)).toBe(true);
   });
 });

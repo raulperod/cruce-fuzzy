@@ -2,7 +2,7 @@
  *  guardada y la respuesta de «resolver». */
 
 import type { ReglaConservar } from "./duplicados";
-import type { Algoritmo, OpcionesNormalizacion } from "./api";
+import type { Algoritmo, OpcionesNormalizacion, OtroDato } from "./api";
 import type { OpcionesClave, Pareja } from "./consolidacion";
 import type { OpcionesLimpieza } from "./limpieza";
 import type { SolicitudRevision } from "./revision";
@@ -13,6 +13,10 @@ export type Tarea = "cruce" | "consolidar" | "separar" | "duplicados" | "compara
 export interface ConfiguracionCruce {
   columna_a: string;
   columna_b: string;
+  /** Un archivo de configuración anterior no los lleva: se compara un solo dato. */
+  unir_a?: string[];
+  unir_b?: string[];
+  otros_datos?: OtroDato[];
   /** Las dos o ninguna; sin ellas, no van en el archivo. */
   columna_exacta_a?: string;
   columna_exacta_b?: string;

@@ -32,6 +32,7 @@ import type {
 } from "../tipos/api";
 import { GuardarConfiguracion } from "../componentes/Configuracion";
 import { hoy } from "../servicios/configuracion";
+import { columnasDeCadaDato, datosParaEnviar, nombresDatos } from "../servicios/datosCruce";
 
 /** La fila que se está revisando. */
 interface Revisando {
@@ -56,6 +57,8 @@ const AYUDA_FILTRO: Record<FiltroEstado, string> = {
     "Cruzadas por poco: menos de 10 puntos sobre el umbral, de la menos parecida a la más. Son las que conviene revisar.",
   SIN_CRUCE:
     "En «Parecido», la puntuación de lo más parecido que había en B. Si muchas se quedan cerca del umbral, intente bajarlo.",
+  INCOMPLETO:
+    "Cruzadas sin poder comparar todos los datos, porque alguno faltaba en una de las dos filas. Su parecido sale de los demás.",
   REVISADO: "Las filas que decidió a mano. El archivo lo dice en la columna REVISION.",
 };
 
@@ -92,11 +95,23 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
   const sinCruce = conteos?.sin_cruce ?? resumen?.sin_cruce ?? 0;
   const dudosas = resumen?.dudosas ?? 0;
   const porRevisar = dudosas - (conteos?.dudosas_revisadas ?? 0);
+  const datos = columnasDeCadaDato(estado);
+  const varios = datos.length > 1;
+  const nombres = nombresDatos(estado);
   const filtros: { valor: FiltroEstado; etiqueta: string; cuenta?: number }[] = [
     { valor: "TODOS", etiqueta: "Todas", cuenta: resumen?.filas_a },
     { valor: "CRUZADO", etiqueta: "Cruzadas", cuenta: cruzadas },
     { valor: "DUDOSO", etiqueta: "Dudosas", cuenta: dudosas },
     { valor: "SIN_CRUCE", etiqueta: "Sin cruce", cuenta: sinCruce },
+    ...(varios
+      ? [
+          {
+            valor: "INCOMPLETO" as const,
+            etiqueta: "Faltó un dato",
+            cuenta: conteos?.incompletas ?? 0,
+          },
+        ]
+      : []),
     // Sólo con decisiones, pero sin quitarlo mientras se está en él.
     ...(decisiones.length || filtro === "REVISADO"
       ? [{ valor: "REVISADO" as const, etiqueta: "Revisadas", cuenta: decisiones.length }]
@@ -357,7 +372,7 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
                 dudosas > porRevisar &&
                 ` ${numero(dudosas - porRevisar)} de ${numero(dudosas)} revisadas.`}
             </p>
-            {filtro !== "REVISADO" && (
+            {(filtro === "DUDOSO" || filtro === "SIN_CRUCE") && (
               <button
                 type="button"
                 onClick={() => despachar({ tipo: "paso", valor: 3 })}
@@ -375,6 +390,7 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
           detalles={previa?.detalles}
           umbral={previa?.umbral ?? estado.umbral}
           columnasExactas={columnasExactas}
+          nombresDatos={nombres}
           resaltarEstado
           onRevisar={
             // Con otra lista en camino, la que se ve ya no es la del filtro.
@@ -385,7 +401,9 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
           vacio={
             filtro === "DUDOSO"
               ? "Ninguna fila se cruzó por poco: todas pasaron el umbral con holgura."
-              : "No hay filas con este filtro."
+              : filtro === "INCOMPLETO"
+                ? "A ninguna de las cruzadas le faltó un dato."
+                : "No hay filas con este filtro."
           }
         />
         {previa && previa.total > previa.filas.length && (
@@ -420,7 +438,9 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
           pasando={buscandoDesde !== null}
           columnasA={salidaA}
           columnasB={salidaB}
-          comparadas={{ a: estado.columnas.a ?? "", b: estado.columnas.b ?? "" }}
+          comparadas={{ a: datos[0].a.join(" + "), b: datos[0].b.join(" + ") }}
+          nombresDatos={nombres}
+          buscarPor={datos.map((dato) => dato.b.join(" + ")).join(", ")}
           exactas={columnasExactas}
           decisiones={decisiones}
           onDecidir={(decision) => decidir(revisando!, decision)}
@@ -459,6 +479,19 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
         la vista previa van primero, como «Parecido», «Estado» y «Comparado con (B)», para que
         se vean sin desplazarse. Las columnas con el mismo nombre en los dos archivos se
         distinguen con los prefijos <strong>A_</strong> y <strong>B_</strong>.
+        {varios && (
+          <>
+            {" "}
+            Como comparó varios datos, lleva además el parecido de cada uno (
+            {nombres.map((nombre, indice) => (
+              <span key={nombre}>
+                {indice > 0 && ", "}
+                <strong className="break-words">PARECIDO_{nombre}</strong>
+              </span>
+            ))}
+            ) y <strong>DATOS_COMPARADOS</strong>, que dice cuántos tenían las dos filas.
+          </>
+        )}
         {decisiones.length > 0 && (
           <>
             {" "}
@@ -516,6 +549,7 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
               cruce: {
                 columna_a: estado.columnas.a ?? "",
                 columna_b: estado.columnas.b ?? "",
+                ...datosParaEnviar(estado),
                 ...(estado.columnasExactas.a && estado.columnasExactas.b
                   ? {
                       columna_exacta_a: estado.columnasExactas.a,

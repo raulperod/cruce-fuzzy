@@ -1,5 +1,5 @@
 import { Loader2 } from "lucide-react";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { type ButtonHTMLAttributes, type ReactNode, type Ref, forwardRef } from "react";
 
 type Tono = "primario" | "secundario" | "sutil" | "peligro" | "peligro-lleno";
 
@@ -24,18 +24,23 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
   icono?: ReactNode;
 }
 
-export default function Boton({
-  tono = "primario",
-  cargando = false,
-  icono,
-  children,
-  className = "",
-  disabled,
-  ...resto
-}: Props) {
+/** Con `ref`, para poder devolverle el foco cuando desaparece lo que lo tenía. */
+export default forwardRef(function Boton(
+  {
+    tono = "primario",
+    cargando = false,
+    icono,
+    children,
+    className = "",
+    disabled,
+    ...resto
+  }: Props,
+  ref: Ref<HTMLButtonElement>,
+) {
   return (
     <button
       {...resto}
+      ref={ref}
       disabled={disabled || cargando}
       className={`pulsable inline-flex min-h-11 items-center sm:min-h-9 justify-center gap-1.5 rounded-(--radius-control) px-4 py-2 text-sm font-medium disabled:cursor-not-allowed ${TONOS[tono]} ${className}`}
     >
@@ -43,4 +48,4 @@ export default function Boton({
       {children}
     </button>
   );
-}
+});

@@ -12,6 +12,7 @@ import { useSondeo } from "../componentes/useSondeo";
 import { type Accion, type EstadoAsistente, enMarcha } from "../estado/asistente";
 import { limpiezaSinBlancos } from "../servicios/abreviaturas";
 import { ErrorApi, api } from "../servicios/api";
+import { columnasDeCadaDato, datosParaEnviar } from "../servicios/datosCruce";
 import { duracion } from "../servicios/formato";
 
 interface Props {
@@ -55,6 +56,7 @@ export default function Paso3Similitud({ estado, despachar, descartando }: Props
       const respuesta = await api.lanzarCruce(estado.sesion!, {
         columna_a: estado.columnas.a!,
         columna_b: estado.columnas.b!,
+        ...datosParaEnviar(estado),
         columna_exacta_a: estado.columnasExactas.a,
         columna_exacta_b: estado.columnasExactas.b,
         umbral: estado.umbral,
@@ -166,9 +168,15 @@ export default function Paso3Similitud({ estado, despachar, descartando }: Props
       )}
 
       <p className="pie text-center text-balance">
-        Se compararán <strong className="font-semibold text-tinta">{estado.columnas.a}</strong>{" "}
-        con <strong className="font-semibold text-tinta">{estado.columnas.b}</strong>, con un
-        umbral de <strong className="font-semibold text-tinta">{estado.umbral}</strong> y{" "}
+        Se compararán{" "}
+        {columnasDeCadaDato(estado).map((dato, indice, todos) => (
+          <span key={indice}>
+            {indice > 0 && (indice === todos.length - 1 ? " y " : ", ")}
+            <strong className="font-semibold text-tinta">{dato.a.join(" + ")}</strong> con{" "}
+            <strong className="font-semibold text-tinta">{dato.b.join(" + ")}</strong>
+          </span>
+        ))}
+        , con un umbral de <strong className="font-semibold text-tinta">{estado.umbral}</strong> y{" "}
         {(ALGORITMOS[estado.algoritmo]?.titulo ?? estado.algoritmo).toLowerCase()}.
         {estado.columnasExactas.a && estado.columnasExactas.b && (
           <>

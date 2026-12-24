@@ -9,6 +9,9 @@ import type { PerfilColumna, Ranura } from "../tipos/api";
 import { MarcaColumna } from "../componentes/Configuracion";
 import { buscarCampo } from "../servicios/configuracion";
 
+import PanelOtrosDatos, { ColumnasUnidas } from "./PanelOtrosDatos";
+import { columnasLibres } from "../servicios/datosCruce";
+
 interface Props {
   estado: EstadoAsistente;
   despachar: (accion: Accion) => void;
@@ -72,7 +75,7 @@ export default function Paso2Columnas({ estado, despachar }: Props) {
       <Alerta tono="info">
         {propuesta
           ? `Se propone comparar «${propuesta[0]}» con «${propuesta[1]}» porque sus nombres se parecen. Revise los ejemplos y cámbielas si no son las que quiere.`
-          : "Se compararán los valores de estas dos columnas. Revise los ejemplos para confirmar que eligió las correctas."}
+          : "Se comparará el dato principal de cada archivo. Revise los ejemplos para confirmar que eligió las correctas."}
       </Alerta>
 
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_auto_1fr]">
@@ -83,6 +86,7 @@ export default function Paso2Columnas({ estado, despachar }: Props) {
         <PanelColumna ranura="b" estado={estado} despachar={despachar} />
       </div>
 
+      <PanelOtrosDatos estado={estado} despachar={despachar} />
       <PanelExactas estado={estado} despachar={despachar} />
     </div>
   );
@@ -108,7 +112,7 @@ function PanelColumna({
       </p>
 
       <label className="mt-4 block">
-        <span className="text-[0.8125rem] font-medium text-tenue">Columna a comparar</span>
+        <span className="text-[0.8125rem] font-medium text-tenue">Dato principal</span>
         <select
           value={seleccionada ?? ""}
           onChange={(evento) =>
@@ -138,6 +142,17 @@ function PanelColumna({
         despachar={despachar}
         sinValores="Esta columna no tiene ningún valor: no se podrá cruzar."
       />
+
+      {seleccionada && (
+        <ColumnasUnidas
+          estado={estado}
+          despachar={despachar}
+          ranura={ranura}
+          unidas={estado.unir[ranura]}
+          a={`al dato principal del ${ETIQUETAS[ranura]}`}
+          onCambio={(valor) => despachar({ tipo: "unir", ranura, valor })}
+        />
+      )}
     </div>
   );
 }
@@ -176,13 +191,11 @@ function PanelExactas({ estado, despachar }: Props) {
                   className="mt-1.5 w-full rounded-(--radius-control) border border-borde bg-elevada px-3 py-2.5 text-sm font-medium"
                 >
                   <option value="">Ninguna</option>
-                  {(estado.archivos[ranura]?.columnas ?? [])
-                    .filter((columna) => columna.nombre !== estado.columnas[ranura])
-                    .map((columna) => (
-                      <option key={columna.nombre} value={columna.nombre}>
-                        {columna.nombre}
-                      </option>
-                    ))}
+                  {columnasLibres(estado, ranura, elegida ?? "").map((columna) => (
+                    <option key={columna.nombre} value={columna.nombre}>
+                      {columna.nombre}
+                    </option>
+                  ))}
                 </select>
               </label>
               <MarcaColumna

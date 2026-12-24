@@ -4,6 +4,7 @@
 import {
   abrir,
   boton,
+  cabe,
   cargar,
   columna,
   conCuenta,
@@ -13,8 +14,10 @@ import {
   elegir,
   enPaso,
   expect,
+  guardarConfiguracion,
   seguir,
   test,
+  usarConfiguracion,
   type Libro,
 } from "../comun";
 
@@ -24,11 +27,12 @@ test("cruzar dos archivos", async ({ page }) => {
   await cargar(page, ejemplo("expedientes_ejemplo.xlsx"));
   await seguir(page, "Continuar", "Columnas a comparar");
   // Se proponen solas por el parecido de sus nombres.
-  await expect(page.getByLabel("Columna a comparar").first()).toHaveValue("NOMBRE");
-  await expect(page.getByLabel("Columna a comparar").last()).toHaveValue("NOMBRE COMPLETO");
+  await expect(page.getByRole("combobox", { name: "Dato principal", exact: true }).first()).toHaveValue("NOMBRE");
+  await expect(page.getByRole("combobox", { name: "Dato principal", exact: true }).last()).toHaveValue("NOMBRE COMPLETO");
   await seguir(page, "Continuar", "Similitud");
   await seguir(page, "Ejecutar el cruce", "Resultado");
   await conCuenta(page, "Filtrar filas", "Cruzadas", 12);
+  await expect(page.getByLabel("Filtrar filas").getByText(/Faltó un dato/)).toHaveCount(0);
 
   const { contenido } = await descargar(page, "Descargar .xlsx");
   const hoja = Object.values(contenido.hojas)[0];
@@ -53,6 +57,104 @@ test("cruzar: dejar una fila sin pareja a mano llega a la descarga", async ({ pa
   const { contenido } = await descargar(page, "Descargar .xlsx");
   const hoja = Object.values(contenido.hojas)[0];
   expect(columna(hoja, "EXPEDIENTE")[0]).toBeNull();
+});
+
+// Con su cuenta al lado, que en el desplegable va entre paréntesis.
+const FALTO = /^Faltó un dato/;
+const TODAS = /^Todas/;
+const PERSONAS_A = csv(
+  "personas.csv",
+  "PATERNO,NOMBRES,DOMICILIO,FECHA",
+  "Ruiz,Ana,Calle Roble 10,01/02/1990",
+  "Gil,Luis,,05/06/1985",
+);
+const PERSONAS_B = csv(
+  "registro.csv",
+  "COMPLETO,CALLE,COLONIA,FECHA,CLAVE",
+  "Ana Ruiz,Av. Hidalgo 900,Norte,01/02/1990,1",
+  "Ana Ruiz,C. Roble 10,,01/02/1990,2",
+  "Luis Gil,Juárez 4,Sur,05/06/1985,3",
+);
+
+test("cruzar por varias columnas, cada una con su importancia", async ({ page }) => {
+  await abrir(page, "Cruzar dos archivos");
+  await cargar(page, PERSONAS_A);
+  await cargar(page, PERSONAS_B);
+  await seguir(page, "Continuar", "Columnas a comparar");
+  await page.getByRole("combobox", { name: "Dato principal", exact: true }).first().selectOption("PATERNO");
+  await page.getByRole("combobox", { name: "Dato principal", exact: true }).last().selectOption("COMPLETO");
+  await boton(page, "Unir otra columna al dato principal del Archivo A").click();
+  // Sin elegirla no se sigue: se cruzaría con menos de lo que se ve.
+  await expect(boton(page, "Continuar")).toBeDisabled();
+  await page.getByLabel("Unida al dato principal del Archivo A").selectOption("NOMBRES");
+
+  await boton(page, "Comparar otro dato").click();
+  const deA = page.getByLabel("Dato 2, del Archivo A", { exact: true });
+  const deB = page.getByLabel("Dato 2, del Archivo B", { exact: true });
+  await expect(deA).toBeFocused();
+  await deA.selectOption("FECHA");
+  await expect(page.getByText("Dos fechas distintas se escriben casi igual")).toBeVisible();
+  await deA.selectOption("DOMICILIO");
+  await expect(page.getByText("Dos fechas distintas se escriben casi igual")).toHaveCount(0);
+  await deB.selectOption("CALLE");
+  await boton(page, "Unir otra columna al dato 2 del Archivo B").click();
+  await page.getByLabel("Unida al dato 2 del Archivo B").selectOption("COLONIA");
+  await expect(page.getByText("PATERNO 67 % · DOMICILIO 33 %")).toBeVisible();
+  await elegir(page, "Importancia del dato 2", "Alta");
+  await expect(page.getByText("PATERNO 57 % · DOMICILIO 43 %")).toBeVisible();
+  await enPaso(page, "Columnas a comparar");
+
+  await boton(page, "Quitar el dato 2").click();
+  await expect(boton(page, "Comparar otro dato")).toBeFocused();
+  await boton(page, "Comparar otro dato").click();
+  await deA.selectOption("DOMICILIO");
+  await deB.selectOption("CALLE");
+  await seguir(page, "Continuar", "Similitud");
+  await expect(page.getByText("PATERNO + NOMBRES")).toBeVisible();
+  await seguir(page, "Ejecutar el cruce", "Resultado");
+
+  // El parecido de cada dato, y el que faltó.
+  const tabla = page.locator("main table").first();
+  await expect(tabla.getByText(/^PATERNO 100 · DOMICILIO \d\d$/)).toBeVisible();
+  await expect(tabla.getByText("PATERNO 100 · DOMICILIO: faltó")).toBeVisible();
+  await conCuenta(page, "Filtrar filas", "Faltó un dato", 1);
+  await elegir(page, "Filtrar filas", FALTO);
+  await expect(tabla.getByRole("row")).toHaveCount(2);
+  await cabe(page);
+  await elegir(page, "Filtrar filas", TODAS);
+  await expect(tabla.getByRole("row")).toHaveCount(3);
+
+  // Revisando, se busca también por el domicilio, y la elegida lleva los suyos.
+  await boton(page, "Revisar la fila 1").click();
+  const panel = page.getByRole("dialog");
+  await expect(panel.getByText("PATERNO + NOMBRES, del Archivo A")).toBeVisible();
+  await panel.getByRole("searchbox").fill("hidalgo");
+  await expect(panel.getByRole("listitem")).toHaveCount(1);
+  await expect(panel.getByRole("listitem").getByText(/^PATERNO 100 · DOMICILIO \d\d?$/)).toBeVisible();
+  await panel.getByRole("button", { name: /^Usar ésta/ }).click();
+  await panel.getByRole("button", { name: "Cerrar" }).click();
+  await expect(tabla.getByText("Cambiada a mano")).toBeVisible();
+
+  await expect(page.getByText("PARECIDO_PATERNO")).toBeVisible();
+  const { contenido } = await descargar(page, "Descargar .xlsx");
+  const hoja = Object.values(contenido.hojas)[0];
+  expect(columna(hoja, "CLAVE").map(String)).toEqual(["1", "3"]);
+  expect(columna(hoja, "PARECIDO_PATERNO")).toEqual([100, 100]);
+  expect(columna(hoja, "PARECIDO_DOMICILIO")[1]).toBeNull();
+  expect(columna(hoja, "DATOS_COMPARADOS")).toEqual(["2 de 2", "1 de 2"]);
+
+  const guardada = await guardarConfiguracion(page);
+  await page.evaluate(() => sessionStorage.clear());
+  await abrir(page, "Cruzar dos archivos");
+  await usarConfiguracion(page, guardada.ruta);
+  await cargar(page, PERSONAS_A);
+  await cargar(page, PERSONAS_B);
+  await seguir(page, "Continuar", "Columnas a comparar");
+  await expect(page.getByLabel("Unida al dato principal del Archivo A")).toHaveValue("NOMBRES");
+  await expect(page.getByText("PATERNO 67 % · DOMICILIO 33 %")).toBeVisible();
+  await expect(deB).toHaveValue("CALLE");
+  await seguir(page, "Continuar", "Similitud");
+  await seguir(page, "Ejecutar el cruce", "Resultado");
 });
 
 test("consolidar un archivo base", async ({ page }) => {

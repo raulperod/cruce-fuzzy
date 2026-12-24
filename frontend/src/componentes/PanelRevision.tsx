@@ -11,6 +11,7 @@ import type {
 import Alerta from "./Alerta";
 import Boton from "./Boton";
 import Etiqueta from "./Etiqueta";
+import Parecidos from "./Parecidos";
 import { REVISIONES } from "./TablaVistaPrevia";
 import { useClicFuera } from "./useClicFuera";
 
@@ -23,8 +24,11 @@ interface Props {
   avance: string;
   columnasA: string[];
   columnasB: string[];
-  /** Las columnas que se compararon, para nombrarlas. */
+  /** Las columnas del dato principal, para nombrarlas. */
   comparadas: { a: string; b: string };
+  /** Cómo se llama cada dato comparado, y dónde se busca en B. */
+  nombresDatos: string[];
+  buscarPor: string;
   exactas?: { a: string; b: string };
   /** Se abrió desde otra fila, a la que se vuelve al acabar. */
   vieneDeOtra: boolean;
@@ -104,6 +108,8 @@ function Contenido({
   columnasA,
   columnasB,
   comparadas,
+  nombresDatos,
+  buscarPor,
   exactas,
   vieneDeOtra,
   pasando,
@@ -245,6 +251,7 @@ function Contenido({
               candidato={datos.actual}
               columnas={columnasB}
               comparada={comparadas.b}
+              nombresDatos={nombresDatos}
               exacta={exactas?.b}
             />
           ) : (
@@ -298,13 +305,13 @@ function Contenido({
         </h3>
         <label className="flex items-center gap-2 rounded-(--radius-control) border border-borde bg-elevada px-3 py-2 text-sm">
           <Search size={15} aria-hidden className="shrink-0 text-tenue" />
-          <span className="sr-only">Buscar en el Archivo B por {comparadas.b}</span>
+          <span className="sr-only">Buscar en el Archivo B por {buscarPor}</span>
           <input
             type="search"
             value={escrito}
             maxLength={200}
             onChange={(evento) => setEscrito(evento.target.value)}
-            placeholder={`Buscar por ${comparadas.b}`}
+            placeholder={`Buscar por ${buscarPor}`}
             className="w-full min-w-0 bg-transparent outline-none"
           />
         </label>
@@ -326,6 +333,7 @@ function Contenido({
                 candidato={candidato}
                 columnas={columnasB}
                 comparada={comparadas.b}
+                nombresDatos={nombresDatos}
                 exacta={exactas?.b}
                 impedido={datos.uno_a_uno && candidato.usada_por_fila !== null}
                 desactivado={ocupado}
@@ -368,6 +376,7 @@ function Candidato({
   candidato,
   columnas,
   comparada,
+  nombresDatos,
   exacta,
   impedido = false,
   desactivado = false,
@@ -377,6 +386,7 @@ function Candidato({
   candidato: CandidatoSalida;
   columnas: string[];
   comparada: string;
+  nombresDatos: string[];
   exacta?: string;
   /** En uno a uno, ya es la pareja de otra. */
   impedido?: boolean;
@@ -399,6 +409,9 @@ function Candidato({
             </Etiqueta>
           )}
         </p>
+        {candidato.parecidos && (
+          <Parecidos nombres={nombresDatos} valores={candidato.parecidos} />
+        )}
         <Celdas
           columnas={columnas}
           celdas={candidato.celdas}

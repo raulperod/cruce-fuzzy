@@ -39,6 +39,7 @@ import {
   mensajeResolverConfiguracion,
   porConfirmar,
 } from "../servicios/configuracion";
+import { faltanColumnas } from "../servicios/datosCruce";
 import { plural } from "../servicios/formato";
 import type { ArchivoConfiguracion } from "../tipos/configuracion";
 
@@ -53,7 +54,7 @@ interface Props {
 
 const DESCRIPCIONES: Record<Paso, string> = {
   1: "Suba los dos archivos que quiere cruzar.",
-  2: "Elija la columna de cada archivo que se va a comparar.",
+  2: "Elija qué se va a comparar de cada archivo.",
   3: "Ajuste cuánto deben parecerse los valores para considerarse un cruce.",
   4: "Compruebe si el cruce salió bien, elija las columnas del archivo y descárguelo.",
 };
@@ -94,7 +95,7 @@ export default function AsistenteCruce({
   // un efecto que depende de ella, y con una nueva en cada dibujo lo pediría sin parar.
   const despacharColumnas = useCallback(
     (accion: Accion) => {
-      if (accion.tipo === "columna" || accion.tipo === "columnaExacta") {
+      if (["columna", "columnaExacta", "unir", "otrosDatos"].includes(accion.tipo)) {
         descartando(() => despachar(accion));
       } else despachar(accion);
     },
@@ -275,7 +276,9 @@ export default function AsistenteCruce({
                   ? "Elija otra columna exacta, o siga sin ella"
                   : estado.columnas.a && estado.columnas.b && faltaUnaExacta(estado)
                     ? "Elija la columna exacta en los dos archivos, o en ninguno"
-                    : "Elija una columna de cada archivo"}
+                    : estado.columnas.a && estado.columnas.b && faltanColumnas(estado)
+                      ? "Elija las columnas que faltan, o quítelas"
+                      : "Elija una columna de cada archivo"}
           </PistaAccion>
         )}
         {estado.paso < 3 && (

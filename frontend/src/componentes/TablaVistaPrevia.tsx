@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import type { DetalleFilaPrevia } from "../tipos/api";
 import Etiqueta from "./Etiqueta";
+import Parecidos from "./Parecidos";
 
 interface Props {
   columnas: string[];
@@ -13,6 +14,8 @@ interface Props {
   detalles?: DetalleFilaPrevia[];
   /** Las columnas que tenían que coincidir exactas en el cruce, para decir el motivo. */
   columnasExactas?: { a: string; b: string };
+  /** Cómo se llama cada dato comparado en el cruce, para decir su parecido. */
+  nombresDatos?: string[];
   /** Con ella, cada fila del cruce lleva «Revisar», para decidir su pareja a mano. */
   onRevisar?: (posicion: number) => void;
   vacio?: string;
@@ -110,6 +113,7 @@ export default function TablaVistaPrevia({
   umbral,
   detalles,
   columnasExactas,
+  nombresDatos = [],
   onRevisar,
   vacio = "No hay filas que mostrar.",
   agrupar = false,
@@ -299,6 +303,14 @@ export default function TablaVistaPrevia({
                     );
                   } else {
                     contenido = valor;
+                  }
+                  if (indiceColumna === columnaComparado && detalle?.parecidos) {
+                    contenido = (
+                      <>
+                        {contenido}
+                        <Parecidos nombres={nombresDatos} valores={detalle.parecidos} />
+                      </>
+                    );
                   }
                   return (
                     <td
