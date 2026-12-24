@@ -294,6 +294,71 @@ def ejecutar_revision(filas: int) -> None:
                 print(f"vista previa {estado:<15} {sin}\n   con 5 000 decisiones      {con}")
 
 
+def ejecutar_depurar(filas: int) -> None:
+    """Depurar los duplicados, por la API: la vista previa la primera vez (cuenta las
+    celdas sin dato), las siguientes y con 5 000 grupos decididos, y las descargas."""
+    from fastapi.testclient import TestClient
+
+    from main import app
+    from servicios.sesiones import gestor
+
+    azar = random.Random(17)
+    # Un tercio, repetidos con el nombre alterado; 10 columnas y una de cada cinco celdas vacía.
+    nombres, _ = generar_datos(filas * 2 // 3)
+    lista = list(nombres) + [_alterar(nombre, azar) for nombre in nombres[: filas // 3]]
+    azar.shuffle(lista)
+    datos: dict[str, list[str]] = {"NOMBRE": lista}
+    datos["ALTA"] = [f"{azar.randrange(1, 29):02d}/03/{azar.randrange(1990, 2026)}" for _ in lista]
+    for numero in range(8):
+        datos[f"C{numero}"] = [azar.choice(["", "S/D", "a", "b", "c"]) for _ in lista]
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as carpeta:
+        raiz = Path(carpeta)
+        gestor.raiz = raiz / "sesiones"
+        pl.DataFrame(datos).write_csv(raiz / "a.csv")
+        with TestClient(app) as cliente:
+            sesion = cliente.post("/api/sesion").json()["identificador"]
+            with (raiz / "a.csv").open("rb") as archivo:
+                cliente.post(
+                    f"/api/sesion/{sesion}/archivos/a", files={"archivo": ("a.csv", archivo)}
+                ).raise_for_status()
+            base = f"/api/sesion/{sesion}/duplicados"
+            # Con columna exacta la búsqueda es corta: aquí no se mide.
+            lanzado = cliente.post(base, json={"columna": "NOMBRE", "columna_exacta": "C0"})
+            url = f"{base}/{lanzado.json()['id_tarea']}"
+
+            def terminar(ruta: str) -> None:
+                while cliente.get(f"{ruta}/progreso").json()["estado"] != "completado":
+                    time.sleep(0.02)
+
+            terminar(url)
+
+            def previa(**cuerpo: object) -> float:
+                inicio = time.perf_counter()
+                cliente.post(f"{url}/vista_previa", json=cuerpo).raise_for_status()
+                return time.perf_counter() - inicio
+
+            def varias(**cuerpo: object) -> str:
+                tiempos = sorted(previa(**cuerpo) for _ in range(5))
+                return f"{tiempos[2]:.2f} s (de {tiempos[0]:.2f} a {tiempos[-1]:.2f})"
+
+            grupos = cliente.get(f"{url}/resumen").json()["grupos"]
+            decisiones = [{"grupo": n + 1, "todas": True} for n in range(min(5_000, grupos))]
+            fecha = {"regla": "reciente", "columna_fecha": "ALTA"}
+            print(f"{len(lista)} filas, {grupos} grupos")
+            print(f"vista previa, la primera vez  {previa():.2f} s")
+            print(f"las siguientes                {varias()}")
+            print(f"la más reciente               {varias(**fecha)}")
+            print(f"con {len(decisiones)} decisiones          {varias(decisiones=decisiones)}")
+            print(f"panel de un grupo, con ellas  {varias(decisiones=decisiones, grupo=1)}")
+            for formato in ("csv", "xlsx"):
+                inicio = time.perf_counter()
+                salida = cliente.post(
+                    f"{url}/salida", json={"formato": formato, "filas": "depurado"}
+                ).json()
+                terminar(f"{url}/salida/{salida['id_tarea']}")
+                print(f"archivo depurado .{formato:<12} {time.perf_counter() - inicio:.2f} s")
+
+
 def ejecutar_duplicados(tamanos: list[int]) -> None:
     """Encontrar duplicados: el archivo contra sí mismo, sin y con columna exacta.
 
@@ -1119,6 +1184,9 @@ def main() -> None:
     analizador.add_argument(
         "--revision", action="store_true", help="medir decidir las parejas a mano, por la API"
     )
+    analizador.add_argument(
+        "--depurar", action="store_true", help="medir la depuración de duplicados, por la API"
+    )
     analizador.add_argument("--copias", type=int, default=2, help=argparse.SUPPRESS)
     analizador.add_argument(
         "--sin-exclusiva",
@@ -1169,6 +1237,9 @@ def main() -> None:
         return
     if argumentos.revision:
         ejecutar_revision(int(argumentos.tamanos.split(",")[-1]))
+        return
+    if argumentos.depurar:
+        ejecutar_depurar(int(argumentos.tamanos.split(",")[-1]))
         return
     if argumentos.duplicados:
         ejecutar_duplicados([int(valor) for valor in argumentos.tamanos.split(",")])

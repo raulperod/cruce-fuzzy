@@ -196,3 +196,8 @@ No se reabren sin datos nuevos que las contradigan.
 | Cruzar: mientras se guarda una decisión, el panel no se cierra | Con otra fila abierta antes de la respuesta, la segunda decisión borraba la primera y la tabla la seguía enseñando como guardada |
 | Cruzar: en uno a uno, una pareja ocupada se rechaza y quitar una no reasigna nada | Reasignar cambiaría filas que la persona no está mirando, quizá ya revisadas |
 | Cruzar: `REVISION` sólo aparece, y sólo es nombre reservado, si hay decisiones | Sin ellas el archivo es idéntico al de siempre, también para quien ya tiene una columna con ese nombre |
+| Duplicados: a un grupo «revisar» sin decidir no se le quita nada al depurar | Elegido por la persona usuaria (23-12-2026), frente a aplicarle la regla o a impedir la descarga. Pueden quedar duplicados, pero no se borra a una persona distinta sin que nadie lo vea |
+| Duplicados: la decisión fija las filas; cambiar la regla no mueve un grupo ya decidido | Quien lo revisó eligió esa fila, no «la más completa» |
+| Duplicados: la regla y las decisiones viajan en cada petición (`depurar`), y el archivo tiene que ser el mismo de la búsqueda (`ResultadoDuplicados.huella`) | Lo mismo que en Cruzar. Las filas son posiciones: sobre otro archivo se quitaría a otra persona |
+| Duplicados: el depurado sale sin el formato del Excel, con una hoja «Quitadas» | Elegido por la persona usuaria (23-12-2026). Una copia con formato es mucho más lenta y obliga a mover las fórmulas que apuntan a filas quitadas. La hoja dice qué fila quedó en lugar de cada una |
+| Duplicados: no se combinan filas; el dato que sólo tenía la quitada no pasa a la conservada | Decidir qué dato es el bueno sería adivinar. El panel lo resalta y queda en «Quitadas» |
