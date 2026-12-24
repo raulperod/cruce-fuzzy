@@ -66,14 +66,15 @@ archivo, tomada antes de leerlo. Se comprueba, haya o no decisiones, en la vista
 
 ## 4. API
 
-**`POST …/vista_previa`** acepta `regla` (sin ella, `completa`), `columna_fecha`, `decisiones` y `grupo` (opcional: sólo las filas
-de ese grupo, que es lo que enseña el panel). Añade a la respuesta:
+**`POST …/vista_previa`** acepta `regla` (sin ella, `completa`), `columna_fecha`, `decisiones` y `grupo`
+(opcional: sólo las filas de ese grupo, que es lo que enseña el panel). Añade a la respuesta:
 
 * `detalles`, uno por fila: `fila`, `grupo`, `conserva` y `decidido`;
 * `conteos`: filas quitadas, filas que quedan, grupos por revisar pendientes, grupos decididos y grupos sin
   fecha legible;
-* con `grupo`, `siguiente`: el próximo grupo «revisar» sin decidir después de ése y, al llegar al final,
-  desde el principio. Nulo si no queda ninguno.
+* `siguiente`: el próximo grupo «revisar» sin decidir después de `grupo` y, al llegar al final, desde el
+  principio; sin `grupo`, el primero. Nulo si no queda ninguno;
+* con `grupo`, `propuesta`: la fila que elige la regla, que en un grupo grande puede no estar en la página.
 
 El filtro «Por revisar» es siempre el del programa: decidir un grupo no lo saca de la lista.
 
@@ -100,7 +101,8 @@ No hay rutas nuevas.
 previa y las cifras se actualizan.
 
 **Vista previa**: cada fila dice «Se conserva» o «Se quita»; las de un grupo por revisar, «Sin decidir». No
-depende sólo del color. Un botón «Revisar» por grupo, en su primera fila.
+depende sólo del color. Un botón «Revisar» por grupo, en su primera fila. «Ver más» llega a 5 000 filas (hoy,
+200), y el aviso de arriba abre el primer grupo por revisar aunque no esté en la lista.
 
 **Panel** (`<dialog>` propio, como el de Cruzar): las filas del grupo, con las celdas que difieren
 resaltadas y una casilla «Conservar» en cada una, marcada según la propuesta. En un grupo por revisar se
