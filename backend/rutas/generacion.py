@@ -77,6 +77,8 @@ class ArchivoGenerado:
     # El trabajo de la ruta que lo generó: el id de una generación de otro
     # trabajo no sirve en ésta.
     trabajo: str
+    # Cuántas filas decidió una persona: se apunta al descargarlo.
+    decisiones: int = 0
 
 
 def progreso_de(tarea: Tarea) -> Progreso:
@@ -128,6 +130,7 @@ def lanzar_generacion(
     peso: Peso,
     cifra: int | None = None,
     exclusiva: bool = False,
+    decisiones: int = 0,
 ) -> RespuestaLanzamientoTarea:
     """Pone en cola la generación de un archivo de descarga.
 
@@ -152,7 +155,8 @@ def lanzar_generacion(
 
     ``peso`` es la cola en que espera (``servicios/peso.py``: en ``.csv``, ligera; en
     ``.xlsx``, según las celdas) y ``cifra``, las celdas con que se estimó. Sin valor
-    por defecto: cada descarga tiene que decir el suyo. ``exclusiva`` marca una copia
+    por defecto: cada descarga tiene que decir el suyo. ``decisiones``, cuántas filas
+    decidió una persona (Cruzar), va a los dos apuntes si hubo alguna. ``exclusiva`` marca una copia
     grande con openpyxl (``servicios/peso.py``): nunca corre junto a otra igual.
     """
     antes = tomar_huella(huella)
@@ -185,6 +189,7 @@ def lanzar_generacion(
             filas=filas,
             segundos=round(segundos, 2),
             trabajo=trabajo,
+            decisiones=decisiones,
         )
 
     def cifras(generado: ArchivoGenerado) -> dict[str, object]:
@@ -196,7 +201,7 @@ def lanzar_generacion(
         tarea,
         f"descarga de {trabajo}",
         trabajo=trabajo,
-        detalle=detalle,
+        detalle={**detalle, "decisiones": decisiones} if decisiones else detalle,
         cifras=cifras,
         peso=peso,
         cifra=cifra,
@@ -369,7 +374,11 @@ def resultado_generacion(sesion: Sesion, id_generacion: str, trabajo: str) -> Re
             )
         if id_generacion not in sesion.descargas:
             sesion.descargas[id_generacion] = Descarga(
-                ruta=generado.ruta, nombre=generado.nombre, bytes=generado.bytes, trabajo=trabajo
+                ruta=generado.ruta,
+                nombre=generado.nombre,
+                bytes=generado.bytes,
+                trabajo=trabajo,
+                decisiones=generado.decisiones,
             )
     return RespuestaSalida(
         id_descarga=id_generacion,

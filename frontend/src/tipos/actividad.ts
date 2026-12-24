@@ -205,6 +205,7 @@ export const ETIQUETAS_DETALLE: Record<string, string> = {
   quitadas: "filas quitadas",
   excluidos: "excluidos",
   conflictos: "conflictos",
+  decisiones: "decididas a mano",
   archivos_generados: "archivos generados",
   columnas_cambiadas_cuenta: "columnas con cambios",
   umbral: "umbral",

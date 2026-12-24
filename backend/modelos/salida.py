@@ -7,8 +7,24 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from servicios.cruce_fuzzy import MotivoSinCruce
+from servicios.revision_cruce import AccionDecision
 
-FiltroEstado = Literal["TODOS", "CRUZADO", "SIN_CRUCE", "DUDOSO"]
+FiltroEstado = Literal["TODOS", "CRUZADO", "SIN_CRUCE", "DUDOSO", "REVISADO"]
+
+
+class DecisionEntrada(BaseModel):
+    """Lo que una persona decidió sobre una fila de A."""
+
+    indice_a: int = Field(ge=0)
+    accion: AccionDecision
+    # La fila de B elegida; sólo con «usar».
+    indice_b: int | None = Field(default=None, ge=0)
+
+
+class ConDecisiones(BaseModel):
+    """Se guardan en el navegador y vienen en cada petición: el resultado no cambia."""
+
+    decisiones: list[DecisionEntrada] = Field(default_factory=list, max_length=5000)
 
 
 class SeleccionColumnas(BaseModel):
@@ -18,17 +34,23 @@ class SeleccionColumnas(BaseModel):
     columnas_b: list[str] = Field(default_factory=list, max_length=500)
 
 
-class SolicitudVistaPrevia(SeleccionColumnas):
+class SolicitudVistaPrevia(SeleccionColumnas, ConDecisiones):
     """Trozo del resultado que se quiere ver antes de descargar."""
 
     estado: FiltroEstado = "TODOS"
     limite: int = Field(default=20, ge=1, le=200)
     desplazamiento: int = Field(default=0, ge=0)
+    # Sólo esta fila de A, sin mirar el filtro: tras decidir se cambia en su sitio, sin
+    # volver a pedir la lista.
+    fila: int | None = Field(default=None, ge=0)
 
 
 class DetalleFilaPrevia(BaseModel):
     """Lo que ayuda a juzgar una fila y no va en el archivo."""
 
+    indice_a: int
+    # Lo decidido a mano; en el archivo sí va, en la columna REVISION.
+    revision: str | None = None
     # Otra fila de A se cruzó con la misma fila de B.
     repetido: bool = False
     # Sólo en las filas sin cruce: lo más parecido que había en B.
@@ -41,15 +63,26 @@ class DetalleFilaPrevia(BaseModel):
     exacto_b: str | None = None
 
 
+class ConteosCruce(BaseModel):
+    """Cómo va el resultado con las decisiones. Las dudosas son siempre las del programa."""
+
+    cruzadas: int
+    sin_cruce: int
+    dudosas: int
+    dudosas_revisadas: int
+    revisadas: int
+
+
 class RespuestaVistaPrevia(BaseModel):
     columnas: list[str]
     filas: list[list[str | None]]
     total: int
     detalles: list[DetalleFilaPrevia] = Field(default_factory=list)
     umbral: int = 0
+    conteos: ConteosCruce | None = None
 
 
-class SolicitudSalida(SeleccionColumnas):
+class SolicitudSalida(SeleccionColumnas, ConDecisiones):
     """Petición de generación del archivo final."""
 
     formato: Literal["xlsx", "csv"] = "xlsx"

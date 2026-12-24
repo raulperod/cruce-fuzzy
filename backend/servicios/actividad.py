@@ -103,6 +103,8 @@ _TRABAJO = frozenset(
         "quitadas",
         "excluidos",
         "conflictos",
+        # Cuántas filas de un cruce se decidieron a mano.
+        "decisiones",
         "archivos_generados",
         "columnas_cambiadas_cuenta",
         # Reglas de captura: cuántas, en cuántas columnas y si protege (0 o 1).
@@ -146,7 +148,7 @@ CLAVES_DETALLE: Mapping[str, frozenset[str]] = MappingProxyType(
         # Archivos. ``columnas`` es cuántas, nunca cuáles; ``motivo``, el código de una
         # falla al guardar la subida ya apuntada (``ARCHIVO_NO_GUARDADO``).
         "ARCHIVO_SUBIDO": frozenset({"ranura", "archivo", "filas", "columnas", "bytes", "motivo"}),
-        "RESULTADO_DESCARGADO": _ARCHIVO | {"formato"},
+        "RESULTADO_DESCARGADO": _ARCHIVO | {"formato", "decisiones"},
         # Consolidar: se apunta antes de escribir y se completa con un segundo
         # apunte (``fase``: un código) del mismo ``sesion``.
         "CONSOLIDAR_APLICAR": frozenset(
@@ -200,6 +202,7 @@ _CIFRAS: frozenset[str] = frozenset(
         "anadidas",
         "quitadas",
         "conflictos",
+        "decisiones",
         "archivos_generados",
         "columnas_cambiadas_cuenta",
         "reglas",

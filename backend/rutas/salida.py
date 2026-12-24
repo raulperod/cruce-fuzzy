@@ -15,9 +15,11 @@ from fastapi.responses import FileResponse
 from starlette.types import Receive, Scope, Send
 
 from config import ajustes
-from errores import ColumnaInexistente, RecursoNoEncontrado
+from errores import ColumnaInexistente, DecisionNoValida, RecursoNoEncontrado
 from modelos.cruce import Progreso, RespuestaLanzamientoTarea
 from modelos.salida import (
+    ConteosCruce,
+    DecisionEntrada,
     DetalleFilaPrevia,
     RespuestaSalida,
     RespuestaVistaPrevia,
@@ -34,6 +36,7 @@ from rutas.generacion import (
     resultado_generacion,
 )
 from servicios.cruce_fuzzy import (
+    ESTADO_CRUZADO,
     ESTADO_SIN_CRUCE,
     ExactosLado,
     ResultadoCruce,
@@ -42,8 +45,14 @@ from servicios.cruce_fuzzy import (
     preparar_candidatos_b,
     preparar_exactos,
 )
-from servicios.generacion_salida import construir_resultado, escribir, filtrar_tabla
+from servicios.generacion_salida import (
+    FILTRO_DUDOSO,
+    construir_resultado,
+    escribir,
+    filtrar_tabla,
+)
 from servicios.peso import peso_descarga
+from servicios.revision_cruce import Decision, aplicar_decisiones
 from servicios.sesiones import Sesion
 
 router = APIRouter(prefix="/sesion/{id_sesion}/cruce/{id_tarea}", tags=["salida"])
@@ -77,6 +86,72 @@ def _leer_columnas(sesion: Sesion, ranura: str, columnas: list[str]) -> pl.DataF
     return pl.read_parquet(sesion.ruta_parquet(ranura), columns=columnas)
 
 
+def _tabla_revisada(
+    sesion: Sesion, resultado: ResultadoCruce, decisiones: list[DecisionEntrada]
+) -> pl.DataFrame:
+    """La tabla del cruce con lo decidido a mano (``servicios/revision_cruce.py``).
+
+    Con el resultado abierto se puede volver a subir un archivo: si ya no es el del
+    cruce, las filas elegidas serían otras, así que se dice en vez de adivinar.
+    """
+    if decisiones:
+        de_a, de_b = sesion.archivo("a"), sesion.archivo("b")
+        if (
+            de_a.filas != resultado.estadisticas.filas_a
+            or de_b.filas != resultado.estadisticas.filas_b
+            or resultado.columna_a not in de_a.nombres_columnas
+            or resultado.columna_b not in de_b.nombres_columnas
+        ):
+            raise DecisionNoValida(
+                "Los archivos cambiaron después de cruzar y lo que revisó ya no les "
+                "corresponde. Vuelva a cruzar."
+            )
+
+    def leer(ranura: str, columna: str) -> pl.Series:
+        return pl.read_parquet(sesion.ruta_parquet(ranura), columns=[columna]).to_series()
+
+    return aplicar_decisiones(
+        resultado.tabla,
+        [Decision(d.indice_a, d.accion, d.indice_b) for d in decisiones],
+        lambda: leer("a", resultado.columna_a),
+        lambda: leer("b", resultado.columna_b),
+        resultado.config,
+    )
+
+
+def _dudosas(resultado: ResultadoCruce, revisada: pl.DataFrame) -> pl.DataFrame:
+    """Las dudosas del programa, con lo decidido. Salen de la tabla original: si decidir
+    una la sacara de la lista, las demás cambiarían de sitio mientras se revisan."""
+    originales = filtrar_tabla(
+        resultado.tabla, estado=FILTRO_DUDOSO, umbral=resultado.config.umbral
+    )
+    return revisada[originales.get_column("indice_a")]
+
+
+def _filtrar_revisada(
+    resultado: ResultadoCruce, revisada: pl.DataFrame, solicitud: SolicitudVistaPrevia
+) -> pl.DataFrame:
+    if solicitud.fila is not None:
+        return revisada.filter(pl.col("indice_a") == solicitud.fila)
+    if solicitud.estado == "DUDOSO":
+        return _dudosas(resultado, revisada)
+    if solicitud.estado == "REVISADO":
+        return revisada.filter(pl.col("revision").is_not_null())
+    return filtrar_tabla(revisada, estado=None if solicitud.estado == "TODOS" else solicitud.estado)
+
+
+def _contar(resultado: ResultadoCruce, revisada: pl.DataFrame) -> ConteosCruce:
+    cruzadas = int((revisada.get_column("estado") == ESTADO_CRUZADO).sum())
+    dudosas = _dudosas(resultado, revisada).get_column("revision")
+    return ConteosCruce(
+        cruzadas=cruzadas,
+        sin_cruce=revisada.height - cruzadas,
+        dudosas=len(dudosas),
+        dudosas_revisadas=dudosas.count(),
+        revisadas=revisada.get_column("revision").count(),
+    )
+
+
 def _exactos_de_la_pagina(
     sesion: Sesion, resultado: ResultadoCruce, indices_a: pl.Series
 ) -> tuple[ExactosLado, ExactosLado] | None:
@@ -101,7 +176,7 @@ def _exactos_de_la_pagina(
 
 
 def _detalles_de_filas(
-    sesion: Sesion, resultado: ResultadoCruce, trozo: pl.DataFrame
+    sesion: Sesion, resultado: ResultadoCruce, tabla: pl.DataFrame, trozo: pl.DataFrame
 ) -> list[DetalleFilaPrevia]:
     """Repetidos y mejor candidato de las filas de una página de la vista previa.
 
@@ -109,7 +184,6 @@ def _detalles_de_filas(
     una fila sin cruce sale de comparar esa fila con toda la columna de B, y
     hacerlo para el archivo entero sería otro cruce completo.
     """
-    tabla = resultado.tabla
     usados = tabla.filter(pl.col("indice_b").is_not_null()).get_column("indice_b")
     repetidos = set(usados.filter(usados.is_duplicated()).unique().to_list())
 
@@ -158,12 +232,14 @@ def _detalles_de_filas(
                     }
 
     detalles = []
-    for indice_a, indice_b in zip(
-        trozo.get_column("indice_a").to_list(), trozo.get_column("indice_b").to_list(), strict=True
-    ):
+    for indice_a, indice_b, revision in trozo.select(
+        "indice_a", "indice_b", "revision"
+    ).iter_rows():
         candidato = candidatos.get(indice_a)
         detalles.append(
             DetalleFilaPrevia(
+                indice_a=indice_a,
+                revision=revision,
                 repetido=indice_b is not None and indice_b in repetidos,
                 candidato=candidato[0] if candidato else None,
                 puntuacion_candidato=candidato[1] if candidato else None,
@@ -173,16 +249,14 @@ def _detalles_de_filas(
     return detalles
 
 
-def _celdas_salida(resultado: ResultadoCruce, solicitud: SolicitudSalida) -> int:
+def _celdas_salida(tabla: pl.DataFrame, solicitud: SolicitudSalida) -> int:
     """Filas × columnas del archivo que se va a generar, sin leer datos del Parquet.
 
-    Las columnas elegidas de cada lado más las tres del resultado (puntuación, estado
-    y valor comparado de B); las filas, las de la tabla del cruce ya filtrada.
+    Las columnas elegidas de cada lado más las del resultado (puntuación, estado, valor
+    comparado de B y, si se decidió algo, la revisión); las filas, las que van a salir.
     """
-    filas = resultado.tabla.height
-    if solicitud.solo_sin_cruce:
-        filas = filtrar_tabla(resultado.tabla, estado=ESTADO_SIN_CRUCE).height
-    return filas * (len(solicitud.columnas_a) + len(solicitud.columnas_b) + 3)
+    finales = 4 if solicitud.decisiones else 3
+    return tabla.height * (len(solicitud.columnas_a) + len(solicitud.columnas_b) + finales)
 
 
 def _nombre_propuesto(sesion: Sesion, formato: str, solo_sin_cruce: bool) -> str:
@@ -200,8 +274,8 @@ async def vista_previa(
     _validar_columnas(sesion, solicitud)
 
     def construir() -> RespuestaVistaPrevia:
-        estado = None if solicitud.estado == "TODOS" else solicitud.estado
-        filtrada = filtrar_tabla(resultado.tabla, estado=estado, umbral=resultado.config.umbral)
+        revisada = _tabla_revisada(sesion, resultado, solicitud.decisiones)
+        filtrada = _filtrar_revisada(resultado, revisada, solicitud)
         trozo = filtrar_tabla(
             filtrada, limite=solicitud.limite, desplazamiento=solicitud.desplazamiento
         )
@@ -219,8 +293,9 @@ async def vista_previa(
                 for fila in marco.iter_rows()
             ],
             total=filtrada.height,
-            detalles=_detalles_de_filas(sesion, resultado, trozo),
+            detalles=_detalles_de_filas(sesion, resultado, revisada, trozo),
             umbral=resultado.config.umbral,
+            conteos=_contar(resultado, revisada),
         )
 
     return await asyncio.to_thread(construir)
@@ -235,17 +310,21 @@ def generar_salida(
     """Pone en cola la generación del archivo resultado (véase ``rutas/generacion.py``)."""
     resultado = resultado_completado(sesion, id_tarea)
     _validar_columnas(sesion, solicitud)
-    celdas = _celdas_salida(resultado, solicitud)
+    # Aquí y no dentro de la tarea: una decisión que no vale se dice antes de encolar.
+    tabla = filtrar_tabla(
+        _tabla_revisada(sesion, resultado, solicitud.decisiones),
+        estado=ESTADO_SIN_CRUCE if solicitud.solo_sin_cruce else None,
+    )
+    celdas = _celdas_salida(tabla, solicitud)
 
     def generar(destino: Path) -> int:
-        estado = ESTADO_SIN_CRUCE if solicitud.solo_sin_cruce else None
-        tabla = filtrar_tabla(resultado.tabla, estado=estado)
         marco = construir_resultado(
             _leer_columnas(sesion, "a", solicitud.columnas_a),
             _leer_columnas(sesion, "b", solicitud.columnas_b),
             tabla,
             solicitud.columnas_a,
             solicitud.columnas_b,
+            con_revision=bool(solicitud.decisiones),
         )
         escribir(marco, destino, solicitud.formato, max_filas=ajustes.max_filas_excel)
         return marco.height
@@ -267,6 +346,7 @@ def generar_salida(
         ),
         peso=peso_descarga(solicitud.formato, celdas),
         cifra=celdas,
+        decisiones=len(solicitud.decisiones),
     )
 
 
@@ -335,12 +415,15 @@ def descargar(sesion: SesionActual, apuntador: ApuntadorActual, id_descarga: str
                 descarga.ruta.unlink(missing_ok=True)
 
     extension = descarga.ruta.suffix.lstrip(".")
+    detalle: dict[str, object] = {"archivo": descarga.nombre, "formato": extension}
+    if descarga.decisiones:
+        detalle["decisiones"] = descarga.decisiones
     try:
         apuntador.apuntar(
             "RESULTADO_DESCARGADO",
             trabajo=descarga.trabajo,
             sesion=sesion.identificador,
-            detalle={"archivo": descarga.nombre, "formato": extension},
+            detalle=detalle,
         )
     except BaseException:
         # No se entrega: se puede volver a pedir (o barrer).

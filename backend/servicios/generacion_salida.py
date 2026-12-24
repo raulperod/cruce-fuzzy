@@ -42,6 +42,9 @@ COLUMNA_PUNTUACION = "PUNTUACION"
 COLUMNA_ESTADO = "ESTADO"
 COLUMNA_VALOR_B = "VALOR_COMPARADO_B"
 COLUMNAS_FINALES = (COLUMNA_PUNTUACION, COLUMNA_ESTADO, COLUMNA_VALOR_B)
+# Sólo si alguien decidió algo a mano: sin decisiones el archivo es el de siempre, y una
+# columna del usuario con este nombre lo conserva.
+COLUMNA_REVISION = "REVISION"
 
 _CARACTERES_PELIGROSOS = ("=", "+", "-", "@", "\t", "\r")
 _PATRON_PELIGROSO = r"^[=@\t\r]"
@@ -56,17 +59,17 @@ _NUMERO = re.compile(_PATRON_NUMERO)
 
 
 def resolver_nombres(
-    columnas_a: list[str], columnas_b: list[str]
+    columnas_a: list[str], columnas_b: list[str], con_revision: bool = False
 ) -> tuple[dict[str, str], dict[str, str]]:
     """Prefija con ``A_``/``B_`` las columnas que colisionan.
 
     Se prefijan las que aparecen en ambos archivos y las que chocarían con las
-    tres columnas finales del resultado. Si aun así quedara un nombre repetido
+    columnas finales del resultado. Si aun así quedara un nombre repetido
     (por ejemplo, A tiene ``X`` y ``A_X`` y B tiene ``X``), se desambigua con un
     sufijo numérico.
     """
     comunes = set(columnas_a) & set(columnas_b)
-    reservadas = set(COLUMNAS_FINALES)
+    reservadas = set(COLUMNAS_FINALES) | ({COLUMNA_REVISION} if con_revision else set())
 
     def prefijar(nombre: str, prefijo: str) -> str:
         return f"{prefijo}{nombre}" if nombre in comunes or nombre in reservadas else nombre
@@ -137,12 +140,16 @@ def construir_resultado(
     tabla: pl.DataFrame,
     columnas_a: list[str],
     columnas_b: list[str],
+    con_revision: bool = False,
 ) -> pl.DataFrame:
-    """Materializa el archivo resultado a partir de la tabla de índices."""
+    """Materializa el archivo resultado a partir de la tabla de índices.
+
+    ``con_revision`` añade al final lo decidido a mano (``revision`` de la tabla).
+    """
     _verificar_columnas(marco_a, columnas_a, "Archivo A")
     _verificar_columnas(marco_b, columnas_b, "Archivo B")
 
-    mapa_a, mapa_b = resolver_nombres(columnas_a, columnas_b)
+    mapa_a, mapa_b = resolver_nombres(columnas_a, columnas_b, con_revision)
     piezas: list[pl.DataFrame] = []
 
     if columnas_a:
@@ -178,6 +185,8 @@ def construir_resultado(
         pl.col("valor_comparado_b").alias(COLUMNA_VALOR_B),
     )
     piezas.append(finales)
+    if con_revision:
+        piezas.append(tabla.select(pl.col("revision").alias(COLUMNA_REVISION)))
     resultado = piezas[0]
     for pieza in piezas[1:]:
         resultado = resultado.hstack(pieza)

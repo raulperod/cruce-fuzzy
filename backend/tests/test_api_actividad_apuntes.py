@@ -982,6 +982,36 @@ def test_descarga_del_cruce_apunta(ana: TestClient, tmp_path: Path) -> None:
     assert apunte.detalle == {"archivo": "cruce_padron.csv", "formato": "csv"}
 
 
+def test_descarga_del_cruce_revisado_apunta_cuantas_decisiones(
+    ana: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cuántas, nunca cuáles: ni las filas ni sus valores."""
+    sesion = con_dos(ana, tmp_path)
+    tarea = cruzar(ana, sesion)
+    salida = generar_descarga(
+        ana,
+        f"/api/sesion/{sesion}/cruce/{tarea}/salida",
+        {
+            "columnas_a": ["NOMBRE"],
+            "formato": "csv",
+            "decisiones": [
+                {"indice_a": 0, "accion": "quitar"},
+                {"indice_a": 1, "accion": "confirmar"},
+            ],
+        },
+    )
+    lanzado = de_tipo("TRABAJO_LANZADO")[-1]
+    archivos = ["padron.csv", "bajas.csv"]
+    assert lanzado.detalle == {"archivos": archivos, "formato": "csv", "decisiones": 2}
+    url = f"/api/sesion/{sesion}/descargas/{salida['id_descarga']}"
+    with monkeypatch.context() as parche:
+        base_ocupada(parche)
+        assert ana.get(url).status_code == 503
+    assert ana.get(url).status_code == 200
+    (apunte,) = de_tipo("RESULTADO_DESCARGADO")
+    assert apunte.detalle == {"archivo": "cruce_padron.csv", "formato": "csv", "decisiones": 2}
+
+
 def test_descarga_sin_apunte_no_se_entrega(
     ana: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
