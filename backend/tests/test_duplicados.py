@@ -75,6 +75,19 @@ def test_exacta_con_fechas() -> None:
     assert grupos(buscar(["Juan Lopez"] * 3, fechas)) == [1, None, 1]
 
 
+@pytest.mark.parametrize("relleno", ["S/D", "N/A", "-", "00/00/0000"])
+def test_exacta_un_relleno_es_sin_dato(relleno: str) -> None:
+    """«S/D» en dos filas no es el mismo dato: juntaba a dos homónimos en un grupo."""
+    resultado = buscar(["Juan Lopez"] * 4, [relleno, relleno, "1990-01-01", "1990-01-01"])
+    assert grupos(resultado) == [None, None, 1, 1]
+    assert resultado.estadisticas.filas_sin_dato == 2
+
+
+def test_exacta_con_fechas_escritas_en_varios_formatos() -> None:
+    fechas = ["05/03/1980", "1980-03-05", "S/D", "03/05/1980"]
+    assert grupos(buscar(["Juan Lopez"] * 4, fechas)) == [1, 1, None, None]
+
+
 def test_cadena_marcada_revisar() -> None:
     a, b, c = "abcdefghijklmnopqrst", "abcdefghijklmnopqrxy", "abcdefghijklmnopwxyz"
     assert fuzz.ratio(a, b) >= 90 and fuzz.ratio(b, c) >= 90 and fuzz.ratio(a, c) < 90

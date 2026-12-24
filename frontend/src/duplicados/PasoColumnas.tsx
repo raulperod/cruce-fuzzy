@@ -55,7 +55,10 @@ export default function PasoColumnas({ estado, despachar }: Props) {
         <label htmlFor={idExacta} className="titular block">
           Además, que coincida exacta <span className="font-normal text-tenue">(opcional)</span>
         </label>
-        <p className="pie mt-0.5">Así no se juntan dos personas distintas con el mismo nombre.</p>
+        <p className="pie mt-0.5">
+          Así no se juntan dos personas distintas con el mismo nombre. Las filas sin dato en esta
+          columna (vacías, «S/D», «N/A», «00/00/0000»…) no se comparan.
+        </p>
         <select
           id={idExacta}
           value={estado.columnaExacta ?? ""}

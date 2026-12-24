@@ -213,10 +213,10 @@ _SOLO_RAYAS_O_PUNTOS = r"^[-–—_.? ]*$"
 
 
 def clave_exacta(serie: pl.Series) -> pl.Series:
-    """El valor con el que se compara una columna que tiene que coincidir exacta en
-    el cruce, sin nulos; «» es «sin dato»: vacío o un relleno («S/D», «N/A», «-»,
-    «00/00/0000»). Un relleno en los dos archivos no es el mismo dato, y tomarlo por
-    tal cruzaría a dos homónimos.
+    """El valor con el que se compara una columna que tiene que coincidir exacta, en
+    Cruzar y en Encontrar duplicados, sin nulos; «» es «sin dato»: vacío o un relleno
+    («S/D», «N/A», «-», «00/00/0000»). Dos rellenos no son el mismo dato, y tomarlos
+    por tal juntaría a dos homónimos.
 
     Las fechas se leen valor a valor, no la columna entera como en ``canonizar_par``:
     una sola celda ilegible dejaría sin leer todas las demás y ninguna coincidiría con

@@ -40,7 +40,7 @@ from servicios.cruce_fuzzy import (
     preparar_lado,
     todos_los_nucleos,
 )
-from servicios.normalizacion import OpcionesNormalizacion, a_texto_canonico
+from servicios.normalizacion import OpcionesNormalizacion, clave_exacta
 
 registro = logging.getLogger("cruce_fuzzy.duplicados")
 
@@ -243,7 +243,7 @@ def buscar_duplicados(
     validas = textos[lado.id_norm_por_fila] != ""
     codigo_exacto = np.zeros(filas, dtype=np.int64)
     if serie_exacta is not None:
-        exacta = a_texto_canonico(serie_exacta).fill_null("").str.strip_chars().str.to_lowercase()
+        exacta = clave_exacta(serie_exacta)
         validas &= (exacta != "").to_numpy()
         codigo_exacto = _codigos(exacta)
 

@@ -205,6 +205,9 @@ export function reductor(estado: EstadoDuplicados, accion: Accion): EstadoDuplic
         ...estado,
         ...sinResultado(),
         configuracion: accion.valor,
+        // Si la configuración lleva columna exacta, la pone al resolverse; si no, la
+        // que hubiera exigiría algo que ella no pide.
+        columnaExacta: null,
         umbral: opciones.umbral,
         algoritmo: opciones.algoritmo,
         normalizacion: opciones.normalizacion,
