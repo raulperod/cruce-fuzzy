@@ -21,7 +21,7 @@ from servicios.normalizacion import sin_dato
 # Cuántas filas conservadas se nombran junto a cada quitada; las demás, sólo cuántas.
 _CONSERVADAS_A_LA_VISTA = 20
 
-Regla = Literal["completa", "primera", "ultima", "reciente"]
+ReglaConservar = Literal["completa", "primera", "ultima", "reciente"]
 
 
 @dataclass(frozen=True)
@@ -77,7 +77,7 @@ def _comprobar(decisiones: Sequence[DecisionGrupo], tabla: pl.DataFrame) -> None
             )
 
 
-def _propuestas(con_grupo: pl.DataFrame, regla: Regla) -> pl.DataFrame:
+def _propuestas(con_grupo: pl.DataFrame, regla: ReglaConservar) -> pl.DataFrame:
     """La fila que elige la regla en cada grupo. ``completa`` desempata y suple a las demás."""
     if regla == "ultima":
         orden, al_reves = ["grupo", "fila"], [False, True]
@@ -97,7 +97,7 @@ def _propuestas(con_grupo: pl.DataFrame, regla: Regla) -> pl.DataFrame:
 def depurar(
     tabla: pl.DataFrame,
     decisiones: Sequence[DecisionGrupo],
-    regla: Regla,
+    regla: ReglaConservar,
     vacias: pl.Series,
     fechas: pl.Series | None,
 ) -> Depuracion:

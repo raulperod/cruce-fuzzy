@@ -13,7 +13,7 @@ from errores import DecisionNoValida
 from servicios.depuracion import (
     DecisionGrupo,
     Depuracion,
-    Regla,
+    ReglaConservar,
     contar_vacias,
     depurar,
     siguiente_por_revisar,
@@ -41,7 +41,7 @@ def tabla(grupos: list[int | None] = GRUPOS, revisar: list[bool] = REVISAR) -> p
 
 
 def con(
-    *decisiones: DecisionGrupo, regla: Regla = "completa", fechas: list[Any] | None = None
+    *decisiones: DecisionGrupo, regla: ReglaConservar = "completa", fechas: list[Any] | None = None
 ) -> Depuracion:
     serie = None if fechas is None else pl.Series(fechas, dtype=pl.Datetime("us"))
     return depurar(tabla(), decisiones, regla, pl.Series(VACIAS, dtype=pl.UInt32), serie)
@@ -104,8 +104,8 @@ def test_decidir(decision: DecisionGrupo, esperadas: list[int]) -> None:
     assert depuracion.tabla.filter("a_mano").get_column("fila").to_list() == [1, 3]
 
 
-@pytest.mark.parametrize("regla", get_args(Regla))
-def test_cambiar_la_regla_no_mueve_lo_decidido(regla: Regla) -> None:
+@pytest.mark.parametrize("regla", get_args(ReglaConservar))
+def test_cambiar_la_regla_no_mueve_lo_decidido(regla: ReglaConservar) -> None:
     assert quedan(con(DecisionGrupo(1, (0,)), regla=regla, fechas=[D1990] * 8)) == [0]
 
 
@@ -201,7 +201,7 @@ def test_al_azar_contra_una_version_ingenua() -> None:
         revisar = [g in marcados for g in grupos]
         vacias = [azar.randint(0, 3) for _ in range(total)]
         fechas = [azar.choice([None, D1990, D2001]) for _ in range(total)]
-        regla: Regla = azar.choice(get_args(Regla))
+        regla: ReglaConservar = azar.choice(get_args(ReglaConservar))
         decisiones = {}
         for grupo in numero.values():
             if azar.random() < 0.3:

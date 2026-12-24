@@ -103,6 +103,11 @@ class ResultadoDuplicados:
     config: ConfiguracionDuplicados = field(default_factory=ConfiguracionDuplicados)
     columna: str = ""
     columna_exacta: str | None = None
+    # De qué archivo salió (lo pone quien lanza): las filas son posiciones, y sobre otro
+    # archivo se quitaría a otra persona.
+    huella: object = field(default=None, repr=False, compare=False)
+    # Celdas sin dato de cada fila; se cuentan la primera vez que hacen falta.
+    vacias: pl.Series | None = field(default=None, repr=False, compare=False)
 
 
 def estimar_comparaciones(unicos: int) -> int:

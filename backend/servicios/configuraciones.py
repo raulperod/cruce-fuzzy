@@ -227,6 +227,8 @@ def _campos(configuracion: ArchivoConfiguracion) -> list[tuple[str, int | None, 
         ]
         if duplicados.columna_exacta is not None:
             campos.append(("columna_exacta", None, duplicados.columna_exacta, "a"))
+        if duplicados.regla == "reciente" and duplicados.columna_fecha is not None:
+            campos.append(("columna_fecha", None, duplicados.columna_fecha, "a"))
         return campos
     if configuracion.limpiar is not None:
         return [
@@ -285,7 +287,9 @@ def opciones_de(configuracion: ArchivoConfiguracion) -> dict[str, Any]:
     if configuracion.comparar is not None:
         return configuracion.comparar.model_dump(include={"opciones_clave", "columnas_excluidas"})
     if configuracion.duplicados is not None:
-        return configuracion.duplicados.model_dump(include={"umbral", "algoritmo", "normalizacion"})
+        return configuracion.duplicados.model_dump(
+            include={"umbral", "algoritmo", "normalizacion", "regla"}
+        )
     if configuracion.limpiar is not None:
         return {
             "columnas": [

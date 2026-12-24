@@ -77,8 +77,9 @@ class ArchivoGenerado:
     # El trabajo de la ruta que lo generó: el id de una generación de otro
     # trabajo no sirve en ésta.
     trabajo: str
-    # Cuántas filas decidió una persona: se apunta al descargarlo.
+    # Lo que se decidió a mano y las filas quitadas al depurar: se apuntan al descargarlo.
     decisiones: int = 0
+    quitadas: int = 0
 
 
 def progreso_de(tarea: Tarea) -> Progreso:
@@ -131,6 +132,7 @@ def lanzar_generacion(
     cifra: int | None = None,
     exclusiva: bool = False,
     decisiones: int = 0,
+    quitadas: int = 0,
 ) -> RespuestaLanzamientoTarea:
     """Pone en cola la generación de un archivo de descarga.
 
@@ -156,8 +158,10 @@ def lanzar_generacion(
     ``peso`` es la cola en que espera (``servicios/peso.py``: en ``.csv``, ligera; en
     ``.xlsx``, según las celdas) y ``cifra``, las celdas con que se estimó. Sin valor
     por defecto: cada descarga tiene que decir el suyo. ``decisiones``, cuántas filas
-    decidió una persona (Cruzar), va a los dos apuntes si hubo alguna. ``exclusiva`` marca una copia
-    grande con openpyxl (``servicios/peso.py``): nunca corre junto a otra igual.
+    (Cruzar) o grupos (Duplicados) decidió una persona, y ``quitadas``, las filas que no
+    van en el archivo depurado, salen en los dos apuntes si hubo alguna. ``exclusiva``
+    marca una copia grande con openpyxl (``servicios/peso.py``): nunca corre junto a otra
+    igual.
     """
     antes = tomar_huella(huella)
 
@@ -190,18 +194,20 @@ def lanzar_generacion(
             segundos=round(segundos, 2),
             trabajo=trabajo,
             decisiones=decisiones,
+            quitadas=quitadas,
         )
 
     def cifras(generado: ArchivoGenerado) -> dict[str, object]:
         return {"filas": generado.filas}
 
+    a_mano = {"decisiones": decisiones, "quitadas": quitadas}
     lanzada = lanzar_trabajo(
         apuntador,
         sesion,
         tarea,
         f"descarga de {trabajo}",
         trabajo=trabajo,
-        detalle={**detalle, "decisiones": decisiones} if decisiones else detalle,
+        detalle={**detalle, **{clave: cifra for clave, cifra in a_mano.items() if cifra}},
         cifras=cifras,
         peso=peso,
         cifra=cifra,
@@ -379,6 +385,7 @@ def resultado_generacion(sesion: Sesion, id_generacion: str, trabajo: str) -> Re
                 bytes=generado.bytes,
                 trabajo=trabajo,
                 decisiones=generado.decisiones,
+                quitadas=generado.quitadas,
             )
     return RespuestaSalida(
         id_descarga=id_generacion,

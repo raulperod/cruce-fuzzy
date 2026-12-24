@@ -17,6 +17,7 @@ from modelos.comunes import NombreColumna
 from modelos.consolidacion import OpcionesClaveEntrada, ParejaEntrada
 from modelos.cruce import Algoritmo, OpcionesNormalizacionEntrada
 from modelos.reglas import Regla
+from servicios.depuracion import ReglaConservar
 
 Tarea = Literal["cruce", "consolidar", "separar", "duplicados", "comparar", "limpiar", "reglas"]
 # `NombreColumna` vive en `comunes` (se re-exporta aquí: otros módulos lo importan de este).
@@ -99,6 +100,15 @@ class ConfiguracionDuplicados(BaseModel):
     normalizacion: OpcionesNormalizacionEntrada = Field(
         default_factory=OpcionesNormalizacionEntrada
     )
+    # Qué fila se conserva en cada grupo; las decisiones a mano no se guardan.
+    regla: ReglaConservar = "completa"
+    columna_fecha: NombreColumna | None = None
+
+    @model_validator(mode="after")
+    def _con_su_columna(self) -> Self:
+        if self.regla == "reciente" and self.columna_fecha is None:
+            raise ValueError("la regla «la más reciente» necesita una columna de fecha")
+        return self
 
 
 class ConfiguracionComparar(BaseModel):

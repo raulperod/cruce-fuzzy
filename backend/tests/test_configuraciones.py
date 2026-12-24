@@ -367,7 +367,22 @@ def test_resolver_duplicados() -> None:
     assert campos[("columna", None)].columna == "NOMBRE COMPLETO"
     assert campos[("columna_exacta", None)].estado == "encontrada"
     assert opciones_de(configuracion)["umbral"] == 90
-    assert set(opciones_de(configuracion)) == {"umbral", "algoritmo", "normalizacion"}
+    # La de antes de que hubiera reglas sigue valiendo, con la de por defecto.
+    assert opciones_de(configuracion)["regla"] == "completa"
+    assert set(opciones_de(configuracion)) == {"umbral", "algoritmo", "normalizacion", "regla"}
+
+
+def test_duplicados_con_la_regla_de_la_mas_reciente() -> None:
+    datos = archivo_duplicados(regla="reciente", columna_fecha="FECHA ALTA")
+    configuracion = leer_configuracion(datos, "duplicados")
+    assert opciones_de(configuracion)["regla"] == "reciente"
+    assert "columna_fecha" not in opciones_de(configuracion)
+    campos = por_campo(resolver(configuracion, {"a": ["NOMBRE COMPLETO", "fecha_alta"]}))
+    assert campos[("columna_fecha", None)].columna == "fecha_alta"
+    campos = por_campo(resolver(configuracion, {"a": ["NOMBRE COMPLETO"]}))
+    assert campos[("columna_fecha", None)].columna is None
+    mensaje_de(archivo_duplicados(regla="reciente"), "duplicados")
+    mensaje_de(archivo_duplicados(regla="otra"), "duplicados")
 
 
 # --- Comparar dos versiones -------------------------------------------------------

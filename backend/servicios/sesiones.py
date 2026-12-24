@@ -88,8 +88,10 @@ class Descarga:
     bytes: int
     # Qué trabajo lo generó, para el registro de actividad («cruzar», «separar»…).
     trabajo: str = ""
-    # Cuántas filas decidió una persona (Cruzar), también para el registro.
+    # También para el registro: cuántas filas (Cruzar) o grupos (Duplicados) decidió una
+    # persona y cuántas filas se quitaron al depurar.
     decisiones: int = 0
+    quitadas: int = 0
     # Se está entregando (``GET /descargas/{id}``): el barrido de las descargas
     # generadas no lo toca. Lo pone y lo mira cada uno con ``cerrojo_descargas``.
     sirviendo: bool = False

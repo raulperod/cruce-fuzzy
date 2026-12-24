@@ -17,20 +17,25 @@ from config import ajustes
 from errores import (
     ColumnaInexistente,
     ConfiguracionInvalida,
+    DecisionNoValida,
     ErrorAplicacion,
     RecursoNoEncontrado,
     TareaNoTerminada,
 )
 from modelos.cruce import Progreso, RespuestaLanzamientoTarea
 from modelos.duplicados import (
+    ConDepuracion,
+    ConteosDepuracion,
+    DetalleFilaDuplicada,
     RespuestaLanzamientoDuplicados,
+    RespuestaVistaPreviaDuplicados,
     ResumenDuplicados,
     SolicitudDuplicados,
     SolicitudSalidaDuplicados,
     SolicitudVistaPreviaDuplicados,
 )
-from modelos.salida import RespuestaSalida, RespuestaVistaPrevia
-from rutas.dependencias import ApuntadorActual, SesionActual, lanzar_trabajo
+from modelos.salida import RespuestaSalida
+from rutas.dependencias import Apuntador, ApuntadorActual, SesionActual, lanzar_trabajo
 from rutas.generacion import (
     huella_parquets,
     lanzar_generacion,
@@ -38,6 +43,15 @@ from rutas.generacion import (
     resultado_generacion,
 )
 from servicios.cruce_fuzzy import COMPARACIONES_POR_SEGUNDO
+from servicios.depuracion import (
+    DecisionGrupo,
+    Depuracion,
+    contar_vacias,
+    depurar,
+    siguiente_por_revisar,
+    tabla_depurada,
+    tabla_quitadas,
+)
 from servicios.duplicados import (
     ConfiguracionDuplicados,
     ResultadoDuplicados,
@@ -46,8 +60,8 @@ from servicios.duplicados import (
     estimar_comparaciones,
     filas_ordenadas,
 )
-from servicios.generacion_salida import escribir
-from servicios.normalizacion import OpcionesNormalizacion
+from servicios.generacion_salida import escribir, escribir_libro_xlsx
+from servicios.normalizacion import OpcionesNormalizacion, fechas_de
 from servicios.peso import peso_descarga, peso_por_comparaciones
 from servicios.sesiones import Sesion
 from servicios.tareas import (
@@ -94,6 +108,47 @@ def _filas_del_archivo(sesion: Sesion, filas: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def _depurar(
+    sesion: Sesion, resultado: ResultadoDuplicados, solicitud: ConDepuracion
+) -> Depuracion:
+    """Qué filas se conservan con esa regla y esas decisiones."""
+    if huella_parquets(sesion, (RANURA,)) != resultado.huella:
+        raise DecisionNoValida(
+            "El archivo cambió después de buscar los duplicados y lo que ve ya no le "
+            "corresponde. Vuelva a buscarlos."
+        )
+    fechas = None
+    if solicitud.regla == "reciente" and solicitud.columna_fecha is not None:
+        _columna_valida(sesion, solicitud.columna_fecha)
+        fechas = fechas_de(
+            pl.read_parquet(
+                sesion.ruta_parquet(RANURA), columns=[solicitud.columna_fecha]
+            ).to_series()
+        )
+        if fechas.null_count() == len(fechas):
+            raise ConfiguracionInvalida(
+                f"La columna «{solicitud.columna_fecha}» no tiene ninguna fecha que se pueda "
+                "leer. Elija otra columna u otra regla."
+            )
+    if resultado.vacias is None:
+        # Sólo en las filas con grupo: a las demás no hay que compararlas con ninguna.
+        filas = resultado.tabla.filter(pl.col("grupo").is_not_null()).select("fila")
+        cuentas = filas.with_columns(contar_vacias(_filas_del_archivo(sesion, filas)))
+        resultado.vacias = (
+            resultado.tabla.select("fila")
+            .join(cuentas, on="fila", how="left", maintain_order="left")
+            .get_column("vacias")
+            .fill_null(0)
+        )
+    return depurar(
+        resultado.tabla,
+        [DecisionGrupo(d.grupo, tuple(d.conservar), d.todas) for d in solicitud.decisiones],
+        solicitud.regla,
+        resultado.vacias,
+        fechas,
+    )
+
+
 @router.post(
     "", response_model=RespuestaLanzamientoDuplicados, status_code=status.HTTP_202_ACCEPTED
 )
@@ -111,6 +166,8 @@ async def lanzar(
             )
         columnas.append(solicitud.columna_exacta)
 
+    # Antes de leer: si el archivo cambia mientras tanto, la huella ya no será la suya.
+    huella = await asyncio.to_thread(huella_parquets, sesion, (RANURA,))
     marco = await asyncio.to_thread(pl.read_parquet, sesion.ruta_parquet(RANURA), columns=columnas)
     serie = marco.get_column(solicitud.columna)
     exacta = marco.get_column(solicitud.columna_exacta) if solicitud.columna_exacta else None
@@ -142,6 +199,7 @@ async def lanzar(
             progreso=informar,  # type: ignore[arg-type]
             hilos_por_bloque=hilos_para_un_bloque,
         )
+        resultado.huella = huella
         resultado.columna = solicitud.columna
         resultado.columna_exacta = solicitud.columna_exacta
         return resultado
@@ -218,20 +276,35 @@ def resumen(sesion: SesionActual, id_tarea: str) -> ResumenDuplicados:
     )
 
 
-@router.post("/{id_tarea}/vista_previa", response_model=RespuestaVistaPrevia)
+@router.post("/{id_tarea}/vista_previa", response_model=RespuestaVistaPreviaDuplicados)
 async def vista_previa(
     sesion: SesionActual, id_tarea: str, solicitud: SolicitudVistaPreviaDuplicados
-) -> RespuestaVistaPrevia:
-    """Un trozo de las filas con duplicados, en el orden del archivo que se descarga."""
+) -> RespuestaVistaPreviaDuplicados:
+    """Un trozo de las filas con duplicados, en el orden del archivo que se descarga, y
+    cuáles se conservan al depurarlo."""
     resultado = _resultado(sesion, id_tarea)
 
-    def construir() -> RespuestaVistaPrevia:
+    def construir() -> RespuestaVistaPreviaDuplicados:
+        depuracion = _depurar(sesion, resultado, solicitud)
         ordenadas = filas_ordenadas(
-            resultado.tabla, solo_duplicados=True, solo_revisar=solicitud.filtro == "revisar"
+            resultado.tabla,
+            solo_duplicados=True,
+            solo_revisar=solicitud.filtro == "revisar" and solicitud.grupo is None,
         )
+        propuesta = None
+        if solicitud.grupo is not None:
+            ordenadas = ordenadas.filter(pl.col("grupo") == solicitud.grupo)
+            if ordenadas.is_empty():
+                raise RecursoNoEncontrado("Ese grupo no existe en esta búsqueda.")
+            propuesta = int(
+                depuracion.tabla.filter(
+                    (pl.col("grupo") == solicitud.grupo) & pl.col("propuesta")
+                ).item(0, "fila")
+            )
         trozo = ordenadas.slice(solicitud.desplazamiento, solicitud.limite)
         marco = construir_salida(_filas_del_archivo(sesion, trozo), trozo)
-        return RespuestaVistaPrevia(
+        detalles = depuracion.tabla[trozo.get_column("fila")]
+        return RespuestaVistaPreviaDuplicados(
             columnas=list(marco.columns),
             filas=[
                 [None if valor is None else str(valor) for valor in fila]
@@ -239,6 +312,21 @@ async def vista_previa(
             ],
             total=ordenadas.height,
             umbral=resultado.config.umbral,
+            detalles=[
+                DetalleFilaDuplicada(fila=fila, grupo=grupo, conserva=conserva, decidido=a_mano)
+                for fila, grupo, conserva, a_mano in detalles.select(
+                    "fila", "grupo", "conserva", "a_mano"
+                ).iter_rows()
+            ],
+            conteos=ConteosDepuracion(
+                quitadas=depuracion.quitadas,
+                quedan=depuracion.quedan,
+                pendientes=depuracion.pendientes,
+                decididos=depuracion.decididos,
+                sin_fecha=depuracion.sin_fecha,
+            ),
+            siguiente=siguiente_por_revisar(depuracion, solicitud.grupo),
+            propuesta=propuesta,
         )
 
     return await asyncio.to_thread(construir)
@@ -267,6 +355,8 @@ def generar_salida(
     sirve con ``GET /descargas/{id}``, que lo borra al entregarlo."""
     resultado = _resultado(sesion, id_tarea)
     archivo = sesion.archivo(RANURA)
+    if solicitud.filas in ("depurado", "quitadas"):
+        return _generar_depurado(sesion, apuntador, resultado, solicitud)
     base = Path(archivo.nombre_mostrado).stem[:60] or "archivo"
     celdas = _celdas_salida(resultado, len(archivo.columnas), solicitud.filas == "duplicados")
 
@@ -297,6 +387,60 @@ def generar_salida(
         ),
         peso=peso_descarga(solicitud.formato, celdas),
         cifra=celdas,
+    )
+
+
+def _generar_depurado(
+    sesion: Sesion,
+    apuntador: Apuntador,
+    resultado: ResultadoDuplicados,
+    solicitud: SolicitudSalidaDuplicados,
+) -> RespuestaLanzamientoTarea:
+    """El archivo sin las filas quitadas o, aparte, sólo ellas: un CSV no tiene hojas."""
+    # Antes de encolar: lo que no vale se dice ya, no al terminar.
+    depuracion = _depurar(sesion, resultado, solicitud)
+    solo_quitadas = solicitud.filas == "quitadas"
+    if solo_quitadas and depuracion.quitadas == 0:
+        raise ConfiguracionInvalida(
+            "No se quitó ninguna fila: no hay nada que descargar en ese archivo."
+        )
+    archivo = sesion.archivo(RANURA)
+    columnas = len(archivo.columnas)
+    con_hoja = solicitud.formato == "xlsx" or solo_quitadas
+    celdas = depuracion.quitadas * (columnas + 4) if con_hoja else 0
+    if not solo_quitadas:
+        celdas += depuracion.quedan * columnas
+
+    def generar(destino: Path) -> int:
+        originales = pl.read_parquet(sesion.ruta_parquet(RANURA))
+        if solicitud.formato == "xlsx" and not solo_quitadas:
+            hojas = [("Resultado", tabla_depurada(originales, depuracion))]
+            if depuracion.quitadas:
+                hojas.append(("Quitadas", tabla_quitadas(originales, depuracion)))
+            escribir_libro_xlsx(hojas, destino, max_filas=ajustes.max_filas_excel)
+            return depuracion.quedan
+        tabla = tabla_quitadas if solo_quitadas else tabla_depurada
+        marco = tabla(originales, depuracion)
+        escribir(marco, destino, solicitud.formato, max_filas=ajustes.max_filas_excel)
+        return marco.height
+
+    base = Path(archivo.nombre_mostrado).stem[:60] or "archivo"
+    return lanzar_generacion(
+        apuntador,
+        sesion,
+        generar,
+        nombre=f"{base}_{solicitud.filas}.{solicitud.formato}",
+        extension=f".{solicitud.formato}",
+        trabajo="duplicados",
+        detalle={"archivos": [archivo.nombre_mostrado], "formato": solicitud.formato},
+        huella=lambda: huella_parquets(sesion, (RANURA,)),
+        mensaje_caducado=(
+            "El archivo cambió mientras se preparaba la descarga: vuelva a buscar los duplicados."
+        ),
+        peso=peso_descarga(solicitud.formato, celdas),
+        cifra=celdas,
+        decisiones=len(solicitud.decisiones),
+        quitadas=depuracion.quitadas,
     )
 
 

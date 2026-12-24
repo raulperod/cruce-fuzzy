@@ -543,6 +543,8 @@ def descargar(sesion: SesionActual, apuntador: ApuntadorActual, id_descarga: str
     detalle: dict[str, object] = {"archivo": descarga.nombre, "formato": extension}
     if descarga.decisiones:
         detalle["decisiones"] = descarga.decisiones
+    if descarga.quitadas:
+        detalle["quitadas"] = descarga.quitadas
     try:
         apuntador.apuntar(
             "RESULTADO_DESCARGADO",

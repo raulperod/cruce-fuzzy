@@ -1012,6 +1012,40 @@ def test_descarga_del_cruce_revisado_apunta_cuantas_decisiones(
     assert apunte.detalle == {"archivo": "cruce_padron.csv", "formato": "csv", "decisiones": 2}
 
 
+def test_el_archivo_depurado_apunta_cuantas_filas_se_quitaron(
+    ana: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cuántas, nunca cuáles ni de qué grupo."""
+    sesion = nueva_sesion(ana)
+    filas = [["NOMBRE"], ["Ana Ruiz"], ["ANA RUIZ"], ["Luis Gil"], ["LUIS GIL"], ["luis gil"]]
+    ruta = escribir_csv(tmp_path / "padron.csv", filas)
+    assert subir_a(ana, f"/api/sesion/{sesion}/archivos/a", ruta).status_code == 200
+    base = f"/api/sesion/{sesion}/duplicados"
+    tarea = ana.post(base, json={"columna": "NOMBRE"}).json()["id_tarea"]
+    while ana.get(f"{base}/{tarea}/progreso").json()["estado"] != "completado":
+        time.sleep(0.02)
+    cuerpo = {
+        "formato": "csv",
+        "filas": "depurado",
+        "decisiones": [{"grupo": 2, "conservar": [3]}],
+    }
+    antes = len(de_tipo("TRABAJO_LANZADO"))
+    with monkeypatch.context() as parche:
+        base_ocupada(parche)
+        assert ana.post(f"{base}/{tarea}/salida", json=cuerpo).status_code == 503
+    assert len(de_tipo("TRABAJO_LANZADO")) == antes
+    salida = generar_descarga(ana, f"{base}/{tarea}/salida", cuerpo)
+    cifras = {"formato": "csv", "decisiones": 1, "quitadas": 3}
+    assert de_tipo("TRABAJO_LANZADO")[-1].detalle == {"archivos": ["padron.csv"]} | cifras
+    url = f"/api/sesion/{sesion}/descargas/{salida['id_descarga']}"
+    with monkeypatch.context() as parche:
+        base_ocupada(parche)
+        assert ana.get(url).status_code == 503
+    assert ana.get(url).status_code == 200
+    (apunte,) = de_tipo("RESULTADO_DESCARGADO")
+    assert apunte.detalle == {"archivo": "padron_depurado.csv"} | cifras
+
+
 def test_descarga_sin_apunte_no_se_entrega(
     ana: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
