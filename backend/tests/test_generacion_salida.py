@@ -287,11 +287,20 @@ def _csv_limpio(
     delimitador: str,
     columnas_sesion: list[str],
     limpias: pl.DataFrame,
+    fila_cabecera: int = 1,
 ) -> bytes:
     origen = carpeta / "origen.csv"
     origen.write_bytes(contenido)
     destino = carpeta / "destino.csv"
-    salida.escribir_csv_limpio(origen, codificacion, delimitador, columnas_sesion, limpias, destino)
+    salida.escribir_csv_limpio(
+        origen,
+        codificacion,
+        delimitador,
+        columnas_sesion,
+        limpias,
+        destino,
+        fila_cabecera=fila_cabecera,
+    )
     assert origen.read_bytes() == contenido  # el original no se toca
     return destino.read_bytes()
 
@@ -399,9 +408,15 @@ def test_csv_limpio_con_lineas_vacias_antes_de_la_cabecera(
     sesion = leer_csv(ruta)
     assert sesion.datos.shape == (1, 2)  # el lector real lo acepta
     resultado = _csv_limpio(
-        tmp_path, original, "utf-8", ",", list(sesion.datos.columns), pl.DataFrame({"B": ["X"]})
+        tmp_path,
+        original,
+        "utf-8",
+        ",",
+        list(sesion.datos.columns),
+        pl.DataFrame({"B": ["X"]}),
+        fila_cabecera=sesion.fila_cabecera,
     )
-    assert resultado == b"A,B\n1,X\n"
+    assert resultado == encabezado + b"A,B\n1,X\n"
     ruta.write_bytes(resultado)
     assert leer_csv(ruta).datos.rows() == [("1", "X")]
 
@@ -426,26 +441,32 @@ def test_csv_limpio_con_lineas_vacias_intermedias_sigue_cuadrando(tmp_path: Path
 
 
 def test_csv_limpio_con_bom_y_lineas_vacias_antes_de_la_cabecera(tmp_path: Path) -> None:
-    """El BOM va primero y después las líneas vacías: se quitan y la marca se conserva."""
+    """El BOM va primero y después las líneas vacías: todo se conserva."""
     original = b"\xef\xbb\xbf\r\n\r\nNOMBRE,CIUDAD\r\n1,  x\r\n"
     resultado = _csv_limpio(
-        tmp_path, original, "utf-8-sig", ",", ["NOMBRE", "CIUDAD"], pl.DataFrame({"CIUDAD": ["X"]})
+        tmp_path,
+        original,
+        "utf-8-sig",
+        ",",
+        ["NOMBRE", "CIUDAD"],
+        pl.DataFrame({"CIUDAD": ["X"]}),
+        fila_cabecera=3,
     )
-    assert resultado == b"\xef\xbb\xbfNOMBRE,CIUDAD\r\n1,X\r\n"
+    assert resultado == b"\xef\xbb\xbf\r\n\r\nNOMBRE,CIUDAD\r\n1,X\r\n"
 
 
 @pytest.mark.parametrize(
     ("original", "esperado"),
     [
-        (b"\r\n\nA,B\nx, y \n", b"A,B\nx,Y\n"),
-        (b"\n\r\nA,B\r\nx, y \r\n", b"A,B\r\nx,Y\r\n"),
+        (b"\r\n\nA,B\nx, y \n", b"\r\n\nA,B\nx,Y\n"),
+        (b"\n\r\nA,B\r\nx, y \r\n", b"\n\r\nA,B\r\nx,Y\r\n"),
     ],
 )
 def test_csv_limpio_el_final_de_linea_es_el_de_la_primera_linea_con_datos(
     tmp_path: Path, original: bytes, esperado: bytes
 ) -> None:
     resultado = _csv_limpio(
-        tmp_path, original, "utf-8", ",", ["A", "B"], pl.DataFrame({"B": ["Y"]})
+        tmp_path, original, "utf-8", ",", ["A", "B"], pl.DataFrame({"B": ["Y"]}), fila_cabecera=3
     )
     assert resultado == esperado
 
@@ -723,3 +744,43 @@ def test_el_libro_de_rust_lo_abre_openpyxl_para_reglas(tmp_path: Path) -> None:
     salida.escribir_xlsx(_caso_grupo(), ruta, columna_grupo="GRUPO")
     openpyxl.load_workbook(ruta).save(tmp_path / "copia.xlsx")
     assert (tmp_path / "copia.xlsx").exists()
+
+
+@pytest.mark.parametrize("salto", ["\r\n", "\n"])
+@pytest.mark.parametrize("codificacion", ["utf-8", "utf-8-sig", "cp1252", "utf-16"])
+def test_csv_limpio_deja_igual_lo_de_encima(tmp_path: Path, codificacion: str, salto: str) -> None:
+    """Título, línea vacía y una celda con un salto dentro: los mismos bytes."""
+    encima = f'PADRÓN; 2026{salto}{salto}"Corte:{salto}enero";"=1+1"{salto}  {salto}'
+    tabla = f"CLAVE;NOMBRE;CIUDAD;{salto}1; josé ;León;{salto}2;ana;Mérida;{salto}"
+    origen, destino = tmp_path / "a.csv", tmp_path / "b.csv"
+    origen.write_bytes((encima + tabla).encode(codificacion))
+    leido = leer_csv(origen)
+    assert leido.fila_cabecera == 5
+    salida.escribir_csv_limpio(
+        origen,
+        codificacion,
+        ";",
+        leido.datos.columns,
+        pl.DataFrame({"NOMBRE": ["JOSÉ", "ANA"]}),
+        destino,
+        fila_cabecera=5,
+    )
+    esperado = encima + tabla.replace(" josé ", "JOSÉ").replace("ana", "ANA")
+    assert destino.read_bytes() == esperado.encode(codificacion)
+
+
+def test_csv_limpio_con_los_nombres_en_otra_fila_no_escribe(tmp_path: Path) -> None:
+    origen, destino = tmp_path / "a.csv", tmp_path / "b.csv"
+    origen.write_text("PADRÓN\n\nA,B,C\n1,x,y\n", encoding="utf-8")
+    for fila in (1, 2, 4, 9):
+        with pytest.raises((ConfiguracionInvalida, ArchivoCorrupto)):
+            salida.escribir_csv_limpio(
+                origen,
+                "utf-8",
+                ",",
+                ["A", "B", "C"],
+                pl.DataFrame({"B": ["X"]}),
+                destino,
+                fila_cabecera=fila,
+            )
+        assert not destino.exists()

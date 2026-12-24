@@ -409,3 +409,14 @@ def test_separar(cliente: TestClient, tmp_path: Path) -> None:
         assert not arriba or all(d[0][0] == "PADRÓN 2026" for d in datos)
         rangos = [str(v.sqref) for v in libros[0]["Datos"].data_validations.dataValidation]
         assert rangos == [f"C{2 + arriba}:C{3 + arriba}"]
+
+
+def test_limpiar_un_csv(cliente: TestClient, sesion: str, tmp_path: Path) -> None:
+    ruta = tmp_path / "a.csv"
+    ruta.write_bytes("PADRÓN\r\n\r\nCLAVE,NOMBRE,CP\r\nA1, ana  paz ,1\r\n".encode("cp1252"))
+    subir(cliente, sesion, ruta)
+    base = f"/api/sesion/{sesion}/limpieza"
+    respuesta = cliente.post(base, json={"columnas": [{"nombre": "NOMBRE"}]})
+    assert respuesta.status_code == 202, respuesta.text
+    contenido = descargar_hecho(cliente, sesion, base, respuesta.json()["id_tarea"])
+    assert contenido.decode("cp1252") == "PADRÓN\r\n\r\nCLAVE,NOMBRE,CP\r\nA1,ana paz,1\r\n"

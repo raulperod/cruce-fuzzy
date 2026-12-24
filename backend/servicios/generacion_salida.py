@@ -26,7 +26,7 @@ import xlsxwriter
 
 from errores import ArchivoCorrupto, ColumnaInexistente, ConfiguracionInvalida, DemasiadasFilas
 from servicios.cruce_fuzzy import ESTADO_CRUZADO, ESTADO_SIN_CRUCE
-from servicios.lectura_archivos import sanear_cabeceras
+from servicios.lectura_archivos import BYTES_MUESTRA, filas_de_csv, sanear_cabeceras
 
 try:  # el escritor de Rust (backend/rust/cruce_xlsx); sin él se escribe con xlsxwriter
     import cruce_xlsx as _modulo_rust
@@ -254,17 +254,19 @@ def escribir_csv_limpio(
     columnas_sesion: list[str],
     limpias: pl.DataFrame,
     destino: Path,
+    *,
+    fila_cabecera: int = 1,
 ) -> None:
     """Reescribe el CSV original con las columnas limpias.
 
     Se vuelve a leer el archivo **todo como texto y sin cabecera** para que lo que
     no se limpia salga tal cual (ceros a la izquierda incluidos), y se sustituyen
     por posición las columnas de ``limpias``. Se conservan la codificación, el
-    delimitador y la marca de orden de bytes (BOM) de UTF-8. Lo que **sí se
-    normaliza** al reescribir: las líneas vacías antes de la cabecera se quitan
-    (el lector también las salta); las vacías intermedias salen como una fila de
+    delimitador, la marca de orden de bytes (BOM) de UTF-8 y, byte a byte, lo que
+    haya encima de la fila de los nombres (``fila_cabecera``). Lo que **sí se
+    normaliza** en la tabla: las líneas vacías salen como una fila de
     campos vacíos (el lector también las cuenta como fila); el final de línea es
-    uno solo para todo el archivo (CRLF o LF, el de su primera línea) y siempre
+    uno solo (CRLF o LF, el de la fila de los nombres) y siempre
     hay salto al final; y las comillas sólo aparecen donde hacen falta. Antes de
     escribir se comprueba que las cabeceras saneadas y el número de filas
     coinciden con los de la sesión.
@@ -273,19 +275,24 @@ def escribir_csv_limpio(
     tenia_bom = contenido.startswith(codecs.BOM_UTF8)
     if tenia_bom:
         contenido = contenido[len(codecs.BOM_UTF8) :]
+    encima, encima_texto = b"", ""
     es_utf8 = codificacion.lower().replace("_", "-") in ("utf-8", "utf-8-sig", "utf8")
     try:
         if es_utf8:
             # UTF-8 se valida por trozos y polars lee los bytes tal cual: no hace
             # falta una copia decodificada del archivo entero ni volver a codificarla.
             _comprobar_utf8(contenido)
-            contenido = contenido.lstrip(b"\r\n")
+            principio = contenido[:BYTES_MUESTRA].decode("utf-8", errors="replace")
+            corte = _donde_empieza(principio, delimitador, fila_cabecera)
+            encima = principio[:corte].encode()
+            contenido = contenido[len(encima) :]
             final_linea = _final_de_linea(contenido)
             entrada = contenido
         else:
             texto = contenido.decode(codificacion)
             del contenido
-            texto = texto.lstrip("\r\n")
+            corte = _donde_empieza(texto[:BYTES_MUESTRA], delimitador, fila_cabecera)
+            encima_texto, texto = texto[:corte], texto[corte:]
             final_linea = "\r\n" if "\r\n" in texto[: texto.find("\n") + 1] else "\n"
             entrada = texto.encode("utf-8")
             del texto
@@ -295,8 +302,6 @@ def escribir_csv_limpio(
             "Vuelva a subirlo o guárdelo en UTF-8."
         ) from error
 
-    # Como el lector: las líneas vacías que preceden a la cabecera se saltan (con
-    # has_header=False no se saltarían y la fila 0 sería una fila vacía).
     try:
         crudo = pl.read_csv(
             io.BytesIO(entrada),
@@ -314,7 +319,13 @@ def escribir_csv_limpio(
     contenido = b""
 
     cabecera = [valor or "" for valor in crudo.row(0)]
-    if crudo.height - 1 != limpias.height or sanear_cabeceras(cabecera)[0] != columnas_sesion:
+    # El lector deja fuera las columnas del final sin nombre ni datos: salen como venían.
+    propias = len(columnas_sesion)
+    if (
+        crudo.height - 1 != limpias.height
+        or sanear_cabeceras(cabecera)[0][:propias] != columnas_sesion
+        or any(cabecera[propias:])
+    ):
         raise ConfiguracionInvalida(
             "El archivo ya no coincide con el que se revisó (cambió el número de filas "
             "o las columnas), así que no se escribió nada. Vuelva a subirlo."
@@ -324,7 +335,7 @@ def escribir_csv_limpio(
     columnas = []
     for posicion, nombre_crudo in enumerate(crudo.columns):
         valores = crudo[nombre_crudo]
-        nombre = columnas_sesion[posicion]
+        nombre = columnas_sesion[posicion] if posicion < propias else ""
         if nombre in seguras.columns:
             # Sólo se escapa lo que la limpieza cambió: lo que ya venía empezando
             # por «=», «+» o «-» no lo introdujimos nosotros, y escaparlo cambiaría
@@ -343,7 +354,7 @@ def escribir_csv_limpio(
     if es_utf8:
         # Directo al archivo: ni el texto de salida ni su versión en bytes en memoria.
         with destino.open("wb") as salida:
-            salida.write(marca)
+            salida.write(marca + encima)
             marco.write_csv(
                 salida, separator=delimitador, include_header=False, line_terminator=final_linea
             )
@@ -353,7 +364,7 @@ def escribir_csv_limpio(
     )
     del marco
     try:
-        octetos = escrito.encode(codificacion)
+        octetos = (encima_texto + escrito).encode(codificacion)
     except UnicodeEncodeError as error:
         raise ConfiguracionInvalida(
             f"Algún carácter del resultado no se puede guardar en la codificación del "
@@ -361,6 +372,19 @@ def escribir_csv_limpio(
             "subirlo."
         ) from error
     destino.write_bytes(marca + octetos)
+
+
+def _donde_empieza(texto: str, delimitador: str, fila: int) -> int:
+    """En qué carácter empieza esa fila, con las filas como las cuenta el lector."""
+    if fila == 1:
+        return 0
+    _, inicios = filas_de_csv(texto, delimitador, fila)
+    if len(inicios) < fila:
+        raise ConfiguracionInvalida(
+            "El archivo ya no coincide con el que se revisó (no tiene la fila de los nombres "
+            "de las columnas), así que no se escribió nada. Vuelva a subirlo."
+        )
+    return inicios[fila - 1]
 
 
 def _comprobar_utf8(contenido: bytes, trozo: int = 1 << 20) -> None:

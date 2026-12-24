@@ -20,7 +20,7 @@ import io
 import re
 import zipfile
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -47,7 +47,7 @@ _FIRMA_ZIP = b"PK\x03\x04"  # xlsx (es un zip)
 _FIRMA_OLE2 = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"  # xls (formato antiguo)
 _CODIFICACIONES = ("utf-8", "cp1252", "latin-1")
 _DELIMITADORES = (",", ";", "\t", "|")
-_BYTES_MUESTRA = 256 * 1024
+BYTES_MUESTRA = 256 * 1024
 
 
 @dataclass(frozen=True)
@@ -290,15 +290,30 @@ def proponer_cabecera(filas: list[list[str | None]]) -> int:
     if ancho < 3 or llenas[primera] > ancho / 2:
         return primera + 1
     completa = next(i for i in range(primera + 1, len(filas)) if llenas[i] >= 0.8 * ancho)
-    nombres = [valor.strip() for valor in filas[completa] if valor is not None]
-    if (
-        completa < ajustes.max_filas_cabecera
+    return (completa if _parecen_nombres(filas, completa) else primera) + 1
+
+
+def _parecen_nombres(filas: list[list[str | None]], indice: int) -> bool:
+    nombres = [valor.strip() for valor in filas[indice] if valor is not None]
+    return (
+        indice < ajustes.max_filas_cabecera
         and len(set(nombres)) == len(nombres)
         and not any(_PARECE_NUMERO_O_FECHA.fullmatch(nombre) for nombre in nombres)
-        and any(llenas[completa + 1 :])
-    ):
-        return completa + 1
-    return primera + 1
+        and any(valor is not None for fila in filas[indice + 1 :] for valor in fila)
+    )
+
+
+def _otra_cabecera(filas: list[list[str | None]], fila: int) -> int | None:
+    """La fila de los nombres si la propuesta tiene menos campos que la tabla y el lector
+    no la acepta. Sólo si la propuesta parece un título: con la mitad de las celdas o
+    menos, o con una fila vacía debajo."""
+    llenas = [sum(valor is not None for valor in valores) for valores in filas]
+    ancho = max(llenas[fila:], default=0)
+    completa = next((i for i in range(fila, len(filas)) if llenas[i] >= 0.8 * ancho), None)
+    if completa is None or not _parecen_nombres(filas, completa):
+        return None
+    es_titulo = llenas[fila - 1] <= ancho / 2 or not all(llenas[fila:completa])
+    return completa + 1 if es_titulo else None
 
 
 def _comprobar_fila_pedida(filas: list[list[str | None]], fila: int) -> None:
@@ -377,14 +392,14 @@ def leer_csv(
 ) -> ResultadoLectura:
     """Lee un CSV detectando codificación y delimitador si no se indican."""
     with ruta.open("rb") as fichero:
-        muestra = fichero.read(_BYTES_MUESTRA)
+        muestra = fichero.read(BYTES_MUESTRA)
     if not muestra.strip():
         raise ArchivoVacio("El archivo está vacío o sólo contiene espacios.")
 
     codificacion = codificacion or detectar_codificacion(muestra)
     texto_muestra = muestra.decode(codificacion, errors="replace")
     delimitador = delimitador or detectar_delimitador(texto_muestra)
-    entero = len(muestra) < _BYTES_MUESTRA
+    entero = len(muestra) < BYTES_MUESTRA
     filas, inicios = filas_de_csv(
         texto_muestra, delimitador, ajustes.max_filas_cabecera + _FILAS_DE_MARGEN, entero
     )
@@ -414,6 +429,10 @@ def leer_csv(
     try:
         marco = pl.read_csv(origen, **opciones)
     except pl.exceptions.ComputeError as error:
+        otra = _otra_cabecera(filas, fila) if fila_cabecera is None else None
+        if otra is not None:
+            leido = leer_csv(ruta, codificacion, delimitador, otra)
+            return replace(leido, avisos=_avisos_por_fila(otra, None) + leido.avisos)
         raise ArchivoCorrupto(
             "No se pudo interpretar el archivo CSV. Es posible que el delimitador "
             f"detectado ('{delimitador}') no sea el correcto o que alguna fila "
@@ -584,7 +603,7 @@ def _comprobar_cabecera_csv(texto_muestra: str, delimitador: str, entera: bool) 
     if not entera and not leido.endswith(("\n", "\r")):
         raise DemasiadasColumnas(
             "La primera fila del archivo (la de los nombres de las columnas) ocupa más de "
-            f"{_BYTES_MUESTRA // 1024} KB: tiene demasiadas columnas o no es una cabecera. "
+            f"{BYTES_MUESTRA // 1024} KB: tiene demasiadas columnas o no es una cabecera. "
             "Compruebe que el archivo es el correcto y quite las columnas que no necesite."
         )
     _comprobar_columnas(len(cabecera))
@@ -744,9 +763,9 @@ def primeras_filas(ruta: Path, hoja: str | None, cuantas: int) -> list[list[str 
     """Las primeras filas tal como están, desde la 1 y también las vacías, como texto."""
     if detectar_formato(ruta) == FORMATO_CSV:
         with ruta.open("rb") as fichero:
-            muestra = fichero.read(_BYTES_MUESTRA)
+            muestra = fichero.read(BYTES_MUESTRA)
         texto = muestra.decode(detectar_codificacion(muestra), errors="replace")
-        entero = len(muestra) < _BYTES_MUESTRA
+        entero = len(muestra) < BYTES_MUESTRA
         return filas_de_csv(texto, detectar_delimitador(texto), cuantas, entero)[0]
     libro = _abrir_libro(ruta)
     try:

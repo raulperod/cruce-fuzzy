@@ -401,10 +401,10 @@ def test_cabecera_que_termina_justo_al_final_de_la_muestra_se_lee(carpeta: Path)
     """La primera fila termina en el último byte de la muestra y el archivo sigue: cabe."""
     nombres = [f"columna_larga_{numero:06d}" for numero in range(12_000)]
     cabecera = ",".join(nombres)
-    relleno = lectura._BYTES_MUESTRA - 1 - len(cabecera)
+    relleno = lectura.BYTES_MUESTRA - 1 - len(cabecera)
     nombres[-1] += "x" * relleno
     linea = (",".join(nombres) + "\n").encode()
-    assert len(linea) == lectura._BYTES_MUESTRA
+    assert len(linea) == lectura.BYTES_MUESTRA
     ruta = carpeta / "a.csv"
     ruta.write_bytes(linea + b",".join([b"1"] * 12_000) + b"\n")
     resultado = lectura.leer_archivo(ruta)
@@ -725,3 +725,33 @@ def test_primeras_filas(tmp_path: Path, extension: str) -> None:
     filas = lectura.primeras_filas(ruta, None, 4)
     assert filas[0] == [None] * len(filas[0])
     assert [fila[0] for fila in filas] == [None, "TÍTULO", "ID", "1"]
+
+
+@pytest.mark.parametrize(
+    ("contenido", "fila", "columnas"),
+    [
+        ("PADRÓN\n\nCLAVE,CIUDAD\nA1,Norte\n", 3, ["CLAVE", "CIUDAD"]),
+        ("PADRÓN\nCLAVE,CIUDAD\nA1,Norte\n", 2, ["CLAVE", "CIUDAD"]),
+        ("PADRÓN, 2026\n\nA,B,C\n1,x,y\n", 3, ["A", "B", "C"]),
+    ],
+)
+def test_csv_que_no_se_puede_leer_desde_el_titulo(
+    tmp_path: Path, contenido: str, fila: int, columnas: list[str]
+) -> None:
+    """Con menos campos que la tabla, el título no puede ser la cabecera: la subida se
+    rechazaba y no había forma de elegir otra fila."""
+    ruta = tmp_path / "a.csv"
+    ruta.write_text(contenido, encoding="utf-8")
+    leido = lectura.leer_csv(ruta)
+    assert (leido.fila_cabecera, leido.datos.columns) == (fila, columnas)
+    assert leido.avisos[0].startswith(f"Los nombres de las columnas se tomaron de la fila {fila}.")
+
+
+@pytest.mark.parametrize(
+    "contenido", ["A,B\nAna,León,x\nEva,Sur,y\n", "PADRÓN\n\n1,2\n3,4\n", "A,B\n1,2\n1,2,3\n"]
+)
+def test_csv_con_una_fila_de_mas_campos_se_sigue_rechazando(tmp_path: Path, contenido: str) -> None:
+    ruta = tmp_path / "a.csv"
+    ruta.write_text(contenido, encoding="utf-8")
+    with pytest.raises(ArchivoCorrupto):
+        lectura.leer_csv(ruta)
