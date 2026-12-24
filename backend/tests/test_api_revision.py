@@ -408,3 +408,25 @@ def test_la_busqueda_no_va_a_los_registros(
     with caplog.at_level("DEBUG"):
         pedir(cliente, url, 0, busqueda="zutano")
     assert "zutano" not in caplog.text
+
+
+@pytest.mark.parametrize("campo", ["desplazamiento", "fila"])
+def test_una_posicion_desmesurada_se_rechaza(
+    cliente: TestClient, tmp_path: Path, campo: str
+) -> None:
+    """No cabe en el entero de la tabla: daba un error interno."""
+    _, url = con_cruce(cliente, tmp_path)
+    respuesta = cliente.post(f"{url}/vista_previa", json={"columnas_a": ["NOMBRE"], campo: 2**63})
+    assert respuesta.status_code == 422
+
+
+def test_todas_las_vistas_por_paginas_tienen_tope() -> None:
+    """También las de una pantalla nueva: se buscan en la aplicación, no en una lista."""
+    esquemas = app.openapi()["components"]["schemas"]
+    con_paginas = {
+        nombre: esquema["properties"]["desplazamiento"]
+        for nombre, esquema in esquemas.items()
+        if esquema.get("properties", {}).get("desplazamiento", {}).get("type") == "integer"
+    }
+    assert len(con_paginas) >= 5
+    assert [nombre for nombre, campo in con_paginas.items() if "maximum" not in campo] == []

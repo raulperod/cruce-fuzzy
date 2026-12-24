@@ -12,6 +12,7 @@ import Alerta from "./Alerta";
 import Boton from "./Boton";
 import Etiqueta from "./Etiqueta";
 import { REVISIONES } from "./TablaVistaPrevia";
+import { useClicFuera } from "./useClicFuera";
 
 interface Props {
   sesion: string;
@@ -27,6 +28,8 @@ interface Props {
   exactas?: { a: string; b: string };
   /** Se abrió desde otra fila, a la que se vuelve al acabar. */
   vieneDeOtra: boolean;
+  /** Ya se está buscando la siguiente: de ésta no se pide ni se decide nada más. */
+  pasando: boolean;
   decisiones: Decision[];
   /** Aplica la decisión (nulo: deshacer) y devuelve el motivo si no se pudo. */
   onDecidir: (decision: Decision | null) => Promise<string | null>;
@@ -54,6 +57,7 @@ export default function PanelRevision(props: Props) {
   const cerrar = () => {
     if (!aplicando) onCerrar();
   };
+  const clicFuera = useClicFuera(cerrar);
   const dialogo = useRef<HTMLDialogElement>(null);
   const idTitulo = useId();
   const abierto = detalle !== null;
@@ -74,9 +78,7 @@ export default function PanelRevision(props: Props) {
         evento.preventDefault();
         cerrar();
       }}
-      onClick={(evento) => {
-        if (evento.target === dialogo.current) cerrar();
-      }}
+      {...clicFuera}
       className="dialogo m-auto max-h-[calc(100dvh-1.5rem)] w-[min(44rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl bg-elevada p-0 text-tinta shadow-[0_0_0_0.5px_rgb(0_0_0/0.1),0_24px_60px_rgb(0_0_0/0.28)]"
     >
       {/* Otra fila, otro contenido: la búsqueda y los avisos de la anterior no se arrastran. */}
@@ -104,6 +106,7 @@ function Contenido({
   comparadas,
   exactas,
   vieneDeOtra,
+  pasando,
   decisiones,
   onDecidir,
   onRevisarOtra,
@@ -145,6 +148,7 @@ function Contenido({
   }, [escrito]);
 
   useEffect(() => {
+    if (pasando) return;
     let vigente = true;
     api
       .candidatos(sesion, tarea, {
@@ -170,7 +174,7 @@ function Contenido({
     return () => {
       vigente = false;
     };
-  }, [sesion, tarea, indiceA, busqueda, mas, columnasA, columnasB, decisiones]);
+  }, [sesion, tarea, indiceA, busqueda, mas, columnasA, columnasB, decisiones, pasando]);
 
   async function esperando(hacer: () => Promise<string | null>) {
     onAplicando(true);
@@ -184,7 +188,7 @@ function Contenido({
   const decidir = (decision: Decision | null) => esperando(() => onDecidir(decision));
 
   const revision = detalle.revision ? REVISIONES[detalle.revision] : undefined;
-  const ocupado = aplicando || !datos;
+  const ocupado = aplicando || pasando || !datos;
 
   return (
     <div className="flex flex-col gap-4 p-5">
@@ -281,7 +285,7 @@ function Contenido({
                 )}
               </>
             )}
-            <Boton tono="sutil" disabled={aplicando} onClick={onSaltar}>
+            <Boton tono="sutil" disabled={aplicando || pasando} onClick={onSaltar}>
               {vieneDeOtra ? "Volver a la otra fila" : "Siguiente sin revisar"}
             </Boton>
           </div>

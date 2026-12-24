@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, StrictInt
 
 from config import ajustes
+from modelos.comunes import Posicion
 from modelos.cruce import Algoritmo, OpcionesNormalizacionEntrada
 
 NombreColumna = Annotated[str, Field(min_length=1, max_length=300)]
@@ -55,7 +56,7 @@ class ResumenDuplicados(BaseModel):
 class SolicitudVistaPreviaDuplicados(BaseModel):
     filtro: Literal["todos", "revisar"] = "todos"
     limite: int = Field(default=50, ge=1, le=200)
-    desplazamiento: int = Field(default=0, ge=0)
+    desplazamiento: Posicion = 0
 
 
 class SolicitudSalidaDuplicados(BaseModel):

@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from modelos.comunes import Posicion
+
 
 class SolicitudOrden(BaseModel):
     """Las ranuras de los archivos, en el orden en que se unirán."""
@@ -64,7 +66,7 @@ class ResumenUnion(BaseModel):
 
 class SolicitudVistaPreviaUnion(BaseModel):
     limite: int = Field(default=50, ge=1, le=200)
-    desplazamiento: int = Field(default=0, ge=0)
+    desplazamiento: Posicion = 0
 
 
 class SolicitudSalidaUnion(BaseModel):

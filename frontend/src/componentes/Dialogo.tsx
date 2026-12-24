@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useId, useRef } from "react";
 
 import Boton from "./Boton";
+import { useClicFuera } from "./useClicFuera";
 
 interface Props {
   abierto: boolean;
@@ -68,6 +69,10 @@ export default function Dialogo({
   // cancelar deja de esperar y no borra nada.
   const alternativaOcupada = Boolean(alternativa?.cargando && !alternativa.cancelable);
   const ocupado = cargando || alternativaOcupada;
+  // Un clic fuera de la tarjeta (en el velo) equivale a cancelar.
+  const clicFuera = useClicFuera(() => {
+    if (!ocupado) onCancelar();
+  });
 
   return (
     <dialog
@@ -80,10 +85,7 @@ export default function Dialogo({
         evento.preventDefault();
         if (!ocupado) onCancelar();
       }}
-      onClick={(evento) => {
-        // Un clic fuera de la tarjeta (en el velo) equivale a cancelar.
-        if (evento.target === dialogo.current && !ocupado) onCancelar();
-      }}
+      {...clicFuera}
       className="dialogo m-auto w-[min(22rem,calc(100vw-2rem))] rounded-2xl bg-elevada p-0 text-tinta shadow-[0_0_0_0.5px_rgb(0_0_0/0.1),0_24px_60px_rgb(0_0_0/0.28)]"
     >
       {abierto && (

@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from modelos.comunes import Posicion
 from modelos.consolidacion import OpcionesClaveEntrada
 
 NombreColumna = Annotated[str, Field(min_length=1, max_length=300)]
@@ -71,4 +72,4 @@ class SolicitudVistaPreviaComparacion(BaseModel):
     # Sólo filtra la vista de cambios: el nombre de la columna en la nueva.
     columna: NombreColumna | None = None
     limite: int = Field(default=50, ge=1, le=200)
-    desplazamiento: int = Field(default=0, ge=0)
+    desplazamiento: Posicion = 0

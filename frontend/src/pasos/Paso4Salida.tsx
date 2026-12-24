@@ -198,8 +198,9 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
       vista.reemplazar(enLista(fila), datos);
       setConteos(datos.conteos);
       despachar({ tipo: "decisiones", valor: nuevas });
+      // Antes de seguir: si no se pudieran cargar más filas, se queda en ésta, ya decidida.
+      setRevisando({ ...actual, detalle: datos.detalles[0] });
       if (decision) seguir(actual);
-      else setRevisando({ ...actual, detalle: datos.detalles[0] });
       return null;
     } catch (error) {
       return error instanceof ErrorApi ? error.message : "No se pudo aplicar la decisión.";
@@ -420,6 +421,7 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
               : "Una fila de fuera de esta lista"
           }
           vieneDeOtra={revisando?.origen !== undefined}
+          pasando={buscandoDesde !== null}
           columnasA={salidaA}
           columnasB={salidaB}
           comparadas={{ a: estado.columnas.a ?? "", b: estado.columnas.b ?? "" }}

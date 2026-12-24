@@ -7,6 +7,7 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, Field, SkipValidation, model_validator
 
 from modelos.archivos import InfoArchivo
+from modelos.comunes import Posicion
 from modelos.reglas import OpcionesReglas, validar_opciones_reglas
 
 FiltroTipo = Literal["TODOS", "RELLENO", "MODIFICACION", "BORRADO", "CONFLICTO"]
@@ -107,7 +108,7 @@ class SolicitudPagina(BaseModel):
     tipo: FiltroTipo = "TODOS"
     columna: str | None = None
     limite: int = Field(default=50, ge=1, le=500)
-    desplazamiento: int = Field(default=0, ge=0)
+    desplazamiento: Posicion = 0
 
 
 class PaginaCambios(BaseModel):

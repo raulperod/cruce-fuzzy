@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from modelos.comunes import Posicion
 from servicios.cruce_fuzzy import MotivoSinCruce
 from servicios.revision_cruce import AccionDecision
 
@@ -15,10 +16,10 @@ FiltroEstado = Literal["TODOS", "CRUZADO", "SIN_CRUCE", "DUDOSO", "REVISADO"]
 class DecisionEntrada(BaseModel):
     """Lo que una persona decidió sobre una fila de A."""
 
-    indice_a: int = Field(ge=0)
+    indice_a: Posicion
     accion: AccionDecision
     # La fila de B elegida; sólo con «usar».
-    indice_b: int | None = Field(default=None, ge=0)
+    indice_b: Posicion | None = None
 
 
 class ConDecisiones(BaseModel):
@@ -39,10 +40,10 @@ class SolicitudVistaPrevia(SeleccionColumnas, ConDecisiones):
 
     estado: FiltroEstado = "TODOS"
     limite: int = Field(default=20, ge=1, le=200)
-    desplazamiento: int = Field(default=0, ge=0)
+    desplazamiento: Posicion = 0
     # Sólo esta fila de A, sin mirar el filtro: tras decidir se cambia en su sitio, sin
     # volver a pedir la lista.
-    fila: int | None = Field(default=None, ge=0)
+    fila: Posicion | None = None
 
 
 class DetalleFilaPrevia(BaseModel):
@@ -100,7 +101,7 @@ class RespuestaSalida(BaseModel):
 class SolicitudCandidatos(SeleccionColumnas, ConDecisiones):
     """Con qué filas de B se podría emparejar una de A."""
 
-    indice_a: int = Field(ge=0)
+    indice_a: Posicion
     # Sin ella, las más parecidas; con ella, las que contienen todas sus palabras.
     busqueda: str | None = Field(default=None, min_length=2, max_length=200)
     # Cuántas; sin decirlo, 5 y, buscando, 20. Más, para llegar a todos los homónimos.
