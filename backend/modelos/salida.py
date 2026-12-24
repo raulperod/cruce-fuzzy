@@ -95,3 +95,33 @@ class RespuestaSalida(BaseModel):
     bytes: int
     filas: int
     segundos: float
+
+
+class SolicitudCandidatos(SeleccionColumnas, ConDecisiones):
+    """Con qué filas de B se podría emparejar una de A."""
+
+    indice_a: int = Field(ge=0)
+    # Sin ella, las más parecidas; con ella, las que contienen todas sus palabras.
+    busqueda: str | None = Field(default=None, min_length=2, max_length=200)
+
+
+class CandidatoSalida(BaseModel):
+    indice_b: int
+    valor: str
+    puntuacion: int
+    # Sus columnas elegidas para el resultado, en el orden pedido.
+    celdas: list[str | None]
+    # Con columna exacta, su dato y si es el de la fila de A.
+    exacto: str | None = None
+    situacion_exacta: Literal["igual", "distinto", "sin_dato"] | None = None
+    # El valor de otra fila de A que ya la tiene de pareja.
+    usada_por: str | None = None
+
+
+class RespuestaCandidatos(BaseModel):
+    valor_a: str
+    exacto_a: str | None = None
+    celdas_a: list[str | None]
+    actual: CandidatoSalida | None = None
+    candidatos: list[CandidatoSalida]
+    hay_mas: bool

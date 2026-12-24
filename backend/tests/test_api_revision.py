@@ -238,3 +238,129 @@ def test_una_columna_propia_revision_no_choca(cliente: TestClient, tmp_path: Pat
     assert lineas(descargar(cliente, url, sesion, **propia))[0].startswith("NOMBRE,REVISION,")
     con = lineas(descargar(cliente, url, sesion, decisiones=[QUITAR_MARTA], **propia))
     assert con[0].startswith("NOMBRE,A_REVISION,") and con[0].endswith(",REVISION")
+
+
+# --- Candidatos -------------------------------------------------------------
+
+HOMONIMOS_A = [["NOMBRE", "NACIMIENTO"], ["Ana Ruiz", "05/05/1985"], ["Eva Paz", "S/D"]]
+HOMONIMOS_B = [
+    ["NOMBRE", "FECHA", "CLAVE"],
+    ["ANA RUIZ", "1990-01-01", "1"],
+    ["ANA RUIZ", "", "2"],
+    ["ANA RUIZ", "1985-05-05", "3"],
+    ["EVA PAZ", "1970-01-01", "4"],
+    *[[f"PERSONA {numero:02d}", "2000-01-01", "x"] for numero in range(25)],
+]
+
+
+def con_homonimos(cliente: TestClient, tmp_path: Path, **extra: Any) -> str:
+    sesion = crear_sesion(cliente)
+    subir(cliente, sesion, "a", escribir_csv(tmp_path / "a.csv", HOMONIMOS_A))
+    subir(cliente, sesion, "b", escribir_csv(tmp_path / "b.csv", HOMONIMOS_B))
+    exacta = {"columna_exacta_a": "NACIMIENTO", "columna_exacta_b": "FECHA"}
+    tarea = cruzar(cliente, sesion, umbral=85, **(exacta | extra))
+    return f"/api/sesion/{sesion}/cruce/{tarea}"
+
+
+def pedir(cliente: TestClient, url: str, indice_a: int, **cuerpo: Any) -> dict[str, Any]:
+    respuesta = cliente.post(f"{url}/candidatos", json={"indice_a": indice_a} | cuerpo)
+    assert respuesta.status_code == 200, respuesta.text
+    return dict(respuesta.json())
+
+
+def test_candidatos_con_columna_exacta(cliente: TestClient, tmp_path: Path) -> None:
+    url = con_homonimos(cliente, tmp_path)
+    datos = pedir(cliente, url, 0, columnas_a=["NACIMIENTO"], columnas_b=["CLAVE"])
+    assert (datos["valor_a"], datos["exacto_a"]) == ("Ana Ruiz", "05/05/1985")
+    assert datos["celdas_a"] == ["05/05/1985"]
+    assert datos["actual"] == {
+        "indice_b": 2,
+        "valor": "ANA RUIZ",
+        "puntuacion": 100,
+        "celdas": ["3"],
+        "exacto": "1985-05-05",
+        "situacion_exacta": "igual",
+        "usada_por": None,
+    }
+    # La actual no se repite, y son cinco además de ella.
+    assert len(datos["candidatos"]) == 5 and datos["hay_mas"]
+    primeros = [(c["indice_b"], c["situacion_exacta"]) for c in datos["candidatos"][:2]]
+    assert primeros == [(0, "distinto"), (1, "sin_dato")]
+
+
+def test_candidatos_de_una_fila_sin_pareja(cliente: TestClient, tmp_path: Path) -> None:
+    datos = pedir(cliente, con_homonimos(cliente, tmp_path), 1)
+    assert datos["actual"] is None
+    primero = datos["candidatos"][0]
+    assert (primero["indice_b"], primero["puntuacion"]) == (3, 100)
+    assert primero["situacion_exacta"] == "sin_dato"  # la de A no lo tiene
+
+
+def test_candidatos_sin_columna_exacta(cliente: TestClient, tmp_path: Path) -> None:
+    url = con_homonimos(cliente, tmp_path, columna_exacta_a=None, columna_exacta_b=None)
+    datos = pedir(cliente, url, 0)
+    assert datos["exacto_a"] is None
+    assert datos["actual"]["exacto"] is datos["actual"]["situacion_exacta"] is None
+
+
+def test_candidatos_con_busqueda(cliente: TestClient, tmp_path: Path) -> None:
+    url = con_homonimos(cliente, tmp_path)
+    datos = pedir(cliente, url, 0, busqueda="persona")
+    assert len(datos["candidatos"]) == 20 and datos["hay_mas"]
+    datos = pedir(cliente, url, 0, busqueda="paz eva")
+    assert [c["indice_b"] for c in datos["candidatos"]] == [3] and not datos["hay_mas"]
+
+
+def test_candidatos_dice_quien_usa_cada_fila(cliente: TestClient, tmp_path: Path) -> None:
+    _, url = con_cruce(cliente, tmp_path, permitir_multiples=False)
+
+    def de_luis(**cuerpo: Any) -> str | None:
+        candidatos = pedir(cliente, url, 2, busqueda="luis", **cuerpo)["candidatos"]
+        return dict(candidatos[0])["usada_por"]
+
+    assert de_luis() == "Luis Gil"
+    assert de_luis(decisiones=[{"indice_a": 1, "accion": "quitar"}]) is None
+
+
+def test_candidatos_sigue_la_pareja_elegida(cliente: TestClient, tmp_path: Path) -> None:
+    _, url = con_cruce(cliente, tmp_path)
+    actual = pedir(cliente, url, 2, decisiones=[DAR_LUIS_A_ROSA])["actual"]
+    assert actual["indice_b"] == 1 and actual["puntuacion"] < 85
+    assert actual["usada_por"] == "Luis Gil"
+
+
+@pytest.mark.parametrize(
+    ("cuerpo", "estado", "codigo"),
+    [
+        ({"indice_a": 4}, 400, "DECISION_NO_VALIDA"),
+        ({"indice_a": 0, "columnas_b": ["NO"]}, 400, "COLUMNA_INEXISTENTE"),
+        ({"indice_a": 0, "busqueda": "a"}, 422, None),
+        ({"indice_a": 0, "busqueda": "a" * 201}, 422, None),
+        ({"indice_a": -1}, 422, None),
+    ],
+)
+def test_candidatos_no_validos(
+    cliente: TestClient, tmp_path: Path, cuerpo: dict[str, Any], estado: int, codigo: str | None
+) -> None:
+    _, url = con_cruce(cliente, tmp_path)
+    respuesta = cliente.post(f"{url}/candidatos", json=cuerpo)
+    assert respuesta.status_code == estado
+    if codigo:
+        assert respuesta.json()["error"]["codigo"] == codigo
+
+
+def test_candidatos_tras_subir_otro_archivo(cliente: TestClient, tmp_path: Path) -> None:
+    sesion, url = con_cruce(cliente, tmp_path)
+    subir(cliente, sesion, "b", escribir_csv(tmp_path / "otro.csv", FILAS_B[:2]))
+    respuesta = cliente.post(f"{url}/candidatos", json={"indice_a": 0})
+    assert respuesta.status_code == 400
+    assert respuesta.json()["error"]["codigo"] == "DECISION_NO_VALIDA"
+
+
+def test_la_busqueda_no_va_a_los_registros(
+    cliente: TestClient, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    _, url = con_cruce(cliente, tmp_path)
+    with caplog.at_level("DEBUG"):
+        pedir(cliente, url, 0, busqueda="zutano")
+    assert "zutano" not in caplog.text

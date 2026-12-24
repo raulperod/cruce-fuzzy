@@ -7,7 +7,7 @@ import contextlib
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import polars as pl
 from fastapi import APIRouter, status
@@ -18,12 +18,15 @@ from config import ajustes
 from errores import ColumnaInexistente, DecisionNoValida, RecursoNoEncontrado
 from modelos.cruce import Progreso, RespuestaLanzamientoTarea
 from modelos.salida import (
+    CandidatoSalida,
     ConteosCruce,
     DecisionEntrada,
     DetalleFilaPrevia,
+    RespuestaCandidatos,
     RespuestaSalida,
     RespuestaVistaPrevia,
     SeleccionColumnas,
+    SolicitudCandidatos,
     SolicitudSalida,
     SolicitudVistaPrevia,
 )
@@ -38,6 +41,7 @@ from rutas.generacion import (
 from servicios.cruce_fuzzy import (
     ESTADO_CRUZADO,
     ESTADO_SIN_CRUCE,
+    CandidatosB,
     ExactosLado,
     ResultadoCruce,
     mejores_candidatos,
@@ -51,9 +55,14 @@ from servicios.generacion_salida import (
     escribir,
     filtrar_tabla,
 )
+from servicios.normalizacion import a_texto
 from servicios.peso import peso_descarga
-from servicios.revision_cruce import Decision, aplicar_decisiones
+from servicios.revision_cruce import Decision, aplicar_decisiones, buscar_candidatos
 from servicios.sesiones import Sesion
+
+# Cuántas filas de B se ofrecen al revisar una de A, sin buscar y buscando.
+_CANDIDATOS = 5
+_CANDIDATOS_BUSCANDO = 20
 
 router = APIRouter(prefix="/sesion/{id_sesion}/cruce/{id_tarea}", tags=["salida"])
 router_descargas = APIRouter(prefix="/sesion/{id_sesion}/descargas", tags=["salida"])
@@ -86,6 +95,24 @@ def _leer_columnas(sesion: Sesion, ranura: str, columnas: list[str]) -> pl.DataF
     return pl.read_parquet(sesion.ruta_parquet(ranura), columns=columnas)
 
 
+def _leer_columna(sesion: Sesion, ranura: str, columna: str) -> pl.Series:
+    return pl.read_parquet(sesion.ruta_parquet(ranura), columns=[columna]).to_series()
+
+
+def _comprobar_archivos(sesion: Sesion, resultado: ResultadoCruce) -> None:
+    de_a, de_b = sesion.archivo("a"), sesion.archivo("b")
+    if (
+        de_a.filas != resultado.estadisticas.filas_a
+        or de_b.filas != resultado.estadisticas.filas_b
+        or resultado.columna_a not in de_a.nombres_columnas
+        or resultado.columna_b not in de_b.nombres_columnas
+    ):
+        raise DecisionNoValida(
+            "Los archivos cambiaron después de cruzar y lo que revisó ya no les "
+            "corresponde. Vuelva a cruzar."
+        )
+
+
 def _tabla_revisada(
     sesion: Sesion, resultado: ResultadoCruce, decisiones: list[DecisionEntrada]
 ) -> pl.DataFrame:
@@ -95,26 +122,13 @@ def _tabla_revisada(
     cruce, las filas elegidas serían otras, así que se dice en vez de adivinar.
     """
     if decisiones:
-        de_a, de_b = sesion.archivo("a"), sesion.archivo("b")
-        if (
-            de_a.filas != resultado.estadisticas.filas_a
-            or de_b.filas != resultado.estadisticas.filas_b
-            or resultado.columna_a not in de_a.nombres_columnas
-            or resultado.columna_b not in de_b.nombres_columnas
-        ):
-            raise DecisionNoValida(
-                "Los archivos cambiaron después de cruzar y lo que revisó ya no les "
-                "corresponde. Vuelva a cruzar."
-            )
-
-    def leer(ranura: str, columna: str) -> pl.Series:
-        return pl.read_parquet(sesion.ruta_parquet(ranura), columns=[columna]).to_series()
+        _comprobar_archivos(sesion, resultado)
 
     return aplicar_decisiones(
         resultado.tabla,
         [Decision(d.indice_a, d.accion, d.indice_b) for d in decisiones],
-        lambda: leer("a", resultado.columna_a),
-        lambda: leer("b", resultado.columna_b),
+        lambda: _leer_columna(sesion, "a", resultado.columna_a),
+        lambda: _leer_columna(sesion, "b", resultado.columna_b),
         resultado.config,
     )
 
@@ -150,6 +164,18 @@ def _contar(resultado: ResultadoCruce, revisada: pl.DataFrame) -> ConteosCruce:
         dudosas_revisadas=dudosas.count(),
         revisadas=revisada.get_column("revision").count(),
     )
+
+
+def _b_preparado(sesion: Sesion, resultado: ResultadoCruce) -> CandidatosB:
+    """B listo para buscar en él. Se guarda con el resultado, atado a su archivo: si se
+    vuelve a subir B o se cambia su hoja, la huella cambia y se prepara de nuevo."""
+    huella = huella_parquets(sesion, ("b",))
+    guardado = resultado.candidatos_b
+    if guardado is None or guardado[0] != huella:
+        columna_b = _leer_columna(sesion, "b", resultado.columna_b)
+        guardado = (huella, preparar_candidatos_b(columna_b, resultado.config))
+        resultado.candidatos_b = guardado
+    return guardado[1]
 
 
 def _exactos_de_la_pagina(
@@ -195,17 +221,7 @@ def _detalles_de_filas(
         columna_a = pl.read_parquet(
             sesion.ruta_parquet("a"), columns=[resultado.columna_a]
         ).to_series()
-        # B preparado se guarda con el resultado, atado a su archivo: si se vuelve a
-        # subir B o se cambia su hoja, la huella cambia y se prepara de nuevo.
-        huella = huella_parquets(sesion, ("b",))
-        guardado = resultado.candidatos_b
-        if guardado is None or guardado[0] != huella:
-            columna_b = pl.read_parquet(
-                sesion.ruta_parquet("b"), columns=[resultado.columna_b]
-            ).to_series()
-            guardado = (huella, preparar_candidatos_b(columna_b, resultado.config))
-            resultado.candidatos_b = guardado
-        preparado = guardado[1]
+        preparado = _b_preparado(sesion, resultado)
         mejores = mejores_candidatos(columna_a.gather(indices_a), preparado, resultado.config)
         for indice_a, mejor in zip(indices_a.to_list(), mejores, strict=True):
             if mejor is not None:
@@ -288,14 +304,104 @@ async def vista_previa(
         )
         return RespuestaVistaPrevia(
             columnas=list(marco.columns),
-            filas=[
-                [None if valor is None else str(valor) for valor in fila]
-                for fila in marco.iter_rows()
-            ],
+            filas=_celdas(marco),
             total=filtrada.height,
             detalles=_detalles_de_filas(sesion, resultado, revisada, trozo),
             umbral=resultado.config.umbral,
             conteos=_contar(resultado, revisada),
+        )
+
+    return await asyncio.to_thread(construir)
+
+
+def _celdas(marco: pl.DataFrame) -> list[list[str | None]]:
+    return [[None if v is None else str(v) for v in fila] for fila in marco.iter_rows()]
+
+
+def _situacion_exacta(clave_a: str, clave_b: str) -> Literal["igual", "distinto", "sin_dato"]:
+    if not clave_a or not clave_b:
+        return "sin_dato"
+    return "igual" if clave_a == clave_b else "distinto"
+
+
+@router.post("/candidatos", response_model=RespuestaCandidatos)
+async def candidatos(
+    sesion: SesionActual, id_tarea: str, solicitud: SolicitudCandidatos
+) -> RespuestaCandidatos:
+    """La fila de A, su pareja y las de B que podrían serlo, para decidir a mano.
+
+    Es una consulta, como la vista previa: no se apunta en el registro de actividad, y la
+    búsqueda no se escribe en ninguno.
+    """
+    resultado = resultado_completado(sesion, id_tarea)
+    _validar_columnas(sesion, solicitud)
+
+    def construir() -> RespuestaCandidatos:
+        _comprobar_archivos(sesion, resultado)
+        indice_a = solicitud.indice_a
+        if indice_a >= resultado.tabla.height:
+            raise DecisionNoValida("Esa fila no está en el resultado. Vuelva a cruzar.")
+        revisada = _tabla_revisada(sesion, resultado, solicitud.decisiones)
+        crudos_a = _leer_columna(sesion, "a", resultado.columna_a)
+        valor_a = a_texto(crudos_a.slice(indice_a, 1)).item() or ""
+        preparado = _b_preparado(sesion, resultado)
+        exactos = _exactos_de_la_pagina(sesion, resultado, pl.Series([indice_a], dtype=pl.UInt32))
+
+        propia = revisada.row(indice_a, named=True)
+        actual: int | None = propia["indice_b"]
+        limite = _CANDIDATOS if solicitud.busqueda is None else _CANDIDATOS_BUSCANDO
+        parejas, hay_mas = buscar_candidatos(
+            valor_a,
+            preparado,
+            resultado.config,
+            clave_a=exactos[0].claves[0] if exactos else None,
+            claves_b=exactos[1].claves if exactos else None,
+            busqueda=solicitud.busqueda,
+            # Una más, por si entre ellas está la actual, que va aparte.
+            limite=limite + 1,
+        )
+        otras = [pareja for pareja in parejas if pareja[0] != actual]
+        hay_mas = hay_mas or len(otras) > limite
+        otras = otras[:limite]
+
+        filas = ([(actual, int(propia["puntuacion"]))] if actual is not None else []) + otras
+        indices = [fila for fila, _ in filas]
+        usos = revisada.filter(
+            pl.col("indice_b").is_in(indices) & (pl.col("indice_a") != indice_a)
+        ).unique("indice_b", keep="first", maintain_order=True)
+        quienes = a_texto(crudos_a.gather(usos.get_column("indice_a"))).to_list()
+        usada_por = dict(zip(usos.get_column("indice_b").to_list(), quienes, strict=True))
+
+        def celdas(ranura: str, columnas: list[str], de: list[int]) -> list[list[str | None]]:
+            if not columnas:
+                return [[] for _ in de]
+            return _celdas(_leer_columnas(sesion, ranura, columnas).select(columnas)[de])
+
+        salida = [
+            CandidatoSalida(
+                indice_b=fila,
+                valor=preparado.textos_b[fila] or "",
+                puntuacion=puntuacion,
+                celdas=suyas,
+                exacto=exactos[1].textos[fila] if exactos else None,
+                situacion_exacta=(
+                    _situacion_exacta(exactos[0].claves[0], exactos[1].claves[fila])
+                    if exactos
+                    else None
+                ),
+                usada_por=usada_por.get(fila),
+            )
+            for (fila, puntuacion), suyas in zip(
+                filas, celdas("b", solicitud.columnas_b, indices), strict=True
+            )
+        ]
+        return RespuestaCandidatos(
+            valor_a=valor_a,
+            exacto_a=exactos[0].textos[0] if exactos else None,
+            celdas_a=celdas("a", solicitud.columnas_a, [indice_a])[0],
+            actual=salida[0] if actual is not None else None,
+            candidatos=salida[1:] if actual is not None else salida,
+            hay_mas=hay_mas,
         )
 
     return await asyncio.to_thread(construir)
