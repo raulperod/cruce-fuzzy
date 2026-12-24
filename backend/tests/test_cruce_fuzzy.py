@@ -20,6 +20,7 @@ from servicios.cruce_fuzzy import (
     ejecutar_cruce,
     estimar_segundos,
     mejores_candidatos,
+    prever_comparaciones,
 )
 
 
@@ -497,3 +498,16 @@ def test_sin_exacta_todo_igual(permitir_multiples: bool) -> None:
     con = ejecutar_cruce(a, b, config, exacta_a=pl.Series(["x"] * 5), exacta_b=pl.Series(["X"] * 4))
     assert sin.tabla.equals(con.tabla)
     assert sin.estadisticas.sin_exacta_a == sin.estadisticas.sin_exacta_b == 0
+
+
+def test_prever_comparaciones() -> None:
+    a = [("X", "1"), ("Y", "1"), ("Y", "1"), ("Z", "2"), ("W", None)]
+    b = [("X", "1"), ("Q", "3"), ("R", "2"), ("S", "2")]
+    previstas = prever_comparaciones(
+        pl.Series([nombre for nombre, _ in a]),
+        pl.Series([nombre for nombre, _ in b]),
+        pl.Series([dato for _, dato in a]),
+        pl.Series([dato for _, dato in b]),
+    )
+    # Dato «1»: 2 nombres × 1; dato «2»: 1 × 2. «3» y el vacío no están en los dos.
+    assert previstas == (4, 2)

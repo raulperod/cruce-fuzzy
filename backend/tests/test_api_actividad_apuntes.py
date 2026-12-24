@@ -1312,6 +1312,23 @@ def test_reglas_sin_apunte_no_genera(
     assert list(gestor.obtener(sesion).directorio.glob("resultado_*")) == []
 
 
+def test_un_cruce_rechazado_por_la_exacta_no_se_apunta(ana: TestClient, tmp_path: Path) -> None:
+    sesion = con_dos(ana, tmp_path)
+    antes = len(apuntes())
+    respuesta = ana.post(
+        f"/api/sesion/{sesion}/cruce",
+        json={
+            "columna_a": "NOMBRE",
+            "columna_b": "NOMBRE",
+            "columna_exacta_a": "CLAVE",
+            "columna_exacta_b": "EXPEDIENTE",
+        },
+    )
+    assert respuesta.status_code == 400
+    assert "ningún valor en común" in respuesta.json()["error"]["mensaje"]
+    assert len(apuntes()) == antes
+
+
 def test_trabajo_cancelado(
     ana: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

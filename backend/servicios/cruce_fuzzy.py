@@ -120,6 +120,29 @@ def estimar_segundos(unicos_a: int, unicos_b: int) -> float:
     return unicos_a * unicos_b / COMPARACIONES_POR_SEGUNDO
 
 
+def prever_comparaciones(
+    serie_a: pl.Series, serie_b: pl.Series, exacta_a: pl.Series, exacta_b: pl.Series
+) -> tuple[int, int]:
+    """Las comparaciones de un cruce con columna exacta y cuántos datos hay en común.
+
+    Sobre los textos sin limpiar, que la limpieza sólo puede reducir: es una cota
+    superior, como ``estimar_segundos`` con los únicos en crudo.
+    """
+
+    def textos_por_dato(textos: pl.Series, exacta: pl.Series, nombre: str) -> pl.DataFrame:
+        return (
+            pl.DataFrame({"dato": clave_exacta(exacta), "texto": a_texto(textos)})
+            .filter(pl.col("dato") != "")
+            .group_by("dato")
+            .agg(pl.col("texto").n_unique().cast(pl.Int64).alias(nombre))
+        )
+
+    comunes = textos_por_dato(serie_a, exacta_a, "de_a").join(
+        textos_por_dato(serie_b, exacta_b, "de_b"), on="dato"
+    )
+    return int((comunes["de_a"] * comunes["de_b"]).sum()), comunes.height
+
+
 @dataclass
 class EstadisticasCruce:
     """Cifras del cruce, para el resumen final."""

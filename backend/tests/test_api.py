@@ -1367,3 +1367,137 @@ def test_la_vista_previa_no_prepara_b_en_cada_pagina(
     # Con el B nuevo, el candidato sale del B nuevo, no del guardado.
     assert respuesta.json()["detalles"][0]["candidato"] == "ZACARIAS OTRO NOMBRE"
     assert len(preparados) == 2
+
+
+# --- La columna exacta ---------------------------------------------------------
+
+HOMONIMOS_A = [
+    ["NOMBRE", "NACIMIENTO"],
+    ["Juan Pérez López", "05/03/1980"],
+    ["Juan Pérez López", "01/01/1990"],
+    ["Ana Ruiz", ""],
+]
+HOMONIMOS_B = [
+    ["NOMBRE", "FECHA"],
+    ["JUAN PEREZ LOPEZ", "1990-01-01"],
+    ["JUAN PERES LOPEZ", "1980-03-05"],
+    ["ANA RUIZ", "1975-07-07"],
+]
+EXACTA = {"columna_exacta_a": "NACIMIENTO", "columna_exacta_b": "FECHA"}
+
+
+def con_homonimos(cliente: TestClient, tmp_path: Path) -> str:
+    sesion = crear_sesion(cliente)
+    subir(cliente, sesion, "a", escribir_csv(tmp_path / "ha.csv", HOMONIMOS_A))
+    subir(cliente, sesion, "b", escribir_csv(tmp_path / "hb.csv", HOMONIMOS_B))
+    return sesion
+
+
+def test_cruce_con_columna_exacta(cliente: TestClient, tmp_path: Path) -> None:
+    sesion = con_homonimos(cliente, tmp_path)
+    tarea = cruzar(cliente, sesion, **EXACTA)
+    resumen = cliente.get(f"/api/sesion/{sesion}/cruce/{tarea}/resumen").json()
+    assert resumen["cruzadas"] == 2
+    assert (resumen["sin_exacta_a"], resumen["sin_exacta_b"]) == (1, 0)
+
+    previa = cliente.post(
+        f"/api/sesion/{sesion}/cruce/{tarea}/vista_previa",
+        json={"columnas_a": ["NACIMIENTO"], "columnas_b": ["FECHA"]},
+    ).json()
+    assert [fila[:2] for fila in previa["filas"]] == [
+        ["05/03/1980", "1980-03-05"],
+        ["01/01/1990", "1990-01-01"],
+        [None, None],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("extra", "codigo", "mensaje"),
+    [
+        (
+            {"columna_exacta_a": "NACIMIENTO"},
+            "CONFIGURACION_INVALIDA",
+            "Elija la columna que debe coincidir exacta en los dos archivos, o en ninguno.",
+        ),
+        (
+            {"columna_exacta_a": "NACIMIENTO", "columna_exacta_b": "NOMBRE"},
+            "CONFIGURACION_INVALIDA",
+            "La columna que debe coincidir exacta tiene que ser distinta de la que se compara "
+            "en el Archivo B.",
+        ),
+        (
+            {"columna_a": "NACIMIENTO", "columna_b": "FECHA"}
+            | {"columna_exacta_a": "NOMBRE", "columna_exacta_b": "NOMBRE"},
+            "CONFIGURACION_INVALIDA",
+            "Las columnas «NOMBRE» y «NOMBRE» no tienen ningún valor en común, así que no habría "
+            "ningún cruce. Revise que sean las que quería o quítelas.",
+        ),
+        (
+            {"columna_exacta_a": "NACIMIENTO", "columna_exacta_b": "NO EXISTE"},
+            "COLUMNA_INEXISTENTE",
+            "La columna 'NO EXISTE' no existe en el Archivo B.",
+        ),
+    ],
+)
+def test_columna_exacta_que_no_vale(
+    cliente: TestClient,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    extra: dict[str, str],
+    codigo: str,
+    mensaje: str,
+) -> None:
+    pesos = capturar_pesos(monkeypatch)
+    sesion = crear_sesion(cliente)
+    subir(cliente, sesion, "a", escribir_csv(tmp_path / "ha.csv", HOMONIMOS_A))
+    otros = [HOMONIMOS_B[0], ["LUIS GIL", "1980-03-05"]]
+    subir(cliente, sesion, "b", escribir_csv(tmp_path / "hb.csv", otros))
+    respuesta = cliente.post(
+        f"/api/sesion/{sesion}/cruce",
+        json={"columna_a": "NOMBRE", "columna_b": "NOMBRE"} | extra,
+    )
+    assert respuesta.status_code == 400
+    assert respuesta.json()["error"]["codigo"] == codigo
+    assert respuesta.json()["error"]["mensaje"] == mensaje
+    assert pesos == []
+
+
+def test_la_columna_exacta_decide_la_cola_y_el_tiempo(
+    cliente: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pesos = capturar_pesos(monkeypatch)
+    sesion = con_homonimos(cliente, tmp_path)
+    # Sin exacta serían 2 × 3 = 6 comparaciones; con ella, una por cada fecha en común.
+    monkeypatch.setattr(ajustes, "ligero_max_comparaciones", 3)
+    cruzar(cliente, sesion)
+    assert pesos[-1] == {"etiqueta": "cruce", "peso": "pesado", "cifra": 6}
+    cruzar(cliente, sesion, **EXACTA)
+    assert pesos[-1] == {"etiqueta": "cruce", "peso": "ligero", "cifra": 2}
+
+
+def test_aviso_de_lentitud_con_columna_exacta(
+    cliente: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sesion = con_homonimos(cliente, tmp_path)
+    cuerpo = {"columna_a": "NOMBRE", "columna_b": "NOMBRE"} | EXACTA
+
+    def aviso(umbral: int) -> str | None:
+        monkeypatch.setattr(ajustes, "umbral_aviso_lentitud", umbral)
+        respuesta = cliente.post(f"/api/sesion/{sesion}/cruce", json=cuerpo).json()
+        esperar_cruce(cliente, sesion, respuesta["id_tarea"])
+        return respuesta["aviso"]  # type: ignore[no-any-return]
+
+    assert aviso(1) == ("El cruce hará 2 comparaciones y puede tardar alrededor de 0 minutos.")
+    # Sin exacta, 2 y 3 valores distintos pasarían de 1; el tope es sobre lo que se compara.
+    assert aviso(2) is None
+
+
+def test_los_registros_no_contienen_el_dato_exacto(
+    cliente: TestClient, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.DEBUG, logger="cruce_fuzzy"):
+        sesion = con_homonimos(cliente, tmp_path)
+        cruzar(cliente, sesion, **EXACTA)
+    assert "cruce encolado" in caplog.text
+    for dato in ("1980", "NACIMIENTO", "FECHA"):
+        assert dato not in caplog.text

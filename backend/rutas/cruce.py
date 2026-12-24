@@ -11,6 +11,7 @@ from fastapi import APIRouter, status
 from config import ajustes
 from errores import (
     ColumnaInexistente,
+    ConfiguracionInvalida,
     ErrorAplicacion,
     RecursoNoEncontrado,
     TareaNoTerminada,
@@ -18,10 +19,13 @@ from errores import (
 from modelos.cruce import Progreso, RespuestaLanzamiento, ResumenCruce, SolicitudCruce
 from rutas.dependencias import ApuntadorActual, SesionActual, lanzar_trabajo
 from servicios.cruce_fuzzy import (
+    COMPARACIONES_POR_SEGUNDO,
+    EXACTA_EN_LOS_DOS,
     ConfiguracionCruce,
     ResultadoCruce,
     ejecutar_cruce,
     estimar_segundos,
+    prever_comparaciones,
 )
 from servicios.generacion_salida import FILTRO_DUDOSO, filtrar_tabla
 from servicios.normalizacion import OpcionesNormalizacion
@@ -50,6 +54,26 @@ def _leer_columna(sesion: Sesion, ranura: str, columna: str) -> pl.Series:
     return pl.read_parquet(sesion.ruta_parquet(ranura), columns=[columna]).to_series()
 
 
+def _exactas_validas(sesion: Sesion, solicitud: SolicitudCruce) -> tuple[str, str] | None:
+    """Las dos columnas exactas, comprobadas, o ``None`` si no se pidieron."""
+    exacta_a, exacta_b = solicitud.columna_exacta_a, solicitud.columna_exacta_b
+    if exacta_a is None and exacta_b is None:
+        return None
+    if exacta_a is None or exacta_b is None:
+        raise ConfiguracionInvalida(EXACTA_EN_LOS_DOS)
+    for ranura, exacta, comparada in (
+        ("a", exacta_a, solicitud.columna_a),
+        ("b", exacta_b, solicitud.columna_b),
+    ):
+        _columna_valida(sesion, ranura, exacta)
+        if exacta == comparada:
+            raise ConfiguracionInvalida(
+                "La columna que debe coincidir exacta tiene que ser distinta de la que se "
+                f"compara en el Archivo {ranura.upper()}."
+            )
+    return exacta_a, exacta_b
+
+
 def resultado_completado(sesion: Sesion, id_tarea: str) -> ResultadoCruce:
     """Devuelve el resultado de un cruce terminado, o explica por qué no lo está."""
     tarea = registro_tareas.obtener(sesion.tareas, id_tarea)
@@ -71,6 +95,7 @@ async def lanzar_cruce(
     """Pone el cruce en cola y devuelve el identificador para seguir su progreso."""
     _columna_valida(sesion, "a", solicitud.columna_a)
     _columna_valida(sesion, "b", solicitud.columna_b)
+    exactas = _exactas_validas(sesion, solicitud)
 
     serie_a = await asyncio.to_thread(_leer_columna, sesion, "a", solicitud.columna_a)
     serie_b = await asyncio.to_thread(_leer_columna, sesion, "b", solicitud.columna_b)
@@ -78,13 +103,37 @@ async def lanzar_cruce(
     # Estimación previa sobre los únicos en crudo: la normalización sólo puede
     # reducirlos, así que el tiempo real nunca será mayor que el estimado.
     unicos_a, unicos_b = serie_a.n_unique(), serie_b.n_unique()
-    estimado = estimar_segundos(unicos_a, unicos_b)
+    exacta_a: pl.Series | None = None
+    exacta_b: pl.Series | None = None
     aviso = None
-    if min(unicos_a, unicos_b) > ajustes.umbral_aviso_lentitud:
-        aviso = (
-            f"El cruce compara {unicos_a:,} valores distintos contra {unicos_b:,} y puede "
-            f"tardar alrededor de {estimado / 60:.0f} minutos.".replace(",", " ")
+    if exactas is not None:
+        # Con columna exacta, lo que se compara son los nombres de cada dato en común:
+        # la matriz entera anunciaría minutos para un cruce de un segundo.
+        exacta_a = await asyncio.to_thread(_leer_columna, sesion, "a", exactas[0])
+        exacta_b = await asyncio.to_thread(_leer_columna, sesion, "b", exactas[1])
+        comparaciones, en_comun = await asyncio.to_thread(
+            prever_comparaciones, serie_a, serie_b, exacta_a, exacta_b
         )
+        if en_comun == 0:
+            raise ConfiguracionInvalida(
+                f"Las columnas «{exactas[0]}» y «{exactas[1]}» no tienen ningún valor en "
+                "común, así que no habría ningún cruce. Revise que sean las que quería o "
+                "quítelas."
+            )
+        estimado = comparaciones / COMPARACIONES_POR_SEGUNDO
+        if comparaciones > ajustes.umbral_aviso_lentitud**2:
+            aviso = (
+                f"El cruce hará {comparaciones:,} comparaciones y puede tardar alrededor de "
+                f"{estimado / 60:.0f} minutos.".replace(",", " ")
+            )
+    else:
+        comparaciones = unicos_a * unicos_b
+        estimado = estimar_segundos(unicos_a, unicos_b)
+        if min(unicos_a, unicos_b) > ajustes.umbral_aviso_lentitud:
+            aviso = (
+                f"El cruce compara {unicos_a:,} valores distintos contra {unicos_b:,} y puede "
+                f"tardar alrededor de {estimado / 60:.0f} minutos.".replace(",", " ")
+            )
 
     config = ConfiguracionCruce(
         umbral=solicitud.umbral,
@@ -101,10 +150,14 @@ async def lanzar_cruce(
             serie_b,
             config,
             progreso=informar,  # type: ignore[arg-type]
+            exacta_a=exacta_a,
+            exacta_b=exacta_b,
             hilos_por_bloque=hilos_para_un_bloque,
         )
         resultado.columna_a = solicitud.columna_a
         resultado.columna_b = solicitud.columna_b
+        resultado.columna_exacta_a = solicitud.columna_exacta_a
+        resultado.columna_exacta_b = solicitud.columna_exacta_b
         return resultado
 
     def cifras(resultado: ResultadoCruce) -> dict[str, object]:
@@ -115,10 +168,8 @@ async def lanzar_cruce(
             "sin_coincidencia": estadisticas.sin_cruce,
         }
 
-    # La cola: por las comparaciones de la matriz entera, sobre los mismos únicos en
-    # crudo (cota superior, como la estimación del tiempo).
-    comparaciones = unicos_a * unicos_b
-
+    # La cola: por las comparaciones previstas arriba, sobre los únicos en crudo (cota
+    # superior, como la estimación del tiempo).
     # Sin nombres de columna: los archivos por su nombre, el algoritmo y el umbral.
     tarea = await asyncio.to_thread(
         lanzar_trabajo,

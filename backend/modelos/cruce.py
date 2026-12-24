@@ -23,6 +23,9 @@ class SolicitudCruce(BaseModel):
 
     columna_a: str = Field(min_length=1, max_length=300)
     columna_b: str = Field(min_length=1, max_length=300)
+    # Opcionales, las dos o ninguna: sólo cruzan las filas con el mismo dato en ellas.
+    columna_exacta_a: str | None = Field(default=None, min_length=1, max_length=300)
+    columna_exacta_b: str | None = Field(default=None, min_length=1, max_length=300)
     umbral: int = Field(default=85, ge=0, le=100)
     algoritmo: Algoritmo = "token_sort_ratio"
     normalizacion: OpcionesNormalizacionEntrada = Field(
@@ -89,6 +92,9 @@ class ResumenCruce(BaseModel):
     vacios_b: int
     comparaciones: int
     desplazadas_uno_a_uno: int
+    # Con columna exacta: filas sin dato en ella, que por eso no cruzan.
+    sin_exacta_a: int = 0
+    sin_exacta_b: int = 0
     segundos_preparacion: float
     segundos_comparacion: float
     segundos_resolucion: float
