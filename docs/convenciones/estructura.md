@@ -9,7 +9,7 @@ backend/
   errores.py         excepciones de dominio con código estable y mensaje en español
   modelos/           esquemas pydantic (entrada y salida de la API)
   rutas/             endpoints; finos, sin lógica de negocio (generacion.py: lo común de las
-                     seis descargas que se generan en segundo plano)
+                     siete descargas que se generan en segundo plano)
   servicios/         toda la lógica; no importan nada de fastapi
   tests/             pytest + benchmark.py; excel_real/ (comprobar_reglas.ps1 + casos_reglas.py:
                      comprueban con Excel de escritorio, por COM, los libros que escribe «Poner
@@ -20,7 +20,7 @@ backend/
                      entorno.py (normalizar el dominio del túnel y editar /etc/cruce_fuzzy/entorno:
                      añadir y quitar hosts, poner ajustes; la usa instalar.sh, como root)
 frontend/src/
-  App.tsx            elige entre los ocho asistentes y gestiona una sesión por tarea
+  App.tsx            elige entre los nueve asistentes y gestiona una sesión por tarea
   estado/            un reductor por asistente
   servicios/         cliente de la API, formateo y pestanas.ts (avisos entre pestañas)
   componentes/       piezas reutilizables por los asistentes (useSondeo.ts sigue una tarea;
@@ -32,6 +32,7 @@ frontend/src/
   comparar/          asistente de COMPARAR DOS VERSIONES de un archivo
   unir/              asistente de UNIR VARIOS ARCHIVOS en uno
   limpiar/           asistente de LIMPIAR COLUMNAS de un archivo (espacios, mayúsculas, acentos)
+  revisar/           asistente de REVISAR UN ARCHIVO (señala las celdas mal capturadas)
   reglas/            asistente de PONER REGLAS DE CAPTURA a un archivo (listas, límites, dependencias);
                      el editor de reglas, EditorReglas.tsx, está en componentes/ porque Separar lo reutiliza
   acceso/            pantallas de entrar, cambiar la contraseña, usuarios, actividad y el menú de la persona
@@ -95,7 +96,7 @@ comprobado en contenedores (Debian 13 ARM, Caddy 2.6.2; el paso del túnel, en
 README («Qué se ha probado y qué no»): **no se da por probado lo que no se ha
 podido probar aquí**.
 
-La aplicación tiene **ocho trabajos** que comparten sesión, lectura de archivos y
+La aplicación tiene **nueve trabajos** que comparten sesión, lectura de archivos y
 componentes:
 
 | | Servicios | Rutas |
@@ -107,10 +108,11 @@ componentes:
 | Comparar dos versiones | `comparacion.py` (usa de Consolidar la clave y su índice), `escritura_base.escribir_version_marcada`, `generacion_salida.escribir_libro_xlsx` | `rutas/comparacion.py` |
 | Unir varios archivos | `union.py`, `escritura_base.escribir_union_con_formato` | `rutas/union.py` |
 | Limpiar columnas | `limpieza.py` (usa `config.particulas_titulo`), `escritura_base.escribir_limpieza`, `generacion_salida.escribir_csv_limpio` y `escribir_xlsx` (para `.xls` y para «sólo los datos» de un `.xlsx`, `formato: "datos"`) | `rutas/limpieza.py` |
+| Revisar un archivo | `claves_oficiales.py` (CURP, RFC y nombre, valor a valor), `revision_archivo.py` (las revisiones, la propuesta y las hojas del informe), `escritura_base.escribir_revision_marcada`, `generacion_salida.escribir_libro_xlsx` | `rutas/revision.py` |
 | Poner reglas de captura | `reglas_validacion.py` (planifica: valida lo pedido y lo convierte en validaciones y colores de Excel, sin openpyxl), `escritura_reglas.py` (las escribe en una copia del libro; también la hoja `Reglas_listas`, el bloqueo y la protección), `proteccion_excel.py` (el hash SHA-512 de la contraseña), `generacion_salida.escribir_xlsx` (para `.csv` y `.xls`) | `rutas/reglas.py` (y `rutas/generacion.py`); esquemas en `modelos/reglas.py` |
 | Configuraciones guardadas (todas salvo unir) | `configuraciones.py` | `rutas/configuracion.py` |
 
-Aparte de los ocho trabajos, el **control de usuarios** es transversal y
+Aparte de los nueve trabajos, el **control de usuarios** es transversal y
 está apagado por defecto (`autenticacion_activada`):
 
 | | Servicios | Rutas |
@@ -136,9 +138,9 @@ puerta de acceso es el `App` de `App.tsx`, y la aplicación de siempre es
 ranura del base y reutiliza la separación de la consolidación. En la interfaz,
 los dos sitios comparten `componentes/SepararPorColumnas.tsx`.
 
-Las **seis descargas que se generan** (la salida del cruce, la de duplicados, la de
-unir, el informe de comparar, la descarga de consolidar y la copia con reglas de «Poner reglas
-de captura») van en segundo plano con
+Las **siete descargas que se generan** (la salida del cruce, la de duplicados, la de
+unir, el informe de comparar, la descarga de consolidar, la copia con reglas de «Poner reglas
+de captura» y la de Revisar) van en segundo plano con
 `rutas/generacion.py` (`lanzar_generacion`): la `POST` de siempre responde 202 con
 `id_tarea` (`RespuestaLanzamientoTarea`), y se siguen con `<POST>/{id_generacion}/progreso`
 y `/resultado`, que da la `RespuestaSalida` de antes. En la interfaz,

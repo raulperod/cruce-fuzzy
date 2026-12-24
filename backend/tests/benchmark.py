@@ -359,6 +359,103 @@ def ejecutar_depurar(filas: int) -> None:
                 print(f"archivo depurado .{formato:<12} {time.perf_counter() - inicio:.2f} s")
 
 
+def ejecutar_revisar(filas: int) -> None:
+    """Revisar un archivo, por la API: 10 columnas revisadas, la CURP contra su fila con
+    el nombre completo en una sola columna (lo más lento), y uno de cada 20 datos mal."""
+    from fastapi.testclient import TestClient
+
+    from main import app
+    from servicios.claves_oficiales import letras_del_nombre
+    from servicios.sesiones import gestor
+
+    azar = random.Random(29)
+    cabecera = ["CURP", "NOMBRE COMPLETO", "SEXO", "FECHA NACIMIENTO", "RFC"]
+    cabecera += ["CORREO", "TELEFONO", "CP", "FOLIO", "FECHA ALTA"]
+    datos = []
+    for numero in range(filas):
+        # Tres partes sin partículas: la CURP se arma con ellas y tiene que cuadrar.
+        nombre, paterno, materno = (_nombre(azar).split()[0] for _ in range(3))
+        letras = letras_del_nombre(nombre, paterno, materno)
+        dia, sexo = f"{azar.randrange(50, 99)}0{azar.randrange(1, 10)}15", azar.choice("HM")
+        fila = [
+            f"{letras[:4]}{dia}{sexo}DF{letras[4:]}0{azar.randrange(10)}",
+            f"{nombre} {paterno} {materno}",
+            sexo,
+            f"15/{dia[2:4]}/19{dia[:2]}",
+            f"{letras[:4]}{dia}AB{azar.randrange(10)}",
+            f"persona{numero}@ejemplo.mx",
+            f"55{numero:08d}",
+            "83000",
+            str(numero),
+            f"{azar.randrange(1, 29):02d}/03/{azar.randrange(1990, 2026)}",
+        ]
+        datos.append([dato[:-1] if azar.random() < 0.05 else dato for dato in fila])
+    tipos = {"RFC": "rfc", "CORREO": "correo", "TELEFONO": "telefono", "CP": "cp"}
+    tipos |= {"CURP": "curp", "FECHA NACIMIENTO": "fecha", "FECHA ALTA": "fecha"}
+    cuerpo = {
+        "columnas": [
+            {
+                "nombre": n,
+                "revision": tipos.get(n),
+                "obligatoria": True,
+                "sin_repetir": n == "FOLIO",
+            }
+            for n in cabecera
+        ],
+        "comparacion": {
+            "curp": "CURP",
+            "nombre": "NOMBRE COMPLETO",
+            "sexo": "SEXO",
+            "nacimiento": "FECHA NACIMIENTO",
+            "rfc": "RFC",
+        },
+    }
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as carpeta:
+        raiz = Path(carpeta)
+        gestor.raiz = raiz / "sesiones"
+        marco = pl.DataFrame(datos, schema=cabecera, orient="row")
+        generacion_salida.escribir_xlsx(marco, raiz / "a.xlsx")
+        with TestClient(app) as cliente:
+            sesion = cliente.post("/api/sesion").json()["identificador"]
+            with (raiz / "a.xlsx").open("rb") as archivo:
+                cliente.post(
+                    f"/api/sesion/{sesion}/archivos/a", files={"archivo": ("a.xlsx", archivo)}
+                ).raise_for_status()
+            base = f"/api/sesion/{sesion}/revision"
+
+            def medir(que: str, hacer: Callable[[], object]) -> None:
+                inicio = time.perf_counter()
+                hacer()
+                print(f"{que:<30} {time.perf_counter() - inicio:.2f} s")
+
+            def terminar(ruta: str, solicitud: object) -> str:
+                lanzada = cliente.post(ruta, json=solicitud)
+                if lanzada.status_code != 202:
+                    raise RuntimeError(lanzada.text)
+                url = f"{ruta}/{lanzada.json()['id_tarea']}"
+                while (estado := cliente.get(f"{url}/progreso").json())["estado"] != "completado":
+                    if estado["estado"] == "error":
+                        raise RuntimeError(estado["mensaje_error"])
+                    time.sleep(0.02)
+                return url
+
+            medir("lo que se propone", lambda: cliente.get(f"{base}/columnas"))
+            sin_comparar = {"columnas": cuerpo["columnas"]}
+            medir("sin comparar la CURP", lambda: terminar(base, sin_comparar))
+            medir("con la CURP contra la fila", lambda: terminar(base, cuerpo))
+            url = terminar(base, cuerpo)
+            resumen = cliente.get(f"{url}/resumen").json()
+            cuantos = f"{resumen['errores']} errores, {resumen['por_confirmar']} por confirmar"
+            print(f"{filas} filas: {cuantos}")
+            medir("resumen", lambda: cliente.get(f"{url}/resumen"))
+            medir("una página de la lista", lambda: cliente.post(f"{url}/problemas", json={}))
+            medir("la lista .xlsx", lambda: terminar(f"{url}/salida", {"formato": "lista"}))
+            if cliente.get(f"{base}/columnas").json()["copia"]:
+                medir("la copia marcada", lambda: terminar(f"{url}/salida", {"formato": "copia"}))
+            else:
+                print("la copia marcada no se ofrece: pasa del tope de celdas")
+
+
 def ejecutar_duplicados(tamanos: list[int]) -> None:
     """Encontrar duplicados: el archivo contra sí mismo, sin y con columna exacta.
 
@@ -1141,6 +1238,9 @@ def main() -> None:
     analizador.add_argument("--unir", action="store_true", help="medir «Unir varios archivos»")
     analizador.add_argument("--limpiar", action="store_true", help="medir «Limpiar columnas»")
     analizador.add_argument(
+        "--revisar", action="store_true", help="medir «Revisar un archivo», por la API"
+    )
+    analizador.add_argument(
         "--comparar", action="store_true", help="medir «Comparar dos versiones»"
     )
     analizador.add_argument(
@@ -1237,6 +1337,9 @@ def main() -> None:
         return
     if argumentos.revision:
         ejecutar_revision(int(argumentos.tamanos.split(",")[-1]))
+        return
+    if argumentos.revisar:
+        ejecutar_revisar(int(argumentos.tamanos.split(",")[-1]))
         return
     if argumentos.depurar:
         ejecutar_depurar(int(argumentos.tamanos.split(",")[-1]))
