@@ -8,7 +8,7 @@ name: Pruebas
 
 on:
   push:
-    branches: [main]
+    branches: [main, pruebas-interfaz]
   pull_request:
   workflow_dispatch:
 
@@ -64,6 +64,7 @@ jobs:
         working-directory: frontend
         run: |
           npm ci --no-audit --no-fund
+          npm run verificar
           npm run build
 
       - name: Instalar las versiones exactas
@@ -109,6 +110,14 @@ jobs:
       - name: Pruebas
         if: ${{ !cancelled() && steps.escritor.outcome == 'success' }}
         run: python -m pytest -p no:cacheprovider -rs
+
+      # Sólo en uno: lo que cambia entre equipos es el servidor, y el navegador es el mismo.
+      - name: Pruebas de la interfaz
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.escritor.outcome == 'success' }}
+        working-directory: frontend
+        run: |
+          npx playwright install --with-deps --only-shell chromium
+          npx playwright test
 
   rust:
     name: Escritor de Rust

@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "verificar": "tsc -b --noEmit"
+    "verificar": "tsc -b --noEmit && tsc -p pruebas",
+    "probar": "npm run build && playwright test"
   },
   "dependencies": {
     "lucide-react": "^0.469.0",
@@ -15,7 +16,9 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "^4.0.0",
+    "@types/node": "26.6.12",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",

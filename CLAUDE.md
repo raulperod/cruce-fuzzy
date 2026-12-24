@@ -7,7 +7,7 @@ trabaja en ella. El detalle está en `docs/convenciones/` y no se carga solo.
 
 | Si va a tocar | Lea antes |
 |---|---|
-| Un comportamiento que ya existe, o algo que parece raro o mejorable | Busque su tema con Grep en [decisiones.md](docs/convenciones/decisiones.md): una fila por decisión, con su motivo y su coste. Son 219 y no se reabren sin datos nuevos que las contradigan |
+| Un comportamiento que ya existe, o algo que parece raro o mejorable | Busque su tema con Grep en [decisiones.md](docs/convenciones/decisiones.md): una fila por decisión, con su motivo y su coste. Son 221 y no se reabren sin datos nuevos que las contradigan |
 | Rutas, subidas, descargas, acceso, registros o `config.py` | [seguridad.md](docs/convenciones/seguridad.md) |
 | `consolidacion.py`, `escritura_base.py` o `rutas/consolidacion.py` | [consolidacion.md](docs/convenciones/consolidacion.md) |
 | El cruce, los duplicados, las descargas o las colas de tareas | [rendimiento.md](docs/convenciones/rendimiento.md), con las cifras para detectar regresiones |
@@ -72,14 +72,16 @@ Desde `backend/` (el entorno virtual está en `backend/.venv`):
                                                  el dominio del túnel y los ajustes de la Pi (lo usa instalar.sh)
 ```
 
-Desde `frontend/`: `npm run verificar` (tipos) y `npm run build`.
+Desde `frontend/`: `npm run verificar` (tipos), `npm run build` y `npm run probar` (construye y prueba la
+interfaz en un navegador; README: «Las pruebas de la interfaz»).
 
 Del escritor de Rust, desde la raíz: `.\scripts\construir_rust.ps1` (las dos ruedas en `ruedas/`; pide Rust
 con `rustup target add aarch64-unknown-linux-gnu` y `requirements-dev.txt`, que trae `maturin` y
 `ziglang`) y, desde `backend/rust/cruce_xlsx`, `cargo test` y `cargo clippy -- -D warnings`.
 
 **Antes de dar por terminado cualquier cambio**: pytest, ruff y mypy en verde.
-Los tres. Si toca la ruta caliente, además el benchmark, comparando con las
+Los tres. Si toca la interfaz, además `npm run verificar` y `npm run probar`. Si toca la
+ruta caliente, además el benchmark, comparando con las
 [cifras de referencia](docs/convenciones/rendimiento.md#cifras-de-referencia).
 
 ## Reglas de seguridad

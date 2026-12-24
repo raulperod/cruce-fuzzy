@@ -3270,15 +3270,38 @@ Desde `frontend/`:
 npm run verificar
 ```
 
+```powershell
+npm run probar
+```
+
 Las pruebas tratan cualquier aviso de obsolescencia de las dependencias como un
 error: es la forma de enterarse al actualizar y no meses después.
+
+### Las pruebas de la interfaz
+
+`npm run probar` construye la interfaz y la usa como una persona, con Playwright y el Edge
+que ya trae Windows (`frontend/pruebas/`). Necesita `backend\.venv`. Levanta dos servidores de
+verdad en los puertos 8123 y 8124, uno de ellos con usuarios, con carpetas que se tiran en
+`node_modules\.pruebas`: nunca toca `backend\datos`. Son 106 pruebas:
+
+| Carpeta | Qué comprueba |
+|---|---|
+| `pantallas/tareas.spec.ts` | Las nueve tareas, de cargar el archivo a leer lo que se descarga. Se recorren también a 375 px, el ancho de un celular: en cada paso, que nada se salga |
+| `pantallas/trabajo.spec.ts` | Recargar conserva el resultado; un ajuste lo descarta; una configuración guardada deja la tarea igual; terminar sin descargar avisa; un archivo dañado y una abreviatura a medias se dicen y dejan seguir |
+| `usuarios/entrada.spec.ts` | Entrar, contraseña equivocada, salir, y que Usuarios y Actividad sean sólo de quien administra |
+| `logica/estados.spec.ts` | Sin navegador: qué acciones descartan el resultado en cada tarea y cuáles no, y cuándo se puede seguir |
+
+Las de `pantallas` y `usuarios` fallan además si la página da un error interno, aunque no se vea. No
+cubren Safari, Firefox ni lectores de pantalla, ni comparan imágenes. Una sola se corre con
+`npx playwright test -g "limpiar columnas"`, y lo que se vio en una falla queda en
+`node_modules\.pruebas\fallas`.
 
 ### Las pruebas en GitHub
 
 Con cada subida a `main` y en cada propuesta de cambio, GitHub corre la batería en equipos
 limpios (`.github/workflows/pruebas.yml`): en Linux ARM con Python 3.13 y las versiones de la
 Raspberry, y en Windows con las suyas. También ruff, los tipos, la compilación de la interfaz
-y las pruebas del escritor de Rust, que se compila allí porque `ruedas/` no va en git. Se puede
+las pruebas de la interfaz (en Linux) y las del escritor de Rust, que se compila allí porque `ruedas/` no va en git. Se puede
 lanzar a mano desde la pestaña **Actions**.
 
 Avisa, pero no impide subir. No sustituye a los hooks: la lista de lo privado no está en
