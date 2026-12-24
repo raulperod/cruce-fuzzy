@@ -321,10 +321,9 @@ async def vista_previa(
                 ).item(0, "fila")
             )
         trozo = ordenadas.slice(solicitud.desplazamiento, solicitud.limite)
+        fila_cabecera = sesion.archivo(RANURA).fila_cabecera
         marco = construir_salida(
-            _filas_del_archivo(sesion, trozo),
-            trozo,
-            fila_cabecera=sesion.archivo(RANURA).fila_cabecera,
+            _filas_del_archivo(sesion, trozo), trozo, fila_cabecera=fila_cabecera
         )
         # Otra vez, ya leído: pudo cambiar mientras tanto.
         _comprobar_archivo(sesion, resultado)
@@ -352,6 +351,7 @@ async def vista_previa(
             ),
             siguiente=siguiente_por_revisar(depuracion, solicitud.grupo),
             propuesta=propuesta,
+            fila_propuesta=None if propuesta is None else propuesta + fila_cabecera + 1,
         )
 
     return await asyncio.to_thread(construir)

@@ -16,6 +16,7 @@ import logging
 import posixpath
 import warnings
 import zipfile
+import zlib
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -39,6 +40,20 @@ _MAX_PIXELES = 50_000_000
 _XDR = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 _R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+
+
+# Lo que puede dar una imagen que falta, que no se admite o cuya entrada del zip está dañada
+# o en una forma que ``zipfile`` no lee.
+_ILEGIBLE = (
+    ValueError,
+    KeyError,
+    AttributeError,
+    zipfile.BadZipFile,
+    zlib.error,
+    EOFError,
+    OSError,
+    RuntimeError,
+)
 
 
 class Imagen(Image):
@@ -107,7 +122,7 @@ def _leer_dibujos(paquete: zipfile.ZipFile, parte: str) -> tuple[list[Any], list
             marco.link = None
             ancla.pic.nvPicPr.cNvPr.hlinkClick = None
             ancla.pic.nvPicPr.cNvPr.hlinkHover = None
-        except (ValueError, KeyError, AttributeError):
+        except _ILEGIBLE:
             registro.info("una imagen del libro no se conserva en la copia")
             continue
         imagen.anchor = ancla
@@ -198,7 +213,7 @@ def _se_pierde_algo(paquete: zipfile.ZipFile, parte: str, ultima_fila: int | Non
             citada = "" if marco is None else marco.get(f"{_R}embed", "")
             try:
                 _medir(paquete.read(relaciones[citada][1]))
-            except (KeyError, ValueError):
+            except _ILEGIBLE:
                 return True
             fila = ancla.findtext(f"{_XDR}from/{_XDR}row") or "0"
             if ultima_fila is not None and int(fila) + 1 > ultima_fila:

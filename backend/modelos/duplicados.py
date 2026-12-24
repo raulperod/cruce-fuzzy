@@ -115,6 +115,8 @@ class RespuestaVistaPreviaDuplicados(BaseModel):
     siguiente: int | None
     # Con ``grupo``, la fila que elige la regla: puede no estar en esta página.
     propuesta: int | None
+    # La misma, con el número que se ve en Excel.
+    fila_propuesta: int | None
 
 
 class SolicitudSalidaDuplicados(ConDepuracion):

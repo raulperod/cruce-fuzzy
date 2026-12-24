@@ -217,6 +217,9 @@ def test_duplicados(cliente: TestClient, tmp_path: Path) -> None:
         )
         previa = cliente.post(f"{url}/vista_previa", json={}).json()
         fila = previa["columnas"].index("FILA_ORIGINAL")
+        # La fila que propone la regla se dice con el mismo número que la tabla.
+        grupo = cliente.post(f"{url}/vista_previa", json={"grupo": 1}).json()
+        assert grupo["fila_propuesta"] == arriba + 3
         quitadas = depurado["Quitadas"]
         conservada = quitadas[0].index("SE_CONSERVO")
         assert [int(f[conservada]) - arriba for f in quitadas[1:]] == [3]

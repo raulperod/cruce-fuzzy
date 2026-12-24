@@ -131,6 +131,24 @@ def test_una_imagen_que_no_se_admite_no_impide_la_copia(tmp_path: Path, mala: by
         assert medios(ruta) == [logo]
 
 
+def test_una_imagen_danada_dentro_del_paquete_no_impide_la_copia(tmp_path: Path) -> None:
+    """El archivo se abre y sus datos están bien, pero leer la imagen del zip falla."""
+    logo = imagen()
+    origen = con_imagenes(tmp_path / "a.xlsx", B1=logo)
+    with zipfile.ZipFile(origen) as paquete:
+        entrada = paquete.getinfo("xl/media/image1.png")
+        cabecera = entrada.header_offset
+    contenido = bytearray(origen.read_bytes())
+    largo_nombre, largo_extra = struct.unpack("<HH", contenido[cabecera + 26 : cabecera + 30])
+    datos = cabecera + 30 + largo_nombre + largo_extra
+    for posicion in range(datos + 10, datos + entrada.compress_size):
+        contenido[posicion] ^= 0xFF
+    origen.write_bytes(contenido)
+    assert dibujos_que_se_pierden(origen) is True
+    _limpiar(origen, tmp_path / "b.xlsx", 4)
+    assert medios(tmp_path / "b.xlsx") == []
+
+
 def test_una_imagen_que_falta_o_que_esta_fuera_del_libro(tmp_path: Path) -> None:
     origen = con_imagenes(tmp_path / "a.xlsx", B1=imagen())
     rels = "xl/drawings/_rels/drawing1.xml.rels"

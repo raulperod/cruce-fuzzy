@@ -160,6 +160,8 @@ def _delimitador_con_titulo(lineas: list[str], propuesto: str, campos: int) -> s
 
     «PADRÓN 2026» no tiene ningún delimitador y «Corte, enero» tiene uno que no es. Si
     ``propuesto`` ya da en la primera línea los ``campos`` que en las demás, se respeta."""
+    if _vale_desde_la_primera(lineas, propuesto, campos):
+        return propuesto
     mejor, mejor_puntuacion = propuesto, (0, 0)
     for candidato in _DELIMITADORES:
         try:
@@ -174,6 +176,17 @@ def _delimitador_con_titulo(lineas: list[str], propuesto: str, campos: int) -> s
         if (veces, habitual) > mejor_puntuacion:
             mejor, mejor_puntuacion = candidato, (veces, habitual)
     return mejor
+
+
+def _vale_desde_la_primera(lineas: list[str], delimitador: str, campos: int) -> bool:
+    """Si la primera línea sirve de cabecera con ``delimitador``: ninguna fila tiene más
+    campos, y la segunda y la mayoría lo usan. Las filas pueden omitir las últimas columnas;
+    entonces, las comas de un domicilio o de «1,50» parecían un delimitador mejor."""
+    if campos < 2:
+        return False
+    conteos = [len(fila) for fila in csv.reader(lineas, delimiter=delimitador) if fila]
+    usan = sum(cuantos > 1 for cuantos in conteos)
+    return max(conteos) <= campos and min(conteos[:2]) > 1 and usan > len(conteos) / 2
 
 
 # ---------------------------------------------------------------------------
@@ -281,6 +294,11 @@ def proponer_cabecera(filas: list[list[str | None]]) -> int:
     Es la primera con algo, salvo que sea claramente un título: con la mitad de las celdas
     de la tabla o menos, y seguida de una fila casi completa de textos distintos. Sólo se
     mira la primera fila casi completa: si no son nombres, las siguientes son datos.
+
+    Tampoco es un título si parecen nombres incompletos: una fila de más de la mitad antes
+    de la casi completa (nombres en dos pisos), o varias celdas seguidas desde la primera
+    columna, pegadas a la tabla (sólo las primeras columnas tienen nombre). Saltárselos
+    tomaría el primer dato por nombres, y esa fila se perdería.
     """
     llenas = [sum(valor is not None for valor in fila) for fila in filas]
     primera = next((i for i, cuantas in enumerate(llenas) if cuantas), None)
@@ -290,6 +308,13 @@ def proponer_cabecera(filas: list[list[str | None]]) -> int:
     if ancho < 3 or llenas[primera] > ancho / 2:
         return primera + 1
     completa = next(i for i in range(primera + 1, len(filas)) if llenas[i] >= 0.8 * ancho)
+    if any(cuantas > ancho / 2 for cuantas in llenas[primera + 1 : completa]):
+        return primera + 1
+    if completa == primera + 1 and llenas[primera] > 1:
+        con_dato = [i for i, valor in enumerate(filas[primera]) if valor is not None]
+        izquierda = next(i for i, valor in enumerate(filas[completa]) if valor is not None)
+        if con_dato == list(range(izquierda, izquierda + len(con_dato))):
+            return primera + 1
     return (completa if _parecen_nombres(filas, completa) else primera) + 1
 
 
@@ -305,15 +330,18 @@ def _parecen_nombres(filas: list[list[str | None]], indice: int) -> bool:
 
 def _otra_cabecera(filas: list[list[str | None]], fila: int) -> int | None:
     """La fila de los nombres si la propuesta tiene menos campos que la tabla y el lector
-    no la acepta. Sólo si la propuesta parece un título: con la mitad de las celdas o
-    menos, o con una fila vacía debajo."""
+    no la acepta. Sólo si todo lo de encima parece un título (cada fila, con la mitad de
+    las celdas o menos o con una vacía justo debajo) y la tabla sigue siendo más ancha que
+    la propuesta. Si no, el archivo tiene una fila mal y se rechaza."""
     llenas = [sum(valor is not None for valor in valores) for valores in filas]
     ancho = max(llenas[fila:], default=0)
     completa = next((i for i in range(fila, len(filas)) if llenas[i] >= 0.8 * ancho), None)
     if completa is None or not _parecen_nombres(filas, completa):
         return None
-    es_titulo = llenas[fila - 1] <= ancho / 2 or not all(llenas[fila:completa])
-    return completa + 1 if es_titulo else None
+    es_titulo = all(llenas[i] <= ancho / 2 or not llenas[i + 1] for i in range(fila - 1, completa))
+    debajo = [cuantas for cuantas in llenas[completa + 1 :] if cuantas]
+    mas_anchas = sum(cuantas > llenas[fila - 1] for cuantas in debajo)
+    return completa + 1 if es_titulo and mas_anchas >= len(debajo) / 2 else None
 
 
 def _comprobar_fila_pedida(filas: list[list[str | None]], fila: int) -> None:

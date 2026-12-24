@@ -606,6 +606,7 @@ _T = ["ID", "NOMBRE", "CORREO", "ALTA"]
 _D = ["1", "Ana", "a@ejemplo.mx", "01/02/2020"]
 _N: list[str | None] = [None] * 4
 _TITULO = ["PADRÓN 2026", None, None, None]
+_TEXTOS = [["a1", "Ana", "Norte", "Mañana"], ["a2", "Eva", "Sur", "Tarde"]]
 
 
 @pytest.mark.parametrize(
@@ -626,6 +627,11 @@ _TITULO = ["PADRÓN 2026", None, None, None]
         ([_TITULO, ["A", "A", "B", "C"], _D], 1),
         ([_TITULO, ["CONCEPTO", "2024", "2025", "2026"], ["a", "b", "c", "d"], _D], 1),
         ([_TITULO, _T], 1),
+        # Nombres en dos pisos: el de abajo no llega a casi completo, y saltárselo
+        # tomaría el primer dato por nombres.
+        ([["CLAVE", "DATOS", None, None], [None, "NOMBRE", "ZONA", "TURNO"], *_TEXTOS], 1),
+        # Sólo las primeras columnas tienen nombre.
+        ([["CLAVE", "NOMBRE", None, None], *_TEXTOS], 1),
         ([_N, _TITULO, _D], 2),
         ([_N, _N], 1),
         ([], 1),
@@ -755,3 +761,42 @@ def test_csv_con_una_fila_de_mas_campos_se_sigue_rechazando(tmp_path: Path, cont
     ruta.write_text(contenido, encoding="utf-8")
     with pytest.raises(ArchivoCorrupto):
         lectura.leer_csv(ruta)
+
+
+@pytest.mark.parametrize(
+    ("contenido", "delimitador", "filas"),
+    [
+        # Las filas omiten la última columna: «;» y «,» empatan en las de datos.
+        ("nombre;domicilio;nota\nAna;Centro, Norte\nEva;Centro, Sur\nLuis;Centro, Este\n", ";", 3),
+        ("nombre;monto;nota\nAna;1,50\nEva;2,75\nLuis;3,10\n", ";", 3),
+        # Unas la llevan y otras no: «,» da los mismos campos en más filas.
+        ("n;m;p;o\nAna;1,5\nEva;2,7\nLuis;3,1;x\nRosa;4,2;y\nJuan;5,0\n", ";", 5),
+        # Alguna fila sin ningún delimitador.
+        ("nombre;monto;nota\nAna;1,50\nEva\nLuis;3,10\nRosa;4,20\n", ";", 4),
+    ],
+)
+def test_csv_normal_con_filas_cortas_no_cambia_de_delimitador(
+    tmp_path: Path, contenido: str, delimitador: str, filas: int
+) -> None:
+    ruta = tmp_path / "a.csv"
+    # La última línea de la muestra no se mira: podría estar cortada.
+    ruta.write_text(contenido, encoding="utf-8")
+    leido = lectura.leer_csv(ruta)
+    assert (leido.delimitador, leido.fila_cabecera) == (delimitador, 1)
+    assert leido.datos.height == filas
+    assert leido.avisos == ()
+
+
+@pytest.mark.parametrize("vacia", ["", ",,"])
+def test_csv_con_una_fila_mala_a_media_tabla_se_rechaza(tmp_path: Path, vacia: str) -> None:
+    """Una fila vacía entre los datos no convierte lo de encima en título: se perdían
+    todas las filas anteriores a la mala."""
+    lineas = ["CLAVE,NOMBRE,DOMICILIO", "A1,Ana,Norte", vacia, "A2,Eva,Sur"]
+    lineas += ["A3,Luis,Calle Cinco, Centro", "A4,Rosa,Sur", ""]
+    # Y con una línea vacía detrás de cada una, como las deja algún programa.
+    dobles = [linea for par in zip(lineas, [""] * len(lineas), strict=True) for linea in par]
+    ruta = tmp_path / "a.csv"
+    for contenido in (lineas, dobles):
+        ruta.write_text("\n".join(contenido), encoding="utf-8")
+        with pytest.raises(ArchivoCorrupto):
+            lectura.leer_csv(ruta)

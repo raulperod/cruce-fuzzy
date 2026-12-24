@@ -256,7 +256,7 @@ function Contenido({
       {!decision && propuesta !== null && datos && !datos.detalles.some((d) => d.fila === propuesta) && (
         <p className="text-sm">
           {/* La fila 1 de Excel es la cabecera. */}
-          La regla propone la fila {numero(propuesta + 2)}, que está más abajo
+          La regla propone la fila {numero(datos.fila_propuesta ?? 0)}, que está más abajo
           {elegidas.has(propuesta) ? " y está marcada" : ""}.{" "}
           <button
             type="button"

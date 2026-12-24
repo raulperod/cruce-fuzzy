@@ -397,7 +397,9 @@ def escribir_union_con_formato(
     # Dónde va cada columna del resultado: las del primero en su sitio, las
     # demás (y la de origen) a continuación de las cabeceras que hay.
     posicion: dict[str, int] = {}
-    siguiente = len(cabeceras) + 1
+    # Un título más ancho que la tabla también da celdas vacías a la derecha de los nombres.
+    ancho = len(columnas_primero) if fila_cabecera > 1 else len(cabeceras)
+    siguiente = ancho + 1
     for columna in resultado.plan.columnas:
         propia = columna.origenes.get(0)
         if propia is not None and propia in columnas_primero:
@@ -412,7 +414,7 @@ def escribir_union_con_formato(
     estilos = EstilosCopiados()
     ultima_cabecera = hoja.cell(row=fila_cabecera, column=max(len(columnas_primero), 1))
     for nombre, numero in posicion.items():
-        if numero > len(cabeceras):
+        if numero > ancho:
             celda = hoja.cell(row=fila_cabecera, column=numero)
             _copiar_celda(ultima_cabecera, celda, estilos)
             _escribir_dato(celda, nombre)
@@ -421,7 +423,7 @@ def escribir_union_con_formato(
     modelos = {
         numero: hoja.cell(row=primera, column=numero)
         for numero in posicion.values()
-        if numero <= len(cabeceras) and filas_primero > 0
+        if numero <= ancho and filas_primero > 0
     }
 
     datos = escapar_formulas(resultado.datos)
@@ -492,7 +494,7 @@ def escribir_union_con_formato(
     registro.info(
         "unión con formato: %d filas nuevas, %d columnas nuevas",
         datos.height - filas_primero,
-        siguiente - len(cabeceras) - 1,
+        siguiente - ancho - 1,
     )
     return destino
 

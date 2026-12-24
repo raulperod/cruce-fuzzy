@@ -83,4 +83,6 @@ export interface VistaPreviaDuplicados {
   siguiente: number | null;
   /** Al pedir un grupo, la fila que elige la regla; puede no venir en esta página. */
   propuesta: number | null;
+  /** La misma, con el número que se ve en Excel. */
+  fila_propuesta: number | null;
 }

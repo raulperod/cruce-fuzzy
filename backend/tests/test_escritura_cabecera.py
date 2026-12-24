@@ -309,3 +309,18 @@ def test_separar_con_los_nombres_en_otra_fila(tmp_path: Path) -> None:
     with pytest.raises(ConfiguracionInvalida):
         _separar(origen, tmp_path / "salida", 1)
     assert not list((tmp_path / "salida").iterdir())
+
+
+def test_unir_con_un_titulo_mas_ancho_que_la_tabla(tmp_path: Path) -> None:
+    """Las columnas nuevas van pegadas a la tabla, no a la derecha del título."""
+    origen = libro(tmp_path / "origen.xlsx", ARRIBA)
+    documento = load_workbook(origen)
+    documento["Datos"]["H2"] = "Hoja 1 de 3"
+    documento["Datos"].merge_cells("A3:J3")
+    documento.save(origen)
+    _unir(origen, tmp_path / "copia.xlsx", ARRIBA + 1)
+    hoja = load_workbook(tmp_path / "copia.xlsx")["Datos"]
+    nombres = [celda.value for celda in hoja[ARRIBA + 1]]
+    assert None not in nombres[: len(COLUMNAS) + 1]
+    assert not any(nombres[len(COLUMNAS) + 2 :])
+    assert leer_excel(tmp_path / "copia.xlsx").columnas_renombradas == ()
