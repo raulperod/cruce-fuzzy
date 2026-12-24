@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from servicios.cruce_fuzzy import MotivoSinCruce
+
 FiltroEstado = Literal["TODOS", "CRUZADO", "SIN_CRUCE", "DUDOSO"]
 
 
@@ -32,6 +34,11 @@ class DetalleFilaPrevia(BaseModel):
     # Sólo en las filas sin cruce: lo más parecido que había en B.
     candidato: str | None = None
     puntuacion_candidato: int | None = None
+    # Con columna exacta, por qué no cruzó una fila cuyo nombre sí alcanzaba (o que no
+    # tenía dato). Los dos valores, sólo si lo que pasa es que son distintos.
+    motivo: MotivoSinCruce | None = None
+    exacto_a: str | None = None
+    exacto_b: str | None = None
 
 
 class RespuestaVistaPrevia(BaseModel):

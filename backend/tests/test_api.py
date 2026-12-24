@@ -1501,3 +1501,93 @@ def test_los_registros_no_contienen_el_dato_exacto(
     assert "cruce encolado" in caplog.text
     for dato in ("1980", "NACIMIENTO", "FECHA"):
         assert dato not in caplog.text
+
+
+MOTIVOS_A = [
+    ["NOMBRE", "NACIMIENTO"],
+    ["Juan Pérez López", "05/03/1980"],  # el dato es otro
+    ["Ana Ruiz", ""],  # sin dato en A
+    ["Luis Gil Soto", "02/02/1992"],  # sin dato en B
+    ["Rosa Nava", "07/07/1977"],  # cruza
+    ["Rosa Nava", "07/07/1977"],  # con uno a uno, se queda sin pareja
+    ["Zacarías Quiñones", "07/07/1977"],  # el nombre no se parece a ninguno
+]
+MOTIVOS_B = [
+    ["NOMBRE", "FECHA"],
+    ["JUAN PEREZ LOPEZ", "03/05/1980"],
+    ["ANA RUIZ", "01/01/1971"],
+    ["LUIS GIL SOTO", ""],
+    ["ROSA NAVA", "1977-07-07"],
+]
+
+
+def detalles_de(cliente: TestClient, sesion: str, tarea: str, **extra: Any) -> list[dict[str, Any]]:
+    respuesta = cliente.post(
+        f"/api/sesion/{sesion}/cruce/{tarea}/vista_previa",
+        json={"columnas_a": ["NOMBRE"], "columnas_b": []} | extra,
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    return list(respuesta.json()["detalles"])
+
+
+def con_motivos(cliente: TestClient, tmp_path: Path) -> str:
+    sesion = crear_sesion(cliente)
+    subir(cliente, sesion, "a", escribir_csv(tmp_path / "ma.csv", MOTIVOS_A))
+    subir(cliente, sesion, "b", escribir_csv(tmp_path / "mb.csv", MOTIVOS_B))
+    return sesion
+
+
+def test_la_vista_previa_dice_por_que_no_cruzo(cliente: TestClient, tmp_path: Path) -> None:
+    sesion = con_motivos(cliente, tmp_path)
+    tarea = cruzar(cliente, sesion, permitir_multiples=False, **EXACTA)
+    detalles = detalles_de(cliente, sesion, tarea)
+    assert [(d["motivo"], d["exacto_a"], d["exacto_b"]) for d in detalles] == [
+        ("exacto_distinto", "05/03/1980", "03/05/1980"),
+        ("sin_dato_a", None, None),
+        ("sin_dato_b", None, None),
+        (None, None, None),
+        (None, None, None),
+        (None, None, None),
+    ]
+    assert detalles[4]["candidato"] == "ROSA NAVA"
+
+
+def test_sin_columna_exacta_no_hay_motivo(cliente: TestClient, tmp_path: Path) -> None:
+    sesion = con_motivos(cliente, tmp_path)
+    tarea = cruzar(cliente, sesion)
+    for detalle in detalles_de(cliente, sesion, tarea):
+        assert detalle["motivo"] is detalle["exacto_a"] is detalle["exacto_b"] is None
+
+
+def test_la_vista_previa_aguanta_un_archivo_sin_la_columna_exacta(
+    cliente: TestClient, tmp_path: Path
+) -> None:
+    """Volver a subir un archivo no borra el resultado: la vista previa sigue, sin motivo."""
+    sesion = con_motivos(cliente, tmp_path)
+    tarea = cruzar(cliente, sesion, **EXACTA)
+    solo_nombre = [[fila[0]] for fila in MOTIVOS_B]
+    subir(cliente, sesion, "b", escribir_csv(tmp_path / "otro.csv", solo_nombre))
+    detalles = detalles_de(cliente, sesion, tarea)
+    assert [d["motivo"] for d in detalles] == [None] * 6
+    assert detalles[0]["candidato"] == "JUAN PEREZ LOPEZ"
+
+
+def test_los_datos_exactos_de_b_se_preparan_una_vez(
+    cliente: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from rutas import salida
+
+    preparados: list[int] = []
+    original = salida.preparar_exactos
+
+    def contar(serie: Any) -> Any:
+        preparados.append(len(serie))
+        return original(serie)
+
+    monkeypatch.setattr(salida, "preparar_exactos", contar)
+    sesion = con_motivos(cliente, tmp_path)
+    tarea = cruzar(cliente, sesion, **EXACTA)
+    for desplazamiento in (0, 1):
+        detalles_de(cliente, sesion, tarea, limite=1, desplazamiento=desplazamiento)
+    # Una fila de A en cada página y las 4 de B sólo en la primera.
+    assert sorted(preparados) == [1, 1, 4]

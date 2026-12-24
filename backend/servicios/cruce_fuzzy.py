@@ -35,7 +35,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import polars as pl
@@ -48,6 +48,7 @@ from servicios.normalizacion import (
     a_texto,
     clave_exacta,
     normalizar_serie,
+    texto_para_mostrar,
 )
 
 ESTADO_CRUZADO = "CRUZADO"
@@ -202,6 +203,9 @@ class ResultadoCruce:
     # del archivo del que salió (lo pone y lo comprueba quien llama): preparar B en cada
     # página era la mitad de su tiempo (0,12 de 0,25 s con 100 000 filas).
     candidatos_b: tuple[object, CandidatosB] | None = field(default=None, repr=False, compare=False)
+
+    # Lo mismo para la columna exacta de B, que da el motivo de las filas sin cruce.
+    exactos_b: tuple[object, ExactosLado] | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass
@@ -686,6 +690,39 @@ def mejores_candidatos(
         fila_b = int(candidatos.filas[mejor[id_norm]])
         salida.append((fila_b, int(puntuacion[id_norm])))
     return salida
+
+
+MotivoSinCruce = Literal["sin_dato_a", "sin_dato_b", "exacto_distinto"]
+
+
+@dataclass
+class ExactosLado:
+    """La columna exacta de un lado: con qué se compara cada fila y cómo se muestra."""
+
+    claves: list[str]
+    textos: list[str]
+
+
+def preparar_exactos(serie: pl.Series) -> ExactosLado:
+    return ExactosLado(clave_exacta(serie).to_list(), texto_para_mostrar(serie).to_list())
+
+
+def motivo_sin_cruce(
+    clave_a: str, clave_b: str | None, puntuacion: int | None, umbral: int, desplazada: bool
+) -> MotivoSinCruce | None:
+    """Por qué la columna exacta dejó sin cruce a una fila; nulo si no fue por ella.
+
+    ``clave_b`` y ``puntuacion`` son las del candidato, el nombre más parecido de todo B.
+    La fila que el uno a uno dejó sin pareja sí tenía una con el mismo dato: decir que
+    no coincide sería falso.
+    """
+    if not clave_a:
+        return "sin_dato_a"
+    if desplazada or clave_b is None or puntuacion is None or puntuacion < umbral:
+        return None
+    if not clave_b:
+        return "sin_dato_b"
+    return "exacto_distinto" if clave_a != clave_b else None
 
 
 def _vacios(textos: list[str]) -> np.ndarray:

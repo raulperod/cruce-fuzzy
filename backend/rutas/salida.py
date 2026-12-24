@@ -7,6 +7,7 @@ import contextlib
 import re
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import polars as pl
 from fastapi import APIRouter, status
@@ -34,9 +35,12 @@ from rutas.generacion import (
 )
 from servicios.cruce_fuzzy import (
     ESTADO_SIN_CRUCE,
+    ExactosLado,
     ResultadoCruce,
     mejores_candidatos,
+    motivo_sin_cruce,
     preparar_candidatos_b,
+    preparar_exactos,
 )
 from servicios.generacion_salida import construir_resultado, escribir, filtrar_tabla
 from servicios.peso import peso_descarga
@@ -73,6 +77,29 @@ def _leer_columnas(sesion: Sesion, ranura: str, columnas: list[str]) -> pl.DataF
     return pl.read_parquet(sesion.ruta_parquet(ranura), columns=columnas)
 
 
+def _exactos_de_la_pagina(
+    sesion: Sesion, resultado: ResultadoCruce, indices_a: pl.Series
+) -> tuple[ExactosLado, ExactosLado] | None:
+    """La columna exacta de las filas de A de la página y la de todo B. ``None`` si el
+    cruce no la llevaba, o si se volvió a subir un archivo que ya no la tiene."""
+    exacta_a, exacta_b = resultado.columna_exacta_a, resultado.columna_exacta_b
+    if exacta_a is None or exacta_b is None:
+        return None
+    if (
+        exacta_a not in sesion.archivo("a").nombres_columnas
+        or exacta_b not in sesion.archivo("b").nombres_columnas
+    ):
+        return None
+    huella = huella_parquets(sesion, ("b",))
+    guardado = resultado.exactos_b
+    if guardado is None or guardado[0] != huella:
+        columna_b = pl.read_parquet(sesion.ruta_parquet("b"), columns=[exacta_b]).to_series()
+        guardado = (huella, preparar_exactos(columna_b))
+        resultado.exactos_b = guardado
+    columna_a = pl.read_parquet(sesion.ruta_parquet("a"), columns=[exacta_a]).to_series()
+    return preparar_exactos(columna_a.gather(indices_a)), guardado[1]
+
+
 def _detalles_de_filas(
     sesion: Sesion, resultado: ResultadoCruce, trozo: pl.DataFrame
 ) -> list[DetalleFilaPrevia]:
@@ -87,6 +114,7 @@ def _detalles_de_filas(
     repetidos = set(usados.filter(usados.is_duplicated()).unique().to_list())
 
     candidatos: dict[int, tuple[str, int]] = {}
+    motivos: dict[int, dict[str, Any]] = {}
     sin_cruce = trozo.filter(pl.col("estado") == ESTADO_SIN_CRUCE)
     if sin_cruce.height and resultado.columna_a and resultado.columna_b:
         indices_a = sin_cruce.get_column("indice_a").cast(pl.UInt32)
@@ -109,6 +137,26 @@ def _detalles_de_filas(
             if mejor is not None:
                 candidatos[indice_a] = (preparado.textos_b[mejor[0]] or "", mejor[1])
 
+        exactos = _exactos_de_la_pagina(sesion, resultado, indices_a)
+        if exactos is not None:
+            de_a, de_b = exactos
+            for posicion, (indice_a, mejor) in enumerate(
+                zip(indices_a.to_list(), mejores, strict=True)
+            ):
+                motivo = motivo_sin_cruce(
+                    de_a.claves[posicion],
+                    de_b.claves[mejor[0]] if mejor else None,
+                    mejor[1] if mejor else None,
+                    resultado.config.umbral,
+                    resultado.desplazadas is not None and bool(resultado.desplazadas[indice_a]),
+                )
+                motivos[indice_a] = {"motivo": motivo}
+                if motivo == "exacto_distinto" and mejor is not None:
+                    motivos[indice_a] |= {
+                        "exacto_a": de_a.textos[posicion],
+                        "exacto_b": de_b.textos[mejor[0]],
+                    }
+
     detalles = []
     for indice_a, indice_b in zip(
         trozo.get_column("indice_a").to_list(), trozo.get_column("indice_b").to_list(), strict=True
@@ -119,6 +167,7 @@ def _detalles_de_filas(
                 repetido=indice_b is not None and indice_b in repetidos,
                 candidato=candidato[0] if candidato else None,
                 puntuacion_candidato=candidato[1] if candidato else None,
+                **motivos.get(indice_a, {}),
             )
         )
     return detalles

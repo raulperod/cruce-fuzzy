@@ -20,6 +20,7 @@ from servicios.cruce_fuzzy import (
     ejecutar_cruce,
     estimar_segundos,
     mejores_candidatos,
+    motivo_sin_cruce,
     prever_comparaciones,
 )
 
@@ -511,3 +512,26 @@ def test_prever_comparaciones() -> None:
     )
     # Dato «1»: 2 nombres × 1; dato «2»: 1 × 2. «3» y el vacío no están en los dos.
     assert previstas == (4, 2)
+
+
+@pytest.mark.parametrize(
+    ("clave_a", "clave_b", "puntuacion", "desplazada", "motivo"),
+    [
+        ("", "x", 100, False, "sin_dato_a"),
+        ("", None, None, False, "sin_dato_a"),
+        ("x", "", 85, False, "sin_dato_b"),
+        ("x", "y", 85, False, "exacto_distinto"),
+        ("x", "y", 84, False, None),  # el nombre no alcanzó el umbral
+        ("x", "x", 100, True, None),  # sin pareja por el uno a uno
+        ("x", "y", 100, True, None),
+        ("x", None, None, False, None),
+    ],
+)
+def test_motivo_sin_cruce(
+    clave_a: str,
+    clave_b: str | None,
+    puntuacion: int | None,
+    desplazada: bool,
+    motivo: str | None,
+) -> None:
+    assert motivo_sin_cruce(clave_a, clave_b, puntuacion, 85, desplazada) == motivo
