@@ -1046,6 +1046,36 @@ def test_el_archivo_depurado_apunta_cuantas_filas_se_quitaron(
     assert apunte.detalle == {"archivo": "padron_depurado.csv"} | cifras
 
 
+def test_revisar_apunta_cuantos_problemas(
+    ana: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cuántos, nunca cuáles, ni en qué columna, ni por qué."""
+    sesion = nueva_sesion(ana)
+    ruta = escribir_csv(tmp_path / "padron.csv", [["CLAVE_SECRETA"], ["1000"], ["VALOR_SECRETO"]])
+    assert subir_a(ana, f"/api/sesion/{sesion}/archivos/a", ruta).status_code == 200
+    base = f"/api/sesion/{sesion}/revision"
+    cuerpo = {"columnas": [{"nombre": "CLAVE_SECRETA", "revision": "cp"}]}
+    with monkeypatch.context() as parche:
+        base_ocupada(parche)
+        assert ana.post(base, json=cuerpo).status_code == 503
+    assert not de_tipo("TRABAJO_LANZADO")
+    tarea = ana.post(base, json=cuerpo).json()["id_tarea"]
+    assert esperar_tarea(ana, f"{base}/{tarea}/progreso")["estado"] == "completado"
+    (lanzado,) = de_tipo("TRABAJO_LANZADO")
+    assert lanzado.trabajo == "revisar"
+    assert lanzado.detalle == {"archivos": ["padron.csv"], "columnas": 1}
+    (terminado,) = esperar_apuntes("TRABAJO_TERMINADO")
+    assert terminado.detalle == {**lanzado.detalle, "filas": 2, "errores": 1, "por_confirmar": 1}
+    salida = generar_descarga(ana, f"{base}/{tarea}/salida", {"formato": "lista"})
+    url = f"/api/sesion/{sesion}/descargas/{salida['id_descarga']}"
+    with monkeypatch.context() as parche:
+        base_ocupada(parche)
+        assert ana.get(url).status_code == 503
+    assert ana.get(url).status_code == 200
+    (apunte,) = de_tipo("RESULTADO_DESCARGADO")
+    assert apunte.detalle == {"archivo": "padron_problemas.xlsx", "formato": "xlsx"}
+
+
 def test_descarga_sin_apunte_no_se_entrega(
     ana: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -2101,6 +2131,7 @@ def _subir_con_trabajo(cliente: TestClient, url: str, ruta: Path, trabajo: str) 
         ("archivos/a", "duplicados"),
         ("archivos/b", "comparar"),
         ("archivos/a", "limpiar"),
+        ("archivos/a", "revisar"),
         ("consolidacion/base", "consolidar"),
         ("consolidacion/base", "separar"),
     ],

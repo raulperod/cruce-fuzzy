@@ -12,6 +12,7 @@ import pytest
 from errores import ColumnaInexistente, ConfiguracionInvalida, TareaCancelada
 from servicios.revision_archivo import (
     NIVEL_DE,
+    TITULOS,
     ColumnaARevisar,
     Comparacion,
     ResultadoRevision,
@@ -253,6 +254,7 @@ def test_peticion_valida() -> None:
 
 
 def test_cada_motivo_tiene_su_texto() -> None:
+    assert set(TITULOS) == set(NIVEL_DE)
     for motivo in NIVEL_DE:
         texto = explicar(motivo, "3", "OTRA")
         assert texto.endswith(".") and "{" not in texto, motivo

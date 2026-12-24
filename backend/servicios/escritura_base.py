@@ -479,6 +479,8 @@ def escribir_union_con_formato(
     return destino
 
 
+_COLOR_ERROR = "F8B4B4"
+_COLOR_POR_CONFIRMAR = "FFE699"
 _COLOR_CAMBIO = "FFF2CC"
 _COLOR_ANADIDA = "E2F0D9"
 
@@ -600,6 +602,97 @@ def escribir_version_marcada(
     registro.info(
         "versión marcada: %d celdas y %d filas añadidas", cambios.height, len(filas_anadidas)
     )
+    return destino
+
+
+def _nombre_libre(libro: Any, nombre: str) -> str:
+    """El nombre de una hoja nueva, numerado si el libro ya tiene una así (Excel no
+    distingue mayúsculas)."""
+    ocupados = {hoja.casefold() for hoja in libro.sheetnames}
+    libre, numero = nombre, 2
+    while libre.casefold() in ocupados:
+        libre, numero = f"{nombre} ({numero})", numero + 1
+    return libre
+
+
+def escribir_revision_marcada(
+    ruta_origen: Path,
+    hoja_activa: str,
+    columnas: list[str],
+    problemas: pl.DataFrame,
+    tablas: list[tuple[str, pl.DataFrame]],
+    destino: Path,
+    max_comentarios: int,
+) -> Path:
+    """Copia del libro con las celdas que tienen algún problema en color, y las hojas de
+    ``tablas`` al final. No cambia ningún valor.
+
+    ``problemas`` es la de ``revision_archivo.revisar``, y se marca por posición: por eso
+    se comprueban antes las cabeceras. Una celda con un error y algo por confirmar va en
+    rojo. Un comentario que ya hubiera se respeta.
+    """
+    from openpyxl.cell.cell import MergedCell
+    from openpyxl.comments import Comment
+    from openpyxl.styles import Font, PatternFill
+
+    from servicios.revision_archivo import explicar
+
+    try:
+        libro = _abrir_libro(ruta_origen)
+    except Exception as error:
+        raise ArchivoCorrupto(
+            "No se pudo abrir el archivo para marcar los problemas.", detalle=str(error)[:300]
+        ) from error
+    if hoja_activa not in libro.sheetnames:
+        raise ConfiguracionInvalida(f"La hoja «{hoja_activa}» ya no está en el archivo.")
+    hoja = libro[hoja_activa]
+    verificar_correspondencia(hoja, columnas, de_que="del archivo")
+
+    posicion_de = {nombre: indice for indice, nombre in enumerate(columnas, start=1)}
+    con_error: dict[tuple[int, int], bool] = {}
+    motivos: dict[tuple[int, int], list[str]] = {}
+    for fila, columna, otra, nivel, motivo, detalle in problemas.iter_rows():
+        celda = (fila + _FILA_PRIMER_DATO, posicion_de[columna])
+        motivos.setdefault(celda, []).append(explicar(motivo, detalle, otra))
+        marcadas = [celda] if otra is None else [celda, (celda[0], posicion_de[otra])]
+        for marcada in marcadas:
+            con_error[marcada] = con_error.get(marcada, False) or nivel == "error"
+
+    rojo = PatternFill("solid", fgColor=_COLOR_ERROR)
+    amarillo = PatternFill("solid", fgColor=_COLOR_POR_CONFIRMAR)
+    con_comentarios = len(motivos) <= max_comentarios
+    for (fila, columna), es_error in con_error.items():
+        celda_excel = hoja.cell(row=fila, column=columna)
+        celda_excel.fill = rojo if es_error else amarillo
+        textos = motivos.get((fila, columna))
+        # Una celda de dentro de una combinación no admite comentario.
+        if (
+            con_comentarios
+            and textos
+            and not isinstance(celda_excel, MergedCell)
+            and celda_excel.comment is None
+        ):
+            celda_excel.comment = Comment("\n".join(textos), "CruceFuzzy")
+
+    for nombre, tabla in tablas:
+        nueva = libro.create_sheet(_nombre_libre(libro, nombre))
+        nueva.append(tabla.columns)
+        for cabecera in nueva[1]:
+            cabecera.font = Font(bold=True)
+        nueva.freeze_panes = "A2"
+        for numero, valores in enumerate(tabla.iter_rows(), start=2):
+            for posicion, valor in enumerate(valores, start=1):
+                if valor is not None:
+                    _escribir_dato(nueva.cell(row=numero, column=posicion), valor)
+
+    _restaurar_x14(libro, ruta_origen)
+    try:
+        libro.save(destino)
+    finally:
+        libro.close()
+    restaurar_hilos(leer_hilos(ruta_origen), destino)
+    restaurar_vinculos(leer_vinculos(ruta_origen), destino)
+    registro.info("revisión marcada: %d celdas", len(con_error))
     return destino
 
 

@@ -43,6 +43,7 @@ from rutas import (
     general,
     limpieza,
     reglas,
+    revision,
     salida,
     union,
     usuarios,
@@ -599,6 +600,7 @@ for enrutador in (
     union.router,
     limpieza.router,
     reglas.router,
+    revision.router,
     usuarios.router,
     actividad.router,
 ):

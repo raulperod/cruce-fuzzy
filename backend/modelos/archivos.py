@@ -12,7 +12,7 @@ Ranura = Literal["a", "b"]
 # ranuras A y B las comparten cuatro trabajos y la del base, dos: sólo la interfaz
 # sabe cuál es. Opcional (un cliente antiguo no lo envía) y cerrado: cualquier otro
 # valor da 422 y nunca llega al apunte.
-TrabajoRanuras = Literal["cruzar", "duplicados", "comparar", "limpiar", "reglas"]
+TrabajoRanuras = Literal["cruzar", "duplicados", "comparar", "limpiar", "reglas", "revisar"]
 TrabajoBase = Literal["consolidar", "separar"]
 
 

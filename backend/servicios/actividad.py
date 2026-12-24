@@ -64,7 +64,18 @@ _RESULTADOS: frozenset[str] = frozenset({"bien", "fallo", "cancelado"})
 # Los trabajos de la aplicación, o vacío para lo que no es de ninguno (entrar,
 # administrar...).
 TRABAJOS: frozenset[str] = frozenset(
-    {"", "cruzar", "consolidar", "separar", "duplicados", "comparar", "unir", "limpiar", "reglas"}
+    {
+        "",
+        "cruzar",
+        "consolidar",
+        "separar",
+        "duplicados",
+        "comparar",
+        "unir",
+        "limpiar",
+        "reglas",
+        "revisar",
+    }
 )
 
 CEROS = "0" * 64
@@ -103,6 +114,9 @@ _TRABAJO = frozenset(
         "quitadas",
         "excluidos",
         "conflictos",
+        # Cuántos problemas encontró una revisión, nunca cuáles.
+        "errores",
+        "por_confirmar",
         # Cuántas filas de un cruce, o grupos de duplicados, se decidieron a mano.
         "decisiones",
         "archivos_generados",
@@ -203,6 +217,8 @@ _CIFRAS: frozenset[str] = frozenset(
         "quitadas",
         "conflictos",
         "decisiones",
+        "errores",
+        "por_confirmar",
         "archivos_generados",
         "columnas_cambiadas_cuenta",
         "reglas",

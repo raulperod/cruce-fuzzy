@@ -27,7 +27,7 @@ from servicios.claves_oficiales import (
     nombre_cuadra,
     nombre_junto_cuadra,
 )
-from servicios.normalizacion import a_texto, fechas_de, sin_dato
+from servicios.normalizacion import a_texto, fechas_de, sin_dato, texto_para_mostrar
 
 TipoRevision = Literal["curp", "rfc", "fecha", "correo", "telefono", "cp"]
 Nivel = Literal["error", "confirmar"]
@@ -671,3 +671,110 @@ def proponer(datos: pl.DataFrame) -> tuple[list[ColumnaARevisar], Comparacion | 
             )
         )
     return columnas, _proponer_comparacion(columnas, palabras)
+
+
+# --- El informe -------------------------------------------------------------------------
+
+NIVELES: Mapping[Nivel, str] = MappingProxyType({"error": "ERROR", "confirmar": "POR CONFIRMAR"})
+# Lo mismo que ``explicar``, sin hablar de una celda: para contar por motivo.
+TITULOS: Mapping[str, str] = MappingProxyType(
+    {
+        "curp_longitud": "CURP sin 18 caracteres",
+        "curp_estructura": "CURP mal formada",
+        "curp_fecha": "CURP con una fecha que no existe",
+        "curp_futura": "CURP con una fecha futura",
+        "curp_entidad": "CURP con una entidad que no existe",
+        "curp_entidad_desconocida": "CURP sin entidad de nacimiento",
+        "curp_homonimia": "CURP con un penúltimo carácter raro",
+        "curp_digito": "CURP cuyo último número no cuadra",
+        "rfc_longitud": "RFC sin 12 o 13 caracteres",
+        "rfc_estructura": "RFC mal formado",
+        "rfc_fecha": "RFC con una fecha que no existe",
+        "rfc_generico": "RFC genérico",
+        "rfc_separadores": "RFC con guiones o espacios",
+        "rfc_digito": "RFC cuyo último carácter no cuadra",
+        "fecha_ilegible": "Fecha que no existe o no se entiende",
+        "fecha_futura": "Fecha futura",
+        "fecha_fuera": "Fecha fuera del rango",
+        "fecha_ano_corto": "Fecha con el año incompleto",
+        "correo": "Correo mal formado",
+        "telefono": "Teléfono sin 10 dígitos",
+        "telefono_varios": "Varios teléfonos en una celda",
+        "telefono_extension": "Teléfono con extensión",
+        "telefono_iguales": "Teléfono con el mismo dígito repetido",
+        "cp": "Código postal que no es válido",
+        "cp_corto": "Código postal de 4 dígitos",
+        "vacia": "Falta un dato obligatorio",
+        "repetida": "Valor repetido",
+        "no_es_nacimiento": "La CURP no coincide con la fecha de nacimiento",
+        "no_es_sexo": "La CURP no coincide con el sexo",
+        "no_es_rfc": "La CURP y el RFC no parecen de la misma persona",
+        "no_es_nombre": "La CURP no coincide con el nombre",
+    }
+)
+
+
+def valores_de(datos: pl.DataFrame, problemas: pl.DataFrame) -> pl.Series:
+    """El valor de la celda de cada problema, como se lee; nulo si está vacía."""
+    numerados = problemas.select("fila", "columna").with_row_index("orden")
+    partes = [
+        grupo.select(
+            "orden",
+            texto_para_mostrar(datos.get_column(str(columna)))
+            .gather(grupo.get_column("fila"))
+            .cast(pl.String)
+            .alias("valor"),
+        )
+        for (columna,), grupo in numerados.group_by("columna")
+    ]
+    if not partes:
+        return pl.Series("valor", [], dtype=pl.String)
+    return pl.concat(partes).sort("orden").get_column("valor").replace("", None)
+
+
+def tablas_del_informe(
+    datos: pl.DataFrame, resultado: ResultadoRevision, max_filas: int
+) -> list[tuple[str, pl.DataFrame]]:
+    """Las hojas «Problemas» (los ``max_filas`` primeros) y «Resumen de la revisión»."""
+    todos = resultado.problemas
+    problemas = todos.head(max_filas)
+    tabla = problemas.select(
+        (pl.col("fila").cast(pl.Int64) + PRIMERA_FILA).alias("FILA"),
+        pl.col("columna").alias("COLUMNA"),
+        valores_de(datos, problemas).alias("VALOR"),
+        pl.col("nivel").replace_strict(NIVELES, return_dtype=pl.String).alias("NIVEL"),
+        pl.Series(
+            "MOTIVO",
+            [
+                explicar(motivo, detalle, otra)
+                for motivo, detalle, otra in problemas.select(
+                    "motivo", "detalle", "otra_columna"
+                ).iter_rows()
+            ],
+            dtype=pl.String,
+        ),
+        pl.col("otra_columna").alias("OTRA_COLUMNA"),
+    )
+    errores = int((todos.get_column("nivel") == "error").sum())
+    lineas = [
+        ("Filas revisadas", str(resultado.filas)),
+        ("Filas con algún problema", str(todos.get_column("fila").n_unique())),
+        ("Errores", str(errores)),
+        ("Por confirmar", str(todos.height - errores)),
+    ]
+    por_motivo = todos.group_by("columna", "motivo", maintain_order=True).len()
+    lineas += [
+        (f"{columna}: {TITULOS[motivo]}", str(cuantos))
+        for columna, motivo, cuantos in por_motivo.iter_rows()
+    ]
+    lineas += [("Aviso", aviso) for aviso in resultado.avisos]
+    if todos.height > problemas.height:
+        lineas.append(
+            (
+                "Aviso",
+                f"Hay {todos.height - problemas.height} problemas más que no caben en la hoja "
+                "«Problemas». Corrija éstos y vuelva a revisar el archivo.",
+            )
+        )
+    resumen = pl.DataFrame(lineas, schema=["CONCEPTO", "VALOR"], orient="row")
+    return [("Problemas", tabla), ("Resumen de la revisión", resumen)]
