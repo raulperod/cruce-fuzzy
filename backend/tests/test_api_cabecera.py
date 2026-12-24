@@ -185,6 +185,25 @@ def restar(filas: list[tuple[Any, ...]], columnas: dict[str, int]) -> list[tuple
     ]
 
 
+def test_cruzar(cliente: TestClient, tmp_path: Path) -> None:
+    otra = [["NOMBRE", "EXPEDIENTE", "NOTA"], ["Secreto Ana", "E1", "x"], ["Otra", "E2", "y"]]
+    vistas = []
+    for arriba in (0, 3):
+        sesion = crear_sesion(cliente)
+        # Cada lado con su título: el de B, de otra altura.
+        for ranura, tabla, encima in (("a", TABLA, arriba), ("b", otra, arriba and 2)):
+            ruta = crear_xlsx(tmp_path / f"{ranura}{arriba}.xlsx", {"H": con_titulo(tabla, encima)})
+            info = _subir_a(cliente, f"/api/sesion/{sesion}/archivos/{ranura}", ruta)
+            assert info["fila_cabecera"] == encima + 1
+        cuerpo = {"columna_a": "NOMBRE", "columna_b": "NOMBRE", "umbral": 80}
+        url = lanzar(cliente, f"/api/sesion/{sesion}/cruce", cuerpo)
+        columnas = {"columnas_a": ["CLAVE", "NOMBRE"], "columnas_b": ["EXPEDIENTE"]}
+        contenido = bajar(cliente, sesion, f"{url}/salida", columnas | {"formato": "xlsx"})
+        vistas.append(hojas(contenido))
+    assert vistas[0] == vistas[1]
+    assert "E1" in str(vistas[1])
+
+
 def test_duplicados(cliente: TestClient, tmp_path: Path) -> None:
     vistas = []
     for arriba in (0, 3):

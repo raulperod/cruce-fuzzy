@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { EVENTO_AVISO_DESCARGA } from "../servicios/api";
 import Alerta from "./Alerta";
@@ -13,9 +13,14 @@ export default function AvisoDescarga() {
     window.addEventListener(EVENTO_AVISO_DESCARGA, alAvisar);
     return () => window.removeEventListener(EVENTO_AVISO_DESCARGA, alAvisar);
   }, []);
+  // El botón de descargar suele estar abajo: sin esto, el aviso saldría fuera de la vista.
+  const caja = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (aviso) caja.current?.scrollIntoView({ block: "nearest" });
+  }, [aviso]);
   if (!aviso) return null;
   return (
-    <div className="desplegar mb-6">
+    <div ref={caja} className="desplegar mb-6 scroll-mt-24">
       <Alerta tono="aviso" titulo="Revise el archivo descargado">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span>{aviso}</span>

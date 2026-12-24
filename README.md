@@ -36,22 +36,23 @@ guardarse allí.
 8. [Cómo se comporta el cruce](#cómo-se-comporta-el-cruce)
 9. [Rendimiento](#rendimiento)
 10. [El archivo resultado](#el-archivo-resultado)
-11. [Consolidar un archivo base](#consolidar-un-archivo-base)
-12. [Encontrar duplicados](#encontrar-duplicados)
-13. [Comparar dos versiones](#comparar-dos-versiones)
-14. [Unir varios archivos](#unir-varios-archivos)
-15. [Limpiar columnas](#limpiar-columnas)
-16. [Revisar un archivo](#revisar-un-archivo)
-17. [Poner reglas de captura](#poner-reglas-de-captura)
-18. [Repetir un trabajo](#repetir-un-trabajo)
-19. [Servidor con usuarios](#servidor-con-usuarios)
-20. [Registro de actividad](#registro-de-actividad)
-21. [Servidor en la Raspberry](#servidor-en-la-raspberry)
-22. [Acceso desde fuera (Cloudflare)](#acceso-desde-fuera-cloudflare)
-23. [Seguridad y tratamiento de los datos](#seguridad-y-tratamiento-de-los-datos)
-24. [Desarrollo](#desarrollo)
-25. [Guardar una copia del proyecto](#guardar-una-copia-del-proyecto)
-26. [Problemas frecuentes](#problemas-frecuentes)
+11. [La fila de los nombres de las columnas](#la-fila-de-los-nombres-de-las-columnas)
+12. [Consolidar un archivo base](#consolidar-un-archivo-base)
+13. [Encontrar duplicados](#encontrar-duplicados)
+14. [Comparar dos versiones](#comparar-dos-versiones)
+15. [Unir varios archivos](#unir-varios-archivos)
+16. [Limpiar columnas](#limpiar-columnas)
+17. [Revisar un archivo](#revisar-un-archivo)
+18. [Poner reglas de captura](#poner-reglas-de-captura)
+19. [Repetir un trabajo](#repetir-un-trabajo)
+20. [Servidor con usuarios](#servidor-con-usuarios)
+21. [Registro de actividad](#registro-de-actividad)
+22. [Servidor en la Raspberry](#servidor-en-la-raspberry)
+23. [Acceso desde fuera (Cloudflare)](#acceso-desde-fuera-cloudflare)
+24. [Seguridad y tratamiento de los datos](#seguridad-y-tratamiento-de-los-datos)
+25. [Desarrollo](#desarrollo)
+26. [Guardar una copia del proyecto](#guardar-una-copia-del-proyecto)
+27. [Problemas frecuentes](#problemas-frecuentes)
 
 ---
 
@@ -304,6 +305,7 @@ entorno con el prefijo `CRUCE_`. También se admite un archivo `.env` junto a
 | `CRUCE_MAX_BYTES_DESCOMPRIMIDO` | `1073741824` | Tope del contenido de un `.xlsx` una vez expandido |
 | `CRUCE_MAX_AREA_HOJA_EXCEL` | `50000000` | Celdas que puede ocupar una hoja de un `.xlsx` contando las vacías de en medio (de la primera a la última fila y columna con algo). Se mira antes de leerla: un libro pequeño con algo escrito en la última celda de Excel agotaría la memoria. Mínimo 1 |
 | `CRUCE_MAX_COLUMNAS_ARCHIVO` | `16384` | Columnas que puede tener un archivo (las de Excel). En un CSV se cuentan en la primera fila antes de leerlo, y una primera fila de más de 256 KB también se rechaza: ningún archivo real tiene una cabecera así. Mínimo 1 |
+| `CRUCE_MAX_FILAS_CABECERA` | `30` | Entre cuántas filas del principio se busca, y se puede elegir, la de los nombres de las columnas. Mínimo 1, máximo 1000 |
 | `CRUCE_UMBRAL_POR_DEFECTO` | `85` | Umbral de similitud inicial de la interfaz |
 | `CRUCE_ALGORITMO_POR_DEFECTO` | `token_sort_ratio` | Algoritmo inicial |
 | `CRUCE_TAMANO_BLOQUE` | `2000` | Consultas por bloque de comparación |
@@ -767,6 +769,33 @@ parecidas y un buscador por palabras. Al decidir se pasa a la siguiente sin revi
 
 ---
 
+## La fila de los nombres de las columnas
+
+Un archivo puede traer un título, un logotipo o filas vacías **encima de los nombres de las columnas**. En
+los nueve trabajos, la aplicación busca en qué fila están, la usa y lo avisa: «Los nombres de las columnas
+se tomaron de la fila 4. Si no es ésa, cámbiela.» Con «Cambiar la fila» se ven las primeras filas del
+archivo, numeradas como en Excel, y se elige otra entre las 30 primeras. En Consolidar, también en cada
+archivo devuelto.
+
+* **Cuándo se aparta de la primera fila con algo escrito:** si ésta tiene como mucho la mitad de las celdas
+  que la tabla, y la primera fila casi completa que hay debajo son textos distintos, sin números ni fechas.
+  Ante la duda no se aparta. En un Excel de sólo dos columnas no lo propone: hay que elegirla.
+* **Los números de fila** que se muestran y se descargan son los que se ven en Excel.
+* **En las copias con formato**, lo de encima se queda igual y los datos, en sus mismas filas. Al separar, cada
+  archivo lleva también lo de encima. En las descargas de sólo los datos no va: los nombres quedan en la
+  fila 1.
+* Una **fórmula** de encima se copia tal cual: al separar, un total suma lo que haya en el archivo nuevo.
+* La fila **no se guarda** en las configuraciones: se busca en cada archivo.
+
+### Las imágenes del libro
+
+Las copias con formato conservan las imágenes PNG, JPG y GIF, sin transformarlas, y las gráficas. Al separar
+sólo van las imágenes que están encima de los datos, y ninguna gráfica. Se pierden las formas, los cuadros
+de texto, las imágenes de otros formatos y las agrupadas; cuando pasa, la pantalla lo dice al descargar: «Este libro tiene
+dibujos que la copia no conserva». El enlace que tuviera una imagen también se quita.
+
+---
+
 ## Consolidar un archivo base
 
 Es el segundo modo de la aplicación. Resuelve el caso de repartir un formato de
@@ -921,7 +950,7 @@ código. Pero sí hay tres supuestos generales:
 
 | Supuesto | Qué pasa si no se cumple |
 |---|---|
-| La **cabecera está en la primera fila** de la hoja | Si hay un título o un logotipo encima, la lectura se descuadra |
+| Los **nombres de las columnas ocupan una sola fila**, entre las 30 primeras | Un título encima no estorba (véase [La fila de los nombres de las columnas](#la-fila-de-los-nombres-de-las-columnas)); unos nombres repartidos en dos filas no se juntan |
 | El archivo base es **.xlsx** para conservar el formato | Con .xls o .csv funciona igual, pero se descarga sin estilos |
 | Se trabaja **una hoja cada vez**, la que se elija | — |
 
@@ -1118,7 +1147,7 @@ lee**: los archivos subidos no se modifican.
   derecha; las listas desplegables, el formato condicional, el autofiltro y
   las tablas que llegaban hasta el final de los datos se alargan. Las
   fórmulas del primero no se copian a las filas nuevas. Sólo si el primer
-  archivo es un `.xlsx` con la cabecera en la primera fila.
+  archivo es un `.xlsx`; si tiene un título encima, se queda.
 * **Sólo los datos** (`…_unido.xlsx` o `.csv`), con los encabezados en negrita.
 
 Quitar las filas repetidas entre archivos no lo hace: para eso está «Encontrar
@@ -1196,9 +1225,9 @@ cambia se ve en pantalla antes, no dentro del archivo.
   delimitador, codificación, marca BOM y final de línea. Los campos entre
   comillas con el delimitador o un salto de línea se conservan, y los valores
   de las demás columnas no cambian (los ceros a la izquierda tampoco). Lo que
-  sí se normaliza al reescribir: las líneas vacías antes de la cabecera se
-  quitan; las vacías intermedias salen como una fila de campos vacíos; el final
-  de línea es uno solo para todo el archivo (el de su primera línea) y siempre
+  sí se normaliza al reescribir (lo de encima de los nombres de las columnas sale
+  igual, también las líneas vacías): las vacías intermedias salen como una fila de campos vacíos; el final
+  de línea de la tabla es uno solo (el de la fila de los nombres) y siempre
   hay salto al final; y las comillas sólo aparecen donde hacen falta. Si la
   limpieza deja una celda empezando por `=`, `@`, `+` o `-` (y no es un
   número), se le antepone un apóstrofo para que la hoja de cálculo no la tome
@@ -1293,9 +1322,6 @@ por orden de fila; si hay más, se avisa. Si en la copia no caben todos en «Pro
 dice: están en «Sólo la lista».
 
 ### Lo que no hace
-
-Si hay **filas vacías encima de los nombres de las columnas**, no se revisa: el número de fila sería
-el de otra persona. Quítelas y vuelva a subir el archivo.
 
 No consulta a RENAPO ni al SAT, ni a nadie: **una clave bien formada puede no existir**. Tampoco
 comprueba que un código postal sea del municipio, ni que un correo o un teléfono funcionen.
@@ -3226,19 +3252,19 @@ error: es la forma de enterarse al actualizar y no meses después.
 
 ### Qué está cubierto por las pruebas
 
-**2402 pruebas** a diciembre de 2026. La cifra cambia con cada prueba nueva; lo que
+**2519 pruebas** a diciembre de 2026. La cifra cambia con cada prueba nueva; lo que
 importa es el reparto, que dice qué comportamientos están fijados:
 
 | Archivo | | Qué cubre |
 |---|---|---|
 | `test_api.py` | 92 | Toda la API del cruce, de extremo a extremo (incluidos los cruces dudosos, el mejor candidato, los repetidos y cancelar), más las de seguridad: rutas depuradas, registros sin datos (tampoco los valores de la consulta en el registro de accesos), límites de tamaño; el código exacto de cada identificador malicioso (404 o 422, según dónde se detiene) y que ninguna respuesta de error se guarde en caché (`no-store`, también la del error inesperado); y que si un archivo leído no se puede poner en su sitio (el disco) la ranura siga como estaba, sin mezcla ni restos y con un error en español; y que la salida se genere en segundo plano (202, su progreso y su resultado), que pedir el resultado antes de que termine responda como la copia marcada, que el id de otra clase de tarea no dé un error interno y que la salida se detenga si los archivos cambiaron mientras esperaba en cola; y que, sin enlaces duros, publicar una subida copie fuera del bucle de eventos; que el progreso y el resultado de las seis descargas generadas den 404 con el id de otra clase de tarea (un cruce en marcha, con error o terminado) o de otro trabajo; que el error de una generación conserve su detalle; y que el barrido (y lanzar otra del mismo trabajo) borre las descargas generadas que nadie pidió, nunca una que se está entregando; dos publicaciones a la vez en la misma ranura, que no mezclan archivos; que lanzar otra generación no toque la anterior en cola o en marcha; y que el barrido olvide las generaciones ya sin archivo; una doble falla al publicar, que vacía la ranura; cambiar de hoja con una subida a la vez; y una entrega cortada a mitad (la red o la parada del servidor), que borra igual el archivo; y que el barrido olvide también las generaciones canceladas en cola (pasado el mismo plazo), no las que esperan sin cancelar; y el peso del cruce (ligero por debajo de `ligero_max_comparaciones`, pesado en el umbral) y de su salida (`.csv` siempre ligera, `.xlsx` por sus celdas), y que el cruce toma los núcleos que dice el planificador; y lo de la revisión de seguridad: el tope de sesiones por persona (429 `DEMASIADAS_SESIONES_PROPIAS`; con el control apagado sólo cuenta el de todos) y el de columnas de un CSV (400 `DEMASIADAS_COLUMNAS`, también con una cabecera de más de 256 KB, que se rechaza sin leer el archivo; en el tope, se sube); y que la vista previa no prepare B en cada página, y lo prepare de nuevo si se vuelve a subir; y la columna exacta: los rechazos (una sola, la que ya se compara, una que no existe, sin nada en común) sin dejar nada en cola, su peso y su aviso por las comparaciones previstas, y el motivo de cada fila sin cruce en la vista previa, también si se vuelve a subir un archivo sin esa columna |
 | `test_consolidacion.py` | 57 | El motor de consolidación: clave, tipos de cambio, incidencias con su detalle de filas, conflictos, aplicación; y que el informe calculado con polars (sin recorrer cada fila) sea idéntico al de fila a fila, con datos al azar, con y sin borrado y con y sin claves repetidas en el base |
-| `test_lectura_archivos.py` | 67 | Codificaciones, delimitadores, Excel de varias hojas, cabeceras duplicadas, archivos corruptos; y `sanear_cabeceras`, que da lo mismo que el algoritmo de antes (casos fijos y al azar) y es lineal con 50 000 nombres iguales; y el tope de columnas (`max_columnas_archivo`): por encima y en el tope, mirado en la cabecera antes de que polars lea nada, una primera fila de más de 256 KB o con un campo enorme que se rechaza, la que termina justo al final de la muestra o un CSV pequeño sin salto que sí se leen, y el mismo tope y mensaje en Excel; y que un `.xlsx` con una cabecera normal se lea una sola vez, con el mismo resultado que leyendo la cabecera aparte en once cabeceras raras (repetidas, vacías, números, verdadero o falso, fechas, horas, errores, «1e3», «nan»); y el tope del área de una hoja (`max_area_hoja_excel`): una celda muy lejos de los datos (escrita como Excel, con prefijo de espacio de nombres y con «r» detrás de otro atributo) se rechaza con `HOJA_DEMASIADO_GRANDE` antes de que el lector la toque, en un proceso aparte por si el lector abortara, y el tope sale del ajuste |
+| `test_lectura_archivos.py` | 105 | Codificaciones, delimitadores, Excel de varias hojas, cabeceras duplicadas, archivos corruptos; y `sanear_cabeceras`, que da lo mismo que el algoritmo de antes (casos fijos y al azar) y es lineal con 50 000 nombres iguales; y el tope de columnas (`max_columnas_archivo`): por encima y en el tope, mirado en la cabecera antes de que polars lea nada, una primera fila de más de 256 KB o con un campo enorme que se rechaza, la que termina justo al final de la muestra o un CSV pequeño sin salto que sí se leen, y el mismo tope y mensaje en Excel; y que un `.xlsx` con una cabecera normal se lea una sola vez, con el mismo resultado que leyendo la cabecera aparte en once cabeceras raras (repetidas, vacías, números, verdadero o falso, fechas, horas, errores, «1e3», «nan»); y el tope del área de una hoja (`max_area_hoja_excel`): una celda muy lejos de los datos (escrita como Excel, con prefijo de espacio de nombres y con «r» detrás de otro atributo) se rechaza con `HOJA_DEMASIADO_GRANDE` antes de que el lector la toque, en un proceso aparte por si el lector abortara, y el tope sale del ajuste |
 | `test_cruce_fuzzy.py` | 72 | Umbrales, empates, uno a uno, valores vacíos, los cinco algoritmos, el mejor candidato por debajo del umbral; los hilos de cada bloque, que se consultan al empezar cada uno sin cambiar el resultado, `hilos_para_un_bloque` (los núcleos repartidos entre los pesados en marcha, nunca menos de uno) y que sólo cuenta los de la cola pesada; y la columna exacta: el homónimo de la misma fecha aunque otro se parezca más, sin dato, empates y uno a uno dentro del grupo, lo mismo que una comparación fila a fila con datos al azar, cancelar entre bloques y no avisar por cada grupo |
 | `test_sesiones.py` | 54 | Identificadores, saneado de nombres, caducidad, tope de sesiones, que no se lance una tarea en una sesión ya retirada, que el error genérico de una tarea no nombre otra, que la estimación del tiempo restante cuente desde el inicio de la fase en curso, que avisar varias veces de la misma fase no reinicie ese inicio, el aviso de fin de una tarea (después de publicar su estado, con bien, fallo o cancelado y el código del error; una falla del aviso no cambia la tarea) y el de las sesiones retiradas (borradas o caducadas, fuera del cerrojo; una falla no impide retirarlas), y que la tarea de una sesión retirada acabe cancelada aunque caiga con otro error; y el tope de sesiones por persona: una sola no las ocupa todas, sin dueño no hay tope propio, sus caducadas se barren antes de rechazar, el de todos sigue mandando y el tope sale del ajuste; y que la carpeta de una sesión retirada se borre sin el cerrojo del gestor (al eliminarla, al barrerla, al salir y al pedirla caducada) |
 | `test_tareas.py` | 21 | El planificador de dos colas, con trabajos que esperan a una señal: turnos justos (Ana con 5 pesados y Luis con 1: el de Luis entra en cuanto queda libre un hilo, antes que los demás de Ana), una persona sola usa los dos hilos, el orden de lanzamiento de una persona, un ligero que no espera a los pesados, un pesado que nunca entra en el hilo ligero y un ligero que usa un hilo pesado libre; una falla o una `BaseException` que no dejan al dueño sin turno (la tarea queda en error y el hilo sigue), lanzar mientras se cierra (503), cerrar con trabajos en las dos colas y dentro del plazo de la unidad, 200 trabajos que se ejecutan una sola vez cada uno, cada sesión un dueño con el control apagado, «trabajo ligero lento» en el registro con su cifra y sin datos; y las exclusivas: nunca dos a la vez, una exclusiva y un pesado normal sí, una que falla libera el turno, entre ellas la más antigua, y la siguiente la recoge un hilo dormido, también dentro de la misma generación |
 | `test_peso.py` | 21 | Los tres umbrales de la spec (por debajo ligero, en el umbral pesado, sin cifra pesado) leídos en cada llamada, la descarga `.csv` siempre ligera y la `.xlsx` por celdas, las celdas de un archivo (sin columnas descritas, sin cifra), la marca de exclusiva (más de 1 000 000 de celdas, y sin cifra) y el tope de celdas de las copias con su mensaje y su código; y la estimación del libro entero (`estimar_libro`): cuenta todas las hojas, no se queda corta (con números y con celdas vacías con formato), dos hojas sobre la misma parte cuentan dos veces, `zipfile` no entrega más que el tamaño declarado, sin zip o dañado da `None`, la estructura demasiado grande se rechaza, la cifra de la copia es la mayor de las dos y el tope con el libro entero y sus mensajes |
-| `test_generacion_salida.py` | 72 | Prefijos de columnas, escape de fórmulas, escritura xlsx y csv, el sombreado alterno por grupos (sin perder el formato de las fechas), libros de varias hojas con su tope por hoja; y el CSV limpio: reescrito desde el original con su delimitador, codificación, BOM y final de línea, campos entre comillas, líneas vacías (también tras el BOM, y el final de línea que eligen), escape de fórmulas (sólo en lo que la limpieza cambió), un archivo que no se puede decodificar con su codificación y aborto si no cuadra; y el escritor de Rust (`cruce_xlsx`): equivalencia con xlsxwriter, celda a celda y formato a formato leídas con openpyxl (todos los tipos admitidos, nulos, caracteres de control y emojis, `#N/A`, `=1+1`, varias hojas, hoja sin filas, columna de grupo con nulos; se saltan si la rueda no está instalada), el respaldo con xlsxwriter sin el módulo y con un tipo no admitido (con su aviso una vez por motivo y sin datos), que una falla a mitad no deje ni el archivo ni el parcial, el texto de más de 32 767 caracteres (Rust lo conserva; xlsxwriter perdía el resto de la fila) y que openpyxl reabra lo escrito |
+| `test_generacion_salida.py` | 81 | Prefijos de columnas, escape de fórmulas, escritura xlsx y csv, el sombreado alterno por grupos (sin perder el formato de las fechas), libros de varias hojas con su tope por hoja; y el CSV limpio: reescrito desde el original con su delimitador, codificación, BOM y final de línea, campos entre comillas, líneas vacías (también tras el BOM, y el final de línea que eligen), escape de fórmulas (sólo en lo que la limpieza cambió), un archivo que no se puede decodificar con su codificación y aborto si no cuadra; y el escritor de Rust (`cruce_xlsx`): equivalencia con xlsxwriter, celda a celda y formato a formato leídas con openpyxl (todos los tipos admitidos, nulos, caracteres de control y emojis, `#N/A`, `=1+1`, varias hojas, hoja sin filas, columna de grupo con nulos; se saltan si la rueda no está instalada), el respaldo con xlsxwriter sin el módulo y con un tipo no admitido (con su aviso una vez por motivo y sin datos), que una falla a mitad no deje ni el archivo ni el parcial, el texto de más de 32 767 caracteres (Rust lo conserva; xlsxwriter perdía el resto de la fila) y que openpyxl reabra lo escrito |
 | `test_api_consolidacion.py` | 93 | La API de consolidación, incluidas dos rondas seguidas sobre la misma base, lo ya decidido en rondas anteriores, los devueltos repetidos, deshacer la última, la vista previa de lo que saldría al separar y nombres que Windows pueda descomprimir, y un devuelto subido mientras se aplica, que no se aparta ni se marca como aplicado; y la descarga del base en segundo plano: se detiene si el base cambió mientras esperaba en cola (también aplicando con ella en cola) y sin base da 404 sin lanzar nada; quitar un devuelto mientras se aplica (409; el aplicar termina y deshacer sigue); y que la descarga del base lleve en el nombre la versión que lleva dentro y se detenga si el base cambia mientras se genera; deshacer, cargar otro base o un segundo aplicar mientras se aplica (409), y que la marca se suelte siempre: tras un aplicar sin apunte, uno que falla al escribir, uno cuya espera se corta con el hilo en marcha y uno cuyo hilo no llega a empezar (que ya no escribe si arranca tarde); cambiar la hoja del base o calcular el informe durante un aplicar (409); un aplicar cuyo base o informe cambiaron antes de tomar la marca (`RESULTADO_CADUCADO`, sin escribir); aplicar y deshacer durante la carga de un base (409 con su mensaje); y que la marca se suelte tras un deshacer sin apunte y una carga de base fallida (sin apunte o sin guardar); un devuelto que llega mientras se calcula el informe (no se publica y no se da por aplicado) y aplicar con los devueltos que leyó el informe; que calcular el informe no caduque la descarga del base; y que una doble falla al cargar el base quite también su informe; un devuelto subido justo cuando aplicar aparta los suyos, que no se pierde (se fuerza el intercalado); subir un devuelto durante un deshacer, la carga de otro base o un cambio de hoja (409 con lo que está en curso, sin restos) y durante el informe (se admite); y Separar, que se detiene si el base cambió en cola o mientras separa (`RESULTADO_CADUCADO`, sin el .zip) y sale con el base quieto; y un devuelto rechazado en la segunda comprobación, que deja tras su `ARCHIVO_SUBIDO` otro en fallo con el código como motivo; y separar con reglas de captura por la API (cada archivo lleva las suyas; una columna que no existe y una regla mal formada dan 400, las dos antes de encolar nada); y que la documentación de la API describe las reglas de Separar con su forma; y el peso de la descarga (con formato, una copia: siempre ligera; datos, por sus celdas; sin cifras, pesada) y de separar (por las celdas del libro, exclusiva por encima del umbral), y el tope de celdas de separar (`DEMASIADAS_CELDAS`, «Divida»); y que un devuelto dañado o sin apunte no deje nada en la sesión (ni en la ronda, ni descrito, ni en el disco) y que el tope de devueltos se vuelva a mirar justo antes de añadirlo; y lo de la revisión de los archivos de terceros: el tope de separar cuenta las otras hojas del libro, y «Aplicar» tiene el tope de celdas (por encima, `DEMASIADAS_CELDAS` sin apunte, sin marca y sin cambiar el base; justo en el tope, se aplica), también por las otras hojas del libro; y Separar con reglas que llevan la marca de pendiente, en cada archivo |
 | `test_configuraciones.py` | 63 | Configuraciones guardadas: el formato del archivo y sus mensajes (otra versión, también escrita como texto; otra tarea; qué campo falla y su límite; listas en su límite), y el emparejamiento de columnas (igual salvo la forma, ambiguas, parecidas con umbral y margen, nombres hechos sólo de signos); y la tarea «limpiar» (opciones por columna, límites, repetidas, emparejamiento y que un archivo de otra tarea con su sección se rechace); y la tarea «reglas» (ida y vuelta, sin contraseña: una con contraseña se rechaza), su emparejamiento con la columna parecida y la sección `reglas` de Separar, que usa las columnas del base; y las tramas: un archivo de antes, sin ellas, se carga con sus valores por defecto, y con ellas va y vuelve igual; y las columnas exactas del cruce: las dos o ninguna, y un archivo de antes sin ellas |
 | `test_api_configuracion.py` | 14 | La API que empareja una configuración con los archivos de la sesión, en las ocho tareas (con las reglas de captura): pendientes, columnas comunes a los devueltos, la parecida que sale como sugerida (en «limpiar»), tamaño máximo y registros sin nombres de columna |
@@ -3260,9 +3286,12 @@ importa es el reparto, que dice qué comportamientos están fijados:
 | `test_escritura_base.py` | 81 | Que openpyxl conserva el formato al actualizar y al separar por columna (listas desplegables y formato condicional incluidos, también los que Excel guarda en su extensión «x14», y las notas de las celdas), y que se aborta si las cabeceras no cuadran; también, que los nombres dentro del .zip sean válidos en Windows; la versión nueva marcada de «Comparar» (color, comentarios con el valor anterior, su tope, la hoja Leyenda, y que se aborta si las cabeceras no cuadran); y la unión con el formato del primero (estilo copiado, columnas nuevas a la derecha, listas y formato condicional alargados, también los «x14»); y la limpieza en su sitio (estilos, listas y formato conservados, celdas vaciadas, una opción de lista «#N/A» de Separar que sigue siendo texto, fórmulas y celdas que no coinciden sin tocar y contadas, lo limpiado que parece fórmula o error guardado como texto, una hoja que no es la primera, el progreso, la cancelación sin dejar archivo y que no se recorra la hoja en cada celda); y que un texto que empieza por «=» o es «#N/A» se guarda como texto al actualizar, al separar y al unir, sin convertirse en fórmula ni en error; y separar con reglas de captura (cada archivo con su hoja de listas oculta y sus validaciones, también si el original ya tenía una hoja «Listas»); y que las copias (actualizar, limpiar, unir con formato) conserven los vínculos a otros libros del original (`xl/externalLinks`); y que `_xml_de_hoja` no cargue las celdas y dé lo mismo que el árbol entero (como lo escribe Excel, con prefijo de espacio de nombres, con un comentario que obliga a leer por partes, con `<sheetData/>` y con la etiqueta partida entre trozos), y que la caché de estilos dé los mismos archivos al separar y al unir con formato; y que cada archivo separado lleve el tema y la paleta de colores del original (si no, los colores del tema cambiaban) |
 | `test_limpieza.py` | 20 | El motor de limpieza: espacios (también el duro y las celdas de sólo blancos, que quedan vacías), acentos con y sin Ñ, mayúsculas y Tipo Título con partículas y guiones (también sin quitar espacios, con espacios al principio o un espacio duro, y sin mayúscula tras un número), el orden espacios → acentos → mayúsculas, que sólo salgan las celdas que cambian, ejemplos distintos, columnas no limpiables y mezcladas, los verdadero o falso de Excel que no cambian (y en un CSV sí), y varias columnas cada una a su modo |
 | `test_api_limpieza.py` | 30 | La API de limpieza de extremo a extremo: columnas con su motivo, vista previa, `.xlsx`, `.csv` (UTF-8 con y sin BOM, `;` y cp1252 con la Ñ) y `.xls` que sale como `.xlsx`, validación de lo pedido, celdas de sólo espacios, un verdadero o falso de Excel en una columna mezclada que ni se anuncia ni se avisa, lo limpiado que empieza por «=» guardado como texto, resultado caducado al volver a subir (también en cola), cancelar (también mientras se escribe), una falla al guardar que no deja archivo, el resultado de otra clase de tarea y registros sin datos; y el peso según lo que escribe (`.csv` ligero, la copia del `.xlsx` por openpyxl, el `.xls` como `.xlsx` de datos; sin cifras, pesada), la marca de exclusiva sólo en la copia grande de un `.xlsx`, el tope de celdas de la copia (`DEMASIADAS_CELDAS`, sin apunte ni tarea) y «sólo los datos» por encima de él (`{base}_limpio_datos.xlsx`, con el escape de fórmulas y nunca exclusiva), y el `formato` validado; y que el tope de la copia cuenta las otras hojas del libro |
+| `test_api_cabecera.py` | 29 | La fila de los nombres de las columnas, por la API: elegirla, cambiarla y volver; y en los nueve trabajos, que la misma tabla con y sin un título encima da lo mismo, con los números de fila de Excel. Una ronda entera de Consolidar con título, cambiar la fila de un devuelto y el aviso de los dibujos que se pierden |
+| `test_escritura_cabecera.py` | 17 | Las copias con formato con un título encima: lo de encima intacto (valores, estilos, altos, celdas combinadas y notas) y las listas, colores, autofiltro y bloqueo en sus filas |
+| `test_imagenes.py` | 26 | Las imágenes de un libro en sus copias: salen los mismos bytes, una dañada, que falta o de otro formato no impide la copia, y cuándo se avisa de que se pierden dibujos |
 | `test_claves_oficiales.py` | 71 | CURP, RFC y nombre: cada motivo con su caso, los dígitos verificadores contra ejemplos públicos, el siglo, y las reglas oficiales del nombre (Ñ, compuestos, preposiciones, un solo apellido, todo junto en cualquier orden) |
 | `test_revision_archivo.py` | 162 | El motor de «Revisar un archivo»: cada revisión con casos buenos, malos y límite, las repetidas con sus filas, la CURP contra la fecha, el sexo (con la «M» ambigua), el RFC y el nombre, y lo que se propone por el nombre y el contenido de cada columna |
-| `test_api_revision_archivo.py` | 27 | Lo mismo por la API: la propuesta, el resumen, la lista con filtros y páginas, lo que no es válido (sin apunte), el archivo que cambia antes o justo al pedir la descarga, y los pesos |
+| `test_api_revision_archivo.py` | 25 | Lo mismo por la API: la propuesta, el resumen, la lista con filtros y páginas, lo que no es válido (sin apunte), el archivo que cambia antes o justo al pedir la descarga, y los pesos |
 | `test_escritura_revision.py` | 8 | La copia marcada: colores, comentarios que se respetan, fórmulas y listas intactas, celdas combinadas, cabeceras que no corresponden, hojas numeradas si el nombre ya existe, y el recorte que se dice |
 | `test_reglas_validacion.py` | 71 | El motor de las reglas de captura (sin openpyxl): lo que se rechaza al pedirlas (lista sin valores o repetida, tipo numérico sin operador, «entre» al revés, fecha u hora mal escrita, color mal escrito, contraseña sin proteger o al revés, tope de condiciones, reglas y valores, columna inexistente, que dependa de sí misma, dos reglas de valores en una columna), fechas y horas a número de serie y a fracción, los cuatro operadores de condición y combinarlas con Y y con O, las listas (con y sin dependencia, en la segunda columna de la hoja de listas, con nombre de hoja con comilla y con una opción como `<18`), el entero con dependencia como validación personalizada, las fórmulas de error que no fallan con texto, «obligatoria» que sólo colorea, valores con comas y comillas, el mensaje de la primera regla que valida y el por defecto (el de la lista con la frase de su «sólo si» o «no si», y el largo cortado entre palabras con «…»), una fecha anterior a 1900, y el tope de 255 caracteres; y `TextoExcel`: un carácter que Excel no admite (de control, U+FFFE o un sustituto suelto) se rechaza en cada texto que va al libro, con el campo y sin repetir el texto, los saltos de línea y el tabulador sí valen en los mensajes, y la longitud se cuenta como Excel (un emoji, dos); y las tramas: sus valores por defecto dan el relleno de siempre, una trama desconocida se rechaza nombrando el campo («La trama… no es válida») y sin repetirla, la marca de pendiente es `LEN(..)=0` (y en una columna con «obligatoria si», sólo donde es obligatoria), cuenta la primera regla de la columna y la tabla de las 18 tramas está completa |
 | `test_proteccion_excel.py` | 6 | El hash de la contraseña de Excel (SHA-512 con sal y 100 000 vueltas): igual que el que escribió Excel de verdad (vectores medidos con él, también con ñ y ✓), sal distinta cada vez, lo que se escribe en la hoja y en el libro, y que un original ya protegido pierda el hash antiguo de 16 bits (`password=`, `workbookPassword=`) |

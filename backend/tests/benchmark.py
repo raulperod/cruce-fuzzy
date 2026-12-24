@@ -570,6 +570,43 @@ def ejecutar_limpiar(tamanos: list[int]) -> None:
         print(f"{filas:>10} | {datos.width:>8} | {cambian:>10} | {segundos:>7.2f}")
 
 
+def ejecutar_cabecera(filas: int, columnas: int = 10, veces: int = 3) -> None:
+    """Leer un archivo normal y el mismo con un título de tres filas encima. El mejor de
+    ``veces``: lo que interesa es lo que cuesta la lectura, no lo que hiciera el equipo."""
+    from servicios.lectura_archivos import leer_archivo
+
+    print(f"{'archivo':>8} | {'encima':>6} | {'fila':>4} | {'LEER':>6}")
+    print("-" * 34)
+    azar = random.Random(41)
+    nombres = [_nombre(azar) for _ in range(5000)]
+    datos = pl.DataFrame(
+        {
+            f"COLUMNA {c}": [nombres[(numero * (c + 3)) % 5000] for numero in range(filas)]
+            for c in range(columnas)
+        }
+    )
+    with tempfile.TemporaryDirectory() as carpeta:
+        for encima in (0, 3):
+            titulo = [["PADRÓN 2026"] + [None] * (columnas - 1)] + [[None] * columnas] * 2
+            arriba = pl.DataFrame(titulo[:encima], schema=datos.schema, orient="row")
+            cabecera = pl.DataFrame([datos.columns], schema=datos.schema, orient="row")
+            todo = pl.concat([arriba, cabecera, datos])
+            for extension in ("xlsx", "csv"):
+                ruta = Path(carpeta) / f"{encima}.{extension}"
+                if extension == "csv":
+                    todo.write_csv(ruta, include_header=False)
+                else:
+                    todo.write_excel(ruta, include_header=False)
+                tiempos = []
+                for _ in range(veces):
+                    inicio = time.perf_counter()
+                    leido = leer_archivo(ruta)
+                    tiempos.append(time.perf_counter() - inicio)
+                assert leido.datos.shape == (filas, columnas)
+                fila = getattr(leido, "fila_cabecera", 1)
+                print(f"{extension:>8} | {encima:>6} | {fila:>4} | {min(tiempos):>6.3f}")
+
+
 LIMITE_CLOUDFLARE = 100.0  # segundos hasta el primer byte; después, un 524
 MARGEN_CLOUDFLARE = 80.0  # el de rendimiento.md: por encima, demasiado cerca del corte
 
@@ -1287,6 +1324,11 @@ def main() -> None:
     analizador.add_argument(
         "--depurar", action="store_true", help="medir la depuración de duplicados, por la API"
     )
+    analizador.add_argument(
+        "--cabecera",
+        action="store_true",
+        help="medir la lectura con y sin un título encima (100 000 filas por 10 columnas)",
+    )
     analizador.add_argument("--copias", type=int, default=2, help=argparse.SUPPRESS)
     analizador.add_argument(
         "--sin-exclusiva",
@@ -1323,6 +1365,9 @@ def main() -> None:
         ejecutar_descarga(ajustes.max_filas_excel, argumentos.columnas)
         return
 
+    if argumentos.cabecera:
+        ejecutar_cabecera(100_000)
+        return
     if argumentos.limpiar:
         ejecutar_limpiar([int(valor) for valor in argumentos.tamanos.split(",")])
         return

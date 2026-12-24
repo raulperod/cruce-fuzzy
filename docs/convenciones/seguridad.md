@@ -18,6 +18,9 @@ Parte de las convenciones de [CLAUDE.md](../../CLAUDE.md).
    una petición cortada) no deja nada en disco. La memoria de una copia con openpyxl
    la acota `max_celdas_formato`, contado sobre el **libro entero** (openpyxl carga
    todas las hojas, no sólo la que se leyó): `peso.comprobar_tope_copia`.
+   Las imágenes de un libro las mide Pillow sin decodificarlas, sólo PNG, JPEG y GIF
+   y hasta 50 millones de píxeles (`servicios/imagenes.py`): abrir más formatos
+   ampliaría lo que puede atacar un archivo preparado.
 4. **Los registros llevan metadatos, nunca datos.** Número de filas, columnas,
    milisegundos. Ni un valor de celda, ni un nombre de columna del usuario.
    Esto es el **registro del servidor** (`logging`, el `journalctl` de la Pi), y

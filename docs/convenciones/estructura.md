@@ -110,6 +110,7 @@ componentes:
 | Limpiar columnas | `limpieza.py` (usa `config.particulas_titulo`), `escritura_base.escribir_limpieza`, `generacion_salida.escribir_csv_limpio` y `escribir_xlsx` (para `.xls` y para «sólo los datos» de un `.xlsx`, `formato: "datos"`) | `rutas/limpieza.py` |
 | Revisar un archivo | `claves_oficiales.py` (CURP, RFC y nombre, valor a valor), `revision_archivo.py` (las revisiones, la propuesta y las hojas del informe), `escritura_base.escribir_revision_marcada`, `generacion_salida.escribir_libro_xlsx` | `rutas/revision.py` |
 | Poner reglas de captura | `reglas_validacion.py` (planifica: valida lo pedido y lo convierte en validaciones y colores de Excel, sin openpyxl), `escritura_reglas.py` (las escribe en una copia del libro; también la hoja `Reglas_listas`, el bloqueo y la protección), `proteccion_excel.py` (el hash SHA-512 de la contraseña), `generacion_salida.escribir_xlsx` (para `.csv` y `.xls`) | `rutas/reglas.py` (y `rutas/generacion.py`); esquemas en `modelos/reglas.py` |
+| Las copias con formato (todas) | `imagenes.py` (qué dibujos se conservan y de cuáles se avisa), `vinculos_externos.py` | |
 | Configuraciones guardadas (todas salvo unir) | `configuraciones.py` | `rutas/configuracion.py` |
 
 Aparte de los nueve trabajos, el **control de usuarios** es transversal y
