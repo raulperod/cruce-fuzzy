@@ -303,13 +303,14 @@ def _detalles_de_filas(
     return detalles
 
 
-def _celdas_salida(tabla: pl.DataFrame, solicitud: SolicitudSalida) -> int:
+def _celdas_salida(tabla: pl.DataFrame, solicitud: SolicitudSalida, datos: int) -> int:
     """Filas × columnas del archivo que se va a generar, sin leer datos del Parquet.
 
     Las columnas elegidas de cada lado más las del resultado (puntuación, estado, valor
-    comparado de B y, si se decidió algo, la revisión); las filas, las que van a salir.
+    comparado de B; si se decidió algo, la revisión; con varios datos, el parecido de cada
+    uno y cuántos se compararon); las filas, las que van a salir.
     """
-    finales = 4 if solicitud.decisiones else 3
+    finales = (4 if solicitud.decisiones else 3) + (datos + 1 if datos > 1 else 0)
     return tabla.height * (len(solicitud.columnas_a) + len(solicitud.columnas_b) + finales)
 
 
@@ -492,7 +493,8 @@ def generar_salida(
         _tabla_revisada(sesion, resultado, solicitud.decisiones),
         estado=ESTADO_SIN_CRUCE if solicitud.solo_sin_cruce else None,
     )
-    celdas = _celdas_salida(tabla, solicitud)
+    celdas = _celdas_salida(tabla, solicitud, len(resultado.datos))
+    nombres_datos = [dato.columnas_a[0] for dato in resultado.datos]
 
     def generar(destino: Path) -> int:
         marco = construir_resultado(
@@ -502,6 +504,7 @@ def generar_salida(
             solicitud.columnas_a,
             solicitud.columnas_b,
             con_revision=bool(solicitud.decisiones),
+            nombres_datos=nombres_datos if len(nombres_datos) > 1 else (),
         )
         escribir(marco, destino, solicitud.formato, max_filas=ajustes.max_filas_excel)
         return marco.height

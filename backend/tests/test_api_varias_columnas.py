@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import io
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import openpyxl
 import pytest
 from fastapi.testclient import TestClient
 
@@ -13,7 +15,7 @@ from main import app
 from servicios.sesiones import gestor
 from tests.conftest import escribir_csv
 from tests.test_api import crear_sesion, cruzar, subir
-from tests.test_api_revision import filas_de, pedir
+from tests.test_api_revision import descargar, filas_de, lineas, pedir
 
 FILAS_A = [
     ["PATERNO", "MATERNO", "NOMBRES", "NOMBRE", "DOMICILIO", "FOLIO", "NADA"],
@@ -216,3 +218,36 @@ def test_peticiones_mal_formadas(
     sesion = crear_sesion(cliente)
     cuerpo = {"columna_a": "NOMBRE"} | CON_DOMICILIO | cuerpo
     assert cliente.post(f"/api/sesion/{sesion}/cruce", json=cuerpo).status_code == 422
+
+
+# --- Archivo ------------------------------------------------------------------
+
+NUEVAS = ["PARECIDO_NOMBRE", "PARECIDO_DOMICILIO", "DATOS_COMPARADOS"]
+
+
+def test_el_csv_lleva_el_parecido_de_cada_dato(cliente: TestClient, tmp_path: Path) -> None:
+    url = con_cruce(cliente, tmp_path)
+    sesion = url.split("/")[3]
+    cabecera, ana, luis, rosa = lineas(descargar(cliente, url, sesion))
+    assert cabecera.split(",")[-3:] == NUEVAS
+    assert ana.split(",")[-3] == "100" and ana.endswith("2 de 2")
+    assert luis.split(",")[-3:] == ["100", "", "1 de 2"]
+    assert rosa.split(",")[-3:] == ["", "", ""]
+    quitar = [{"indice_a": 0, "accion": "quitar"}]
+    cabecera, ana, *_ = lineas(descargar(cliente, url, sesion, decisiones=quitar))
+    assert cabecera.split(",")[-4:] == [*NUEVAS, "REVISION"]
+    assert ana.split(",")[-4:] == ["", "", "", "QUITADA A MANO"]
+
+
+def test_el_xlsx_lleva_el_parecido_de_cada_dato(cliente: TestClient, tmp_path: Path) -> None:
+    url = con_cruce(cliente, tmp_path)
+    contenido = descargar(cliente, url, url.split("/")[3], formato="xlsx")
+    hoja = openpyxl.load_workbook(io.BytesIO(contenido)).worksheets[0]
+    filas = [fila[-3:] for fila in hoja.iter_rows(values_only=True)]
+    assert list(filas[0]) == NUEVAS and filas[2] == (100, None, "1 de 2")
+
+
+def test_unir_columnas_no_añade_nada_al_archivo(cliente: TestClient, tmp_path: Path) -> None:
+    url = con_cruce(cliente, tmp_path, otros_datos=[], unir_b=["CLAVE"], umbral=50)
+    cabecera = lineas(descargar(cliente, url, url.split("/")[3]))[0]
+    assert cabecera == "NOMBRE,PUNTUACION,ESTADO,VALOR_COMPARADO_B"

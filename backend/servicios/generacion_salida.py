@@ -16,6 +16,7 @@ import codecs
 import io
 import logging
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -45,6 +46,9 @@ COLUMNAS_FINALES = (COLUMNA_PUNTUACION, COLUMNA_ESTADO, COLUMNA_VALOR_B)
 # Sólo si alguien decidió algo a mano: sin decisiones el archivo es el de siempre, y una
 # columna del usuario con este nombre lo conserva.
 COLUMNA_REVISION = "REVISION"
+# Sólo al comparar varios datos: el parecido de cada uno y cuántos se compararon.
+PREFIJO_PARECIDO = "PARECIDO_"
+COLUMNA_COMPARADOS = "DATOS_COMPARADOS"
 
 _CARACTERES_PELIGROSOS = ("=", "+", "-", "@", "\t", "\r")
 _PATRON_PELIGROSO = r"^[=@\t\r]"
@@ -59,7 +63,10 @@ _NUMERO = re.compile(_PATRON_NUMERO)
 
 
 def resolver_nombres(
-    columnas_a: list[str], columnas_b: list[str], con_revision: bool = False
+    columnas_a: list[str],
+    columnas_b: list[str],
+    con_revision: bool = False,
+    otras_finales: Sequence[str] = (),
 ) -> tuple[dict[str, str], dict[str, str]]:
     """Prefija con ``A_``/``B_`` las columnas que colisionan.
 
@@ -69,7 +76,9 @@ def resolver_nombres(
     sufijo numérico.
     """
     comunes = set(columnas_a) & set(columnas_b)
-    reservadas = set(COLUMNAS_FINALES) | ({COLUMNA_REVISION} if con_revision else set())
+    reservadas = (
+        set(COLUMNAS_FINALES) | set(otras_finales) | ({COLUMNA_REVISION} if con_revision else set())
+    )
 
     def prefijar(nombre: str, prefijo: str) -> str:
         return f"{prefijo}{nombre}" if nombre in comunes or nombre in reservadas else nombre
@@ -141,15 +150,21 @@ def construir_resultado(
     columnas_a: list[str],
     columnas_b: list[str],
     con_revision: bool = False,
+    nombres_datos: Sequence[str] = (),
 ) -> pl.DataFrame:
     """Materializa el archivo resultado a partir de la tabla de índices.
 
+    ``nombres_datos``, si se compararon varios, añade el parecido de cada uno (vacío si
+    faltó) y cuántos se compararon.
     ``con_revision`` añade al final lo decidido a mano (``revision`` de la tabla).
     """
     _verificar_columnas(marco_a, columnas_a, "Archivo A")
     _verificar_columnas(marco_b, columnas_b, "Archivo B")
 
-    mapa_a, mapa_b = resolver_nombres(columnas_a, columnas_b, con_revision)
+    parecidos = [f"{PREFIJO_PARECIDO}{nombre}" for nombre in nombres_datos]
+    if parecidos:
+        parecidos.append(COLUMNA_COMPARADOS)
+    mapa_a, mapa_b = resolver_nombres(columnas_a, columnas_b, con_revision, parecidos)
     piezas: list[pl.DataFrame] = []
 
     if columnas_a:
@@ -185,6 +200,16 @@ def construir_resultado(
         pl.col("valor_comparado_b").alias(COLUMNA_VALOR_B),
     )
     piezas.append(finales)
+    if nombres_datos:
+        total = len(nombres_datos)
+        piezas.append(
+            tabla.select(
+                *(pl.col(f"parecido_{i}").alias(parecidos[i]) for i in range(total)),
+                pl.when(pl.col("comparados").is_not_null())
+                .then(pl.format(f"{{}} de {total}", pl.col("comparados")))
+                .alias(COLUMNA_COMPARADOS),
+            )
+        )
     if con_revision:
         piezas.append(tabla.select(pl.col("revision").alias(COLUMNA_REVISION)))
     resultado = piezas[0]

@@ -16,6 +16,7 @@ import pytest
 from errores import ArchivoCorrupto, ColumnaInexistente, ConfiguracionInvalida, DemasiadasFilas
 from servicios import generacion_salida as salida
 from servicios.cruce_fuzzy import ESTADO_CRUZADO, ESTADO_SIN_CRUCE, ejecutar_cruce
+from servicios.cruce_varios import ejecutar_cruce_varios
 from servicios.lectura_archivos import leer_csv
 
 MARCO_A = pl.DataFrame(
@@ -784,3 +785,47 @@ def test_csv_limpio_con_los_nombres_en_otra_fila_no_escribe(tmp_path: Path) -> N
                 fila_cabecera=fila,
             )
         assert not destino.exists()
+
+
+# --- Con varios datos ---------------------------------------------------------
+
+
+def test_construir_resultado_con_varios_datos() -> None:
+    a = pl.DataFrame(
+        {
+            "NOMBRE": ["ANA RUIZ", "LUIS GIL", "ROSA"],
+            "=1+1": ["CENTRO", None, "SUR"],
+            "DATOS_COMPARADOS": ["x", "y", "z"],
+        }
+    )
+    b = pl.DataFrame(
+        {"NOMBRE": ["ANA RUIZ", "LUIS GIL"], "PARECIDO_NOMBRE": ["1", "2"], "ZONA": ["CENTRO"] * 2}
+    )
+    tabla = ejecutar_cruce_varios(
+        [a["NOMBRE"], a["=1+1"].fill_null("")], [b["NOMBRE"], b["ZONA"]], [4, 2]
+    ).tabla
+    resultado = salida.construir_resultado(
+        a,
+        b,
+        tabla.with_columns(pl.lit(None, dtype=pl.String).alias("revision")),
+        ["DATOS_COMPARADOS"],
+        ["PARECIDO_NOMBRE"],
+        con_revision=True,
+        nombres_datos=["NOMBRE", "=1+1"],
+    )
+    assert resultado.columns == [
+        "A_DATOS_COMPARADOS",
+        "B_PARECIDO_NOMBRE",
+        "PUNTUACION",
+        "ESTADO",
+        "VALOR_COMPARADO_B",
+        "PARECIDO_NOMBRE",
+        "PARECIDO_=1+1",
+        "DATOS_COMPARADOS",
+        "REVISION",
+    ]
+    assert resultado.select(pl.nth(5, 6, 7)).rows() == [
+        (100, 100, "2 de 2"),
+        (100, None, "1 de 2"),
+        (None, None, None),
+    ]
