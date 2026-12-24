@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from modelos.comunes import NombreColumna
 from servicios.abreviaturas import comprobar
 from servicios.cruce_varios import Importancia
 from servicios.normalizacion import OpcionesNormalizacion
@@ -13,7 +14,6 @@ from servicios.normalizacion import OpcionesNormalizacion
 Algoritmo = Literal["ratio", "partial_ratio", "token_sort_ratio", "token_set_ratio", "WRatio"]
 
 
-NombreColumna = Annotated[str, Field(min_length=1, max_length=300)]
 # De una a cuatro columnas que se comparan unidas, como un solo texto.
 ColumnasDeUnDato = Annotated[list[NombreColumna], Field(min_length=1, max_length=4)]
 

@@ -33,6 +33,7 @@ from servicios.cruce_fuzzy import (
 from servicios.cruce_varios import (
     PESO_PRINCIPAL,
     PESOS,
+    columna_repetida,
     ejecutar_cruce_varios,
     prever_varios,
     unir_textos,
@@ -84,13 +85,10 @@ def _datos_validos(sesion: Sesion, solicitud: SolicitudCruce) -> tuple[DatoCompa
         for columna in usadas:
             _columna_valida(sesion, ranura, columna)
         exacta = solicitud.columna_exacta_a if ranura == "a" else solicitud.columna_exacta_b
-        # La principal tiene su propio mensaje en ``_exactas_validas``.
-        if exacta is not None and exacta != usadas[0]:
-            usadas = [*usadas, exacta]
-        repetidas = [columna for i, columna in enumerate(usadas) if columna in usadas[:i]]
-        if repetidas:
+        repetida = columna_repetida(usadas, exacta)
+        if repetida is not None:
             raise ConfiguracionInvalida(
-                f"La columna «{repetidas[0]}» está elegida dos veces en el Archivo "
+                f"La columna «{repetida}» está elegida dos veces en el Archivo "
                 f"{ranura.upper()} y contaría doble. Quite una."
             )
     return datos

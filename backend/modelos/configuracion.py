@@ -16,9 +16,10 @@ from config import ajustes
 from errores import ErrorAplicacion
 from modelos.comunes import NombreColumna
 from modelos.consolidacion import OpcionesClaveEntrada, ParejaEntrada
-from modelos.cruce import Algoritmo, OpcionesNormalizacionEntrada
+from modelos.cruce import Algoritmo, OpcionesNormalizacionEntrada, OtroDato
 from modelos.reglas import Regla
 from modelos.revision import ColumnaRevisionEntrada, ComparacionEntrada
+from servicios.cruce_varios import columna_repetida
 from servicios.depuracion import ReglaConservar
 from servicios.revision_archivo import validar
 
@@ -59,6 +60,10 @@ class NormalizacionGuardada(OpcionesNormalizacionEntrada):
 class ConfiguracionCruce(BaseModel):
     columna_a: NombreColumna
     columna_b: NombreColumna
+    # Uno guardado antes de que se compararan varios datos no los lleva.
+    unir_a: list[NombreColumna] = Field(default_factory=list, max_length=3)
+    unir_b: list[NombreColumna] = Field(default_factory=list, max_length=3)
+    otros_datos: list[OtroDato] = Field(default_factory=list, max_length=3)
     # Las dos o ninguna; un archivo guardado antes de que existieran no las lleva.
     columna_exacta_a: NombreColumna | None = None
     columna_exacta_b: NombreColumna | None = None
@@ -73,6 +78,27 @@ class ConfiguracionCruce(BaseModel):
     def _exacta_en_los_dos(self) -> Self:
         if (self.columna_exacta_a is None) != (self.columna_exacta_b is None):
             raise ValueError("la columna que debe coincidir exacta va en los dos archivos")
+        return self
+
+    @model_validator(mode="after")
+    def _una_columna_una_vez(self) -> Self:
+        for principal, unidas, otras, exacta in (
+            (
+                self.columna_a,
+                self.unir_a,
+                [c for otro in self.otros_datos for c in otro.columnas_a],
+                self.columna_exacta_a,
+            ),
+            (
+                self.columna_b,
+                self.unir_b,
+                [c for otro in self.otros_datos for c in otro.columnas_b],
+                self.columna_exacta_b,
+            ),
+        ):
+            repetida = columna_repetida([principal, *unidas, *otras], exacta)
+            if repetida is not None:
+                raise ValueError(f"la columna «{repetida}» está elegida dos veces")
         return self
 
 

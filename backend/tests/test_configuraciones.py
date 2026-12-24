@@ -806,3 +806,57 @@ def test_cruce_empareja_las_columnas_exactas() -> None:
         ("sugerida", "NACIMIENTOS"),
     ]
     assert exactas(["NACIMIENTO"], ["OTRA"]) == [("encontrada", "NACIMIENTO"), ("ausente", None)]
+
+
+# --- Cruzar: varios datos --------------------------------------------------------
+
+DOS_DATOS = {
+    "cruce__unir_a": ["MATERNO"],
+    "cruce__otros_datos": [
+        {"columnas_a": ["DOMICILIO"], "columnas_b": ["CALLE", "COLONIA"], "importancia": "alta"}
+    ],
+}
+
+
+def test_cruce_admite_varios_datos() -> None:
+    configuracion = leer_configuracion(archivo_cruce(**DOS_DATOS), "cruce")
+    assert configuracion.cruce is not None
+    assert (configuracion.cruce.unir_a, configuracion.cruce.unir_b) == (["MATERNO"], [])
+    # Las columnas se resuelven contra los archivos; lo que cuenta cada dato, no.
+    assert opciones_de(configuracion)["importancias"] == ["alta"]
+
+
+def test_un_cruce_guardado_antes_compara_un_solo_dato() -> None:
+    configuracion = leer_configuracion(archivo_cruce(), "cruce")
+    assert configuracion.cruce is not None and configuracion.cruce.unir_a == []
+    assert opciones_de(configuracion)["importancias"] == []
+
+
+def test_cruce_empareja_las_columnas_de_cada_dato() -> None:
+    configuracion = leer_configuracion(archivo_cruce(**DOS_DATOS), "cruce")
+    columnas = {"a": ["Materno", "domicilio"], "b": ["CALLE"]}
+    campos = {
+        (c.campo, c.indice): (c.resolucion.estado, c.resolucion.columna)
+        for c in resolver(configuracion, columnas)
+    }
+    assert campos[("unir_a", 0)] == ("encontrada", "Materno")
+    assert campos[("otros_datos.0.columnas_a", 0)] == ("encontrada", "domicilio")
+    assert campos[("otros_datos.0.columnas_b", 0)] == ("encontrada", "CALLE")
+    assert campos[("otros_datos.0.columnas_b", 1)] == ("ausente", None)
+
+
+@pytest.mark.parametrize(
+    "cambios",
+    [
+        {"cruce__unir_a": ["MATERNO", "MATERNO"]},
+        DOS_DATOS | {"cruce__unir_a": ["DOMICILIO"]},
+        DOS_DATOS | {"cruce__columna_exacta_a": "MATERNO", "cruce__columna_exacta_b": "X"},
+    ],
+)
+def test_cruce_rechaza_una_columna_dos_veces(cambios: dict[str, Any]) -> None:
+    assert "dos veces" in mensaje_de(archivo_cruce(**cambios))
+
+
+def test_cruce_rechaza_demasiados_datos() -> None:
+    otro = DOS_DATOS["cruce__otros_datos"]
+    assert "3 elementos" in mensaje_de(archivo_cruce(cruce__otros_datos=otro * 4))

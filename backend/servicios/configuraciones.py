@@ -191,11 +191,21 @@ def _campos(configuracion: ArchivoConfiguracion) -> list[tuple[str, int | None, 
         if cruce.columna_exacta_a is not None and cruce.columna_exacta_b is not None:
             exacta_a = [("columna_exacta_a", None, cruce.columna_exacta_a, "a")]
             exacta_b = [("columna_exacta_b", None, cruce.columna_exacta_b, "b")]
+        otros: dict[Origen, list[tuple[str, int | None, str, Origen]]] = {"a": [], "b": []}
+        for numero, dato in enumerate(cruce.otros_datos):
+            for i, nombre in enumerate(dato.columnas_a):
+                otros["a"].append((f"otros_datos.{numero}.columnas_a", i, nombre, "a"))
+            for i, nombre in enumerate(dato.columnas_b):
+                otros["b"].append((f"otros_datos.{numero}.columnas_b", i, nombre, "b"))
         return [
             ("columna_a", None, cruce.columna_a, "a"),
+            *[("unir_a", i, nombre, "a") for i, nombre in enumerate(cruce.unir_a)],
+            *otros["a"],
             *exacta_a,
             *[("salida_a", i, nombre, "a") for i, nombre in enumerate(cruce.salida_a)],
             ("columna_b", None, cruce.columna_b, "b"),
+            *[("unir_b", i, nombre, "b") for i, nombre in enumerate(cruce.unir_b)],
+            *otros["b"],
             *exacta_b,
             *[("salida_b", i, nombre, "b") for i, nombre in enumerate(cruce.salida_b)],
         ]
@@ -287,7 +297,7 @@ def opciones_de(configuracion: ArchivoConfiguracion) -> dict[str, Any]:
     if configuracion.cruce is not None:
         return configuracion.cruce.model_dump(
             include={"umbral", "algoritmo", "normalizacion", "permitir_multiples"}
-        )
+        ) | {"importancias": [dato.importancia for dato in configuracion.cruce.otros_datos]}
     if configuracion.consolidar is not None:
         return configuracion.consolidar.model_dump(
             include={"opciones_clave", "permitir_borrado", "aplicar_a_clave_repetida_base"}

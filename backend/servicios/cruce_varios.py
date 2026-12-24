@@ -53,6 +53,13 @@ _MUESTRA = 200
 Parejas = tuple[np.ndarray, np.ndarray, np.ndarray]  # unidad de A, de B, parecido principal
 
 
+def columna_repetida(comparadas: Sequence[str], exacta: str | None) -> str | None:
+    """La primera columna elegida dos veces en un archivo, que contaría doble. Que la
+    exacta sea la principal se dice aparte, con su propio mensaje."""
+    usadas = [*comparadas, *([exacta] if exacta and exacta != comparadas[0] else [])]
+    return next((c for i, c in enumerate(usadas) if c in usadas[:i]), None)
+
+
 def unir_textos(columnas: Sequence[pl.Series], *, principal: bool) -> pl.Series:
     """Las columnas de un dato como un solo texto por fila, las que tengan algo.
 
