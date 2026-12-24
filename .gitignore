@@ -27,8 +27,8 @@ __pycache__/
 *.parquet
 paquetes/
 # Los de ejemplos/ son ficticios (los genera crear_ejemplos.py) y el .zip también los lleva.
-!ejemplos/*.csv
-!ejemplos/*.xlsx
+!ejemplos/**/*.csv
+!ejemplos/**/*.xlsx
 
 # La base de usuarios (hashes de contraseñas, entradas, registro de actividad): esté
 # donde esté, como en empaquetar.ps1. Y el token del túnel de Cloudflare.
