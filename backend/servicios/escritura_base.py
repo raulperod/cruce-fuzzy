@@ -631,11 +631,15 @@ def escribir_revision_marcada(
     se comprueban antes las cabeceras. Una celda con un error y algo por confirmar va en
     rojo. Un comentario que ya hubiera se respeta.
     """
-    from openpyxl.cell.cell import MergedCell
+    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE, MergedCell
     from openpyxl.comments import Comment
     from openpyxl.styles import Font, PatternFill
 
     from servicios.revision_archivo import explicar
+
+    def limpio(valor: Any) -> Any:
+        # openpyxl rechaza los caracteres de control, y su error lleva el dato al registro.
+        return ILLEGAL_CHARACTERS_RE.sub("", valor) if isinstance(valor, str) else valor
 
     try:
         libro = _abrir_libro(ruta_origen)
@@ -650,29 +654,26 @@ def escribir_revision_marcada(
 
     posicion_de = {nombre: indice for indice, nombre in enumerate(columnas, start=1)}
     con_error: dict[tuple[int, int], bool] = {}
+    # Sólo si van a ponerse: con cientos de miles, los textos ocupan más que el libro.
+    con_comentarios = problemas.select("fila", "columna").n_unique() <= max_comentarios
     motivos: dict[tuple[int, int], list[str]] = {}
     for fila, columna, otra, nivel, motivo, detalle in problemas.iter_rows():
         celda = (fila + _FILA_PRIMER_DATO, posicion_de[columna])
-        motivos.setdefault(celda, []).append(explicar(motivo, detalle, otra))
+        if con_comentarios:
+            motivos.setdefault(celda, []).append(explicar(motivo, detalle, otra))
         marcadas = [celda] if otra is None else [celda, (celda[0], posicion_de[otra])]
         for marcada in marcadas:
             con_error[marcada] = con_error.get(marcada, False) or nivel == "error"
 
     rojo = PatternFill("solid", fgColor=_COLOR_ERROR)
     amarillo = PatternFill("solid", fgColor=_COLOR_POR_CONFIRMAR)
-    con_comentarios = len(motivos) <= max_comentarios
     for (fila, columna), es_error in con_error.items():
         celda_excel = hoja.cell(row=fila, column=columna)
         celda_excel.fill = rojo if es_error else amarillo
         textos = motivos.get((fila, columna))
         # Una celda de dentro de una combinación no admite comentario.
-        if (
-            con_comentarios
-            and textos
-            and not isinstance(celda_excel, MergedCell)
-            and celda_excel.comment is None
-        ):
-            celda_excel.comment = Comment("\n".join(textos), "CruceFuzzy")
+        if textos and not isinstance(celda_excel, MergedCell) and celda_excel.comment is None:
+            celda_excel.comment = Comment(limpio("\n".join(textos)), "CruceFuzzy")
 
     for nombre, tabla in tablas:
         nueva = libro.create_sheet(_nombre_libre(libro, nombre))
@@ -683,7 +684,7 @@ def escribir_revision_marcada(
         for numero, valores in enumerate(tabla.iter_rows(), start=2):
             for posicion, valor in enumerate(valores, start=1):
                 if valor is not None:
-                    _escribir_dato(nueva.cell(row=numero, column=posicion), valor)
+                    _escribir_dato(nueva.cell(row=numero, column=posicion), limpio(valor))
 
     _restaurar_x14(libro, ruta_origen)
     try:

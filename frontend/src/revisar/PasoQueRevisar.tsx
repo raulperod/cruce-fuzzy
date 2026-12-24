@@ -191,29 +191,32 @@ export default function PasoQueRevisar({ estado, despachar, solicitud }: Props) 
         </Alerta>
       )}
 
-      <Tarjeta
-        titulo="Columnas"
-        descripcion={
-          cuantas === 0
-            ? "Elija qué revisar en cada columna."
-            : `Se revisarán ${plural(cuantas, "columna", "columnas")}. Compruebe lo propuesto y cambie lo que haga falta.`
-        }
-        className="overflow-hidden"
-      >
-        <ul className="-mx-5 -mt-1 -mb-5 divide-y divide-borde">
-          {estado.columnas.map((columna) => (
-            <FilaColumna
-              key={columna.nombre}
-              columna={columna}
-              ejemplos={ejemplos.get(columna.nombre) ?? []}
-              estado={estado}
-              despachar={despachar}
-            />
-          ))}
-        </ul>
-      </Tarjeta>
+      {/* Un cambio mientras se lanza se vería elegido sin haberse revisado. */}
+      <fieldset disabled={lanzando} className="contents">
+        <Tarjeta
+          titulo="Columnas"
+          descripcion={
+            cuantas === 0
+              ? "Elija qué revisar en cada columna."
+              : `Se revisarán ${plural(cuantas, "columna", "columnas")}. Compruebe lo propuesto y cambie lo que haga falta.`
+          }
+          className="overflow-hidden"
+        >
+          <ul className="-mx-5 -mt-1 -mb-5 divide-y divide-borde">
+            {estado.columnas.map((columna) => (
+              <FilaColumna
+                key={columna.nombre}
+                columna={columna}
+                ejemplos={ejemplos.get(columna.nombre) ?? []}
+                estado={estado}
+                despachar={despachar}
+              />
+            ))}
+          </ul>
+        </Tarjeta>
 
-      <ComparacionCurp estado={estado} despachar={despachar} />
+        <ComparacionCurp estado={estado} despachar={despachar} />
+      </fieldset>
 
       <p className="pie text-center text-balance">
         Sólo se señala lo que está mal escrito o no cuadra: no se consulta a RENAPO ni al SAT, así

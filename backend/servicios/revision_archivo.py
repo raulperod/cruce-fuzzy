@@ -68,13 +68,13 @@ _MOTIVOS: Mapping[str, tuple[Nivel, str]] = MappingProxyType(
         ),
         "fecha_ilegible": (
             "error",
-            "No es una fecha que exista. Se lee como día/mes/año.",
+            "No se entiende como fecha, o no existe. Se lee como día/mes/año.",
         ),
         "fecha_futura": ("error", "La fecha todavía no llega."),
         "fecha_fuera": ("error", "La fecha está fuera del rango pedido ({detalle})."),
         "fecha_ano_corto": ("confirmar", "El año no está completo: no se sabe de qué siglo es."),
         "correo": ("error", "No tiene la forma de un correo (nombre@dominio.mx)."),
-        "telefono": ("error", "El teléfono no tiene 10 dígitos."),
+        "telefono": ("error", "No es un teléfono de 10 dígitos."),
         "telefono_varios": ("error", "Hay más de un teléfono en la celda."),
         "telefono_extension": ("confirmar", "El teléfono lleva extensión."),
         "telefono_iguales": ("confirmar", "El teléfono repite el mismo dígito: parece de relleno."),
@@ -140,14 +140,26 @@ class Comparacion:
 
 @dataclass
 class ResultadoRevision:
-    # Una fila por problema (``ESQUEMA``), por fila del archivo y, dentro, por columna.
+    # Una fila por problema (``ESQUEMA``), por fila del archivo y, dentro, por columna: los
+    # primeros que caben en una hoja de Excel (``max_filas_excel``).
     problemas: pl.DataFrame
+    # Cuántos hay de cada uno (columna, motivo, nivel, cuantos), contándolos todos.
+    cuentas: pl.DataFrame
+    filas_con_problema: int
     filas: int
     columnas: list[str]
     # Lo que no se pudo revisar, para la persona.
     avisos: list[str] = field(default_factory=list)
     # Qué archivo se revisó (``rutas.generacion.huella_parquets``).
     huella: tuple[object, ...] = ()
+
+    @property
+    def total(self) -> int:
+        return int(self.cuentas.get_column("cuantos").sum())
+
+    @property
+    def errores(self) -> int:
+        return int(self.cuentas.filter(pl.col("nivel") == "error").get_column("cuantos").sum())
 
 
 def explicar(motivo: str, detalle: str, otra_columna: str | None) -> str:
@@ -204,9 +216,14 @@ def validar(
 # --- Las revisiones de un valor --------------------------------------------------
 
 _CORREO = re.compile(r"[^\s@,;<>()]+@(?:[^\W_](?:[\w-]*[^\W_])?\.)+[^\W\d_]{2,}")
-_EXTENSION = re.compile(r"[\s,]*\b(?:ext|extensi[oó]n)\b[\s.:]*\d*$", re.IGNORECASE)
-_SIGNOS_TELEFONO = re.compile(r"[\s\-.()+]")
-_VARIOS_TELEFONOS = re.compile(r"(?:\d[\s\-.()+]*){7,}(?:[/,;]|\by\b|\bo\b)\D*(?:\d\D*){7,}")
+_EXTENSION = re.compile(r"[\s,]*(?<![^\W\d_])ext(?:ensi[oó]n)?[\s.:]*\d*$", re.IGNORECASE)
+_SIGNOS_TELEFONO = re.compile(r"[\s\-–—.()+]")
+# Un teléfono no pasa de aquí. Las expresiones son cuadráticas: con una celda de 30 000
+# dígitos paraban el servidor medio minuto.
+_MAX_LARGO_TELEFONO = 100
+_VARIOS_TELEFONOS = re.compile(r"(?:\d[\s\-–—.()+]*){7,}(?:[/,;]|\by\b|\bo\b)\D*(?:\d\D*){7,}")
+# Cómo empieza una CURP o un RFC, aunque le falte o le sobre algo.
+_PARECE_CLAVE = re.compile(r"[A-ZÑ&]{3,4}[\s\-]*\d{5}")
 _FECHA_ANO_CORTO = re.compile(r"(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{1,2})(?:\s.*)?")
 # Un número de Excel en una columna mezclada puede llegar como «83000.0».
 _DECIMAL_VACIO = re.compile(r"\.0+$")
@@ -217,6 +234,8 @@ def _correo(valor: str) -> list[str]:
 
 
 def _telefono(valor: str) -> list[str]:
+    if len(valor) > _MAX_LARGO_TELEFONO:
+        return ["telefono"]
     valor = _DECIMAL_VACIO.sub("", valor)
     sin_extension = _EXTENSION.sub("", valor)
     digitos = _SIGNOS_TELEFONO.sub("", sin_extension)
@@ -336,12 +355,17 @@ def _repetidas(valores: pl.DataFrame) -> pl.DataFrame:
     for grupo in grupos.to_list():
         # Con una de más basta para quitar la propia y que sigan saliendo todas las que caben.
         primeras = grupo[: MAX_FILAS_NOMBRADAS + 1]
-        for fila in grupo:
-            otras = [str(otra + PRIMERA_FILA) for otra in primeras if otra != fila]
+        restantes = max(0, len(grupo) - 1 - MAX_FILAS_NOMBRADAS)
+        final = f" y {restantes} más" if restantes else ""
+
+        def nombrar(otras: list[int], final: str = final) -> str:
             nombradas = otras[:MAX_FILAS_NOMBRADAS]
-            restantes = len(grupo) - 1 - len(nombradas)
-            filas.append(fila)
-            detalles.append(", ".join(nombradas) + (f" y {restantes} más" if restantes else ""))
+            return ", ".join(str(otra + PRIMERA_FILA) for otra in nombradas) + final
+
+        filas += grupo
+        detalles += [nombrar([otra for otra in primeras if otra != fila]) for fila in primeras]
+        # Las demás nombran a las mismas: un solo texto para todas.
+        detalles += [nombrar(primeras)] * (len(grupo) - len(primeras))
     return _tabla(filas, ["repetida"] * len(filas), detalles)
 
 
@@ -492,24 +516,48 @@ def revisar(
     hoy: dt.date,
     progreso: Progreso | None = None,
 ) -> ResultadoRevision:
-    """Todos los problemas de ``datos``. ``hoy`` es la misma fecha para todo el archivo."""
+    """Los problemas de ``datos``. ``hoy`` es la misma fecha para todo el archivo.
+
+    Se cuentan todos y se guardan los primeros que caben en una hoja: con todo mal, 300 000
+    filas y 25 columnas dan 15 millones, que ocupaban 4,6 GB."""
     pedidas = [columna for columna in columnas if columna.pide_algo]
     avisos: list[str] = []
-    partes = [pl.DataFrame(schema={**ESQUEMA, "posicion": pl.UInt32})]
+    problemas = pl.DataFrame(schema={**ESQUEMA, "posicion": pl.UInt32})
+    cuentas = [
+        pl.DataFrame(
+            schema={
+                "columna": pl.String,
+                "motivo": pl.String,
+                "nivel": pl.String,
+                "cuantos": pl.UInt32,
+            }
+        )
+    ]
+    con_problema = pl.Series("fila", [], dtype=pl.UInt32)
 
     def agregar(parte: pl.DataFrame, nombre: str) -> None:
-        partes.append(
-            parte.select(
-                "fila",
-                pl.lit(nombre).alias("columna"),
-                pl.col("otra_columna")
-                if "otra_columna" in parte.columns
-                else pl.lit(None, dtype=pl.String).alias("otra_columna"),
-                pl.col("motivo").replace_strict(NIVEL_DE, return_dtype=pl.String).alias("nivel"),
-                "motivo",
-                "detalle",
-                pl.lit(datos.columns.index(nombre), dtype=pl.UInt32).alias("posicion"),
+        nonlocal problemas, con_problema
+        nuevos = parte.select(
+            "fila",
+            pl.lit(nombre).alias("columna"),
+            pl.col("otra_columna")
+            if "otra_columna" in parte.columns
+            else pl.lit(None, dtype=pl.String).alias("otra_columna"),
+            pl.col("motivo").replace_strict(NIVEL_DE, return_dtype=pl.String).alias("nivel"),
+            "motivo",
+            "detalle",
+            pl.lit(datos.columns.index(nombre), dtype=pl.UInt32).alias("posicion"),
+        )
+        cuentas.append(
+            nuevos.group_by("columna", "motivo", "nivel", maintain_order=True).agg(
+                pl.len().cast(pl.UInt32).alias("cuantos")
             )
+        )
+        con_problema = pl.concat([con_problema, nuevos.get_column("fila")]).unique()
+        problemas = (
+            pl.concat([problemas, nuevos])
+            .sort(["fila", "posicion"], maintain_order=True)
+            .head(ajustes.max_filas_excel)
         )
 
     for hechas, columna in enumerate(pedidas):
@@ -526,11 +574,20 @@ def revisar(
         )
         agregar(_comparar(datos, comparacion, hoy, avisos, informar), comparacion.curp)
 
-    problemas = pl.concat(partes).sort(["fila", "posicion"], maintain_order=True).drop("posicion")
     if progreso is not None and pedidas:
         progreso("revisando", len(pedidas), len(pedidas))
+    contados = pl.concat(cuentas).group_by("columna", "motivo", "nivel", maintain_order=True).sum()
+    total = int(contados.get_column("cuantos").sum())
+    if total > problemas.height:
+        avisos.append(
+            f"Se encontraron {total} problemas y sólo se muestran los {problemas.height} "
+            "primeros, por orden de fila, también en las descargas. Quizá alguna columna "
+            "tenga elegida una revisión que no es la suya."
+        )
     return ResultadoRevision(
-        problemas=problemas,
+        problemas=problemas.drop("posicion"),
+        cuentas=contados,
+        filas_con_problema=con_problema.len(),
         filas=datos.height,
         columnas=[columna.nombre for columna in pedidas],
         avisos=avisos,
@@ -541,6 +598,8 @@ def revisar(
 
 _MUESTRA = 1_000
 _PARTE_QUE_CUMPLE = 0.8
+# Con el nombre a favor basta con menos: la columna puede venir muy mal capturada.
+_PARTE_PARECIDA = 0.2
 _DESDE = dt.date(1900, 1, 1)
 # Con una de éstas, la columna habla de otra cosa («Tipo de teléfono», «Lugar de nacimiento»).
 _DE_OTRA_COSA = frozenset(
@@ -591,10 +650,14 @@ def _parecen_fechas(serie: pl.Series, muestra: list[str]) -> bool:
 def _proponer_revision(serie: pl.Series, palabras: frozenset[str]) -> TipoRevision | None:
     con_dato = serie.filter(~sin_dato(serie)).head(_MUESTRA)
     muestra = a_texto(con_dato).str.strip_chars().str.to_uppercase().to_list()
-    if "CURP" in palabras:
-        return "curp"
-    if "RFC" in palabras:
-        return "rfc"
+    # «Estatus CURP» o «Tiene RFC» hablan de la clave, pero no la llevan.
+    if _con_forma(muestra, lambda v: _PARECE_CLAVE.match(v) is not None, _PARTE_PARECIDA) or (
+        not muestra and not palabras & _DE_OTRA_COSA
+    ):
+        if "CURP" in palabras:
+            return "curp"
+        if "RFC" in palabras:
+            return "rfc"
     if not palabras & _DE_OTRA_COSA:
         if palabras & _CORREOS:
             return "correo"
@@ -678,7 +741,8 @@ def proponer(datos: pl.DataFrame) -> tuple[list[ColumnaARevisar], Comparacion | 
             ColumnaARevisar(
                 serie.name,
                 revision=revision,
-                sin_repetir=revision == "curp",
+                # Dos hermanos llevan la misma CURP de su tutor.
+                sin_repetir=revision == "curp" and not palabras[serie.name] & _DE_OTRA_PERSONA,
                 desde=_DESDE if revision == "fecha" else None,
                 permitir_futuras=revision == "fecha" and bool(palabras[serie.name] & _FUTURAS),
             )
@@ -711,7 +775,7 @@ TITULOS: Mapping[str, str] = MappingProxyType(
         "fecha_fuera": "Fecha fuera del rango",
         "fecha_ano_corto": "Fecha con el año incompleto",
         "correo": "Correo mal formado",
-        "telefono": "Teléfono sin 10 dígitos",
+        "telefono": "Teléfono que no es de 10 dígitos",
         "telefono_varios": "Varios teléfonos en una celda",
         "telefono_extension": "Teléfono con extensión",
         "telefono_iguales": "Teléfono con el mismo dígito repetido",
@@ -746,11 +810,10 @@ def valores_de(datos: pl.DataFrame, problemas: pl.DataFrame) -> pl.Series:
 
 
 def tablas_del_informe(
-    datos: pl.DataFrame, resultado: ResultadoRevision, max_filas: int
+    datos: pl.DataFrame, resultado: ResultadoRevision, max_filas: int, en_la_copia: bool = False
 ) -> list[tuple[str, pl.DataFrame]]:
     """Las hojas «Problemas» (los ``max_filas`` primeros) y «Resumen de la revisión»."""
-    todos = resultado.problemas
-    problemas = todos.head(max_filas)
+    problemas = resultado.problemas.head(max_filas)
     tabla = problemas.select(
         (pl.col("fila").cast(pl.Int64) + PRIMERA_FILA).alias("FILA"),
         pl.col("columna").alias("COLUMNA"),
@@ -768,25 +831,30 @@ def tablas_del_informe(
         ),
         pl.col("otra_columna").alias("OTRA_COLUMNA"),
     )
-    errores = int((todos.get_column("nivel") == "error").sum())
     lineas = [
         ("Filas revisadas", str(resultado.filas)),
-        ("Filas con algún problema", str(todos.get_column("fila").n_unique())),
-        ("Errores", str(errores)),
-        ("Por confirmar", str(todos.height - errores)),
+        ("Filas con algún problema", str(resultado.filas_con_problema)),
+        ("Errores", str(resultado.errores)),
+        ("Por confirmar", str(resultado.total - resultado.errores)),
     ]
-    por_motivo = todos.group_by("columna", "motivo", maintain_order=True).len()
     lineas += [
         (f"{columna}: {TITULOS[motivo]}", str(cuantos))
-        for columna, motivo, cuantos in por_motivo.iter_rows()
+        for columna, motivo, cuantos in resultado.cuentas.select(
+            "columna", "motivo", "cuantos"
+        ).iter_rows()
     ]
     lineas += [("Aviso", aviso) for aviso in resultado.avisos]
-    if todos.height > problemas.height:
+    if resultado.total > problemas.height:
+        consejo = (
+            "Descargue «Sólo la lista» para verlos."
+            if en_la_copia
+            else "Corrija éstos y vuelva a revisar el archivo."
+        )
         lineas.append(
             (
                 "Aviso",
-                f"Hay {todos.height - problemas.height} problemas más que no caben en la hoja "
-                "«Problemas». Corrija éstos y vuelva a revisar el archivo.",
+                f"Hay {resultado.total - problemas.height} problemas más que no caben en la hoja "
+                f"«Problemas». {consejo}",
             )
         )
     resumen = pl.DataFrame(lineas, schema=["CONCEPTO", "VALOR"], orient="row")

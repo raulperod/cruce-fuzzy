@@ -510,7 +510,9 @@ def leer_excel(ruta: Path, hoja: str | None = None) -> ResultadoLectura:
     _comprobar_area_xlsx(ruta, hoja_activa)
 
     try:
-        marco = libro.load_sheet(hoja_activa).to_polars()
+        # Con la muestra de 1 000 filas de fastexcel, un dato de otro tipo más abajo (un
+        # «8300O» entre números) se perdía sin avisar. Mirarlas todas cuesta lo mismo.
+        marco = libro.load_sheet(hoja_activa, schema_sample_rows=None).to_polars()
         nombres_reales = list(marco.columns)
         if _nombres_dudosos(nombres_reales):
             # Los nombres reales de la cabecera se leen aparte (una sola fila) para
@@ -536,6 +538,28 @@ def leer_excel(ruta: Path, hoja: str | None = None) -> ResultadoLectura:
         columnas_renombradas=renombradas,
         avisos=_avisos_por_renombrado(renombradas),
     )
+
+
+def hay_filas_vacias_arriba(ruta: Path, hoja: str | None) -> bool:
+    """Si la primera fila de la hoja (o línea del CSV) está vacía.
+
+    Los lectores se saltan esas filas, y entonces la cabecera no está en la fila 1: quien
+    señale filas por su número tiene que saberlo."""
+    if detectar_formato(ruta) == FORMATO_CSV:
+        with ruta.open("rb") as fichero:
+            muestra = fichero.read(_BYTES_MUESTRA)
+        texto = muestra.decode(detectar_codificacion(muestra), errors="replace")
+        return texto.lstrip("\ufeff").startswith(("\r", "\n"))
+    libro = _abrir_libro(ruta)
+    try:
+        primera = libro.load_sheet(
+            hoja or libro.sheet_names[0], header_row=None, skip_rows=0, n_rows=1, dtypes="string"
+        ).to_polars()
+    except Exception as error:
+        raise ArchivoCorrupto(
+            "No se pudo leer la primera fila de la hoja.", detalle=str(error)[:300]
+        ) from error
+    return primera.is_empty() or all(valor is None for valor in primera.row(0))
 
 
 # ---------------------------------------------------------------------------

@@ -76,7 +76,7 @@ def marcar(datos: pl.DataFrame, ruta: Path, destino: Path, **opciones: Any) -> A
         "Datos",
         [*CABECERA],
         revision.problemas,
-        tablas_del_informe(datos, revision, 1000),
+        tablas_del_informe(datos, revision, 1000, en_la_copia=True),
         destino,
         **parametros,
     )
@@ -123,7 +123,7 @@ def test_rojo_si_hay_de_los_dos(tmp_path: Path) -> None:
         hoja.title,
         ["RFC"],
         revision.problemas,
-        tablas_del_informe(datos, revision, 1000),
+        tablas_del_informe(datos, revision, 1000, en_la_copia=True),
         tmp_path / "b.xlsx",
         max_comentarios=100,
     )
@@ -176,7 +176,10 @@ def test_tablas_del_informe(datos: pl.DataFrame) -> None:
 def test_el_recorte_se_dice(datos: pl.DataFrame) -> None:
     (_, problemas), (_, resumen) = tablas_del_informe(datos, resultado(datos), 2)
     assert problemas.height == 2
-    assert any("3 problemas más" in valor for _, valor in resumen.rows())
+    avisos = [valor for _, valor in resumen.rows() if "3 problemas más" in valor]
+    assert len(avisos) == 1 and "Sólo la lista" not in avisos[0]
+    _, (_, resumen) = tablas_del_informe(datos, resultado(datos), 0, en_la_copia=True)
+    assert any("Sólo la lista" in valor for _, valor in resumen.rows())
 
 
 def test_los_avisos_van_en_el_resumen() -> None:

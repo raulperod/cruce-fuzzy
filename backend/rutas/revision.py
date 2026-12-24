@@ -46,6 +46,7 @@ from rutas.generacion import (
 )
 from servicios.escritura_base import escribir_revision_marcada
 from servicios.generacion_salida import escribir_libro_xlsx
+from servicios.lectura_archivos import hay_filas_vacias_arriba
 from servicios.normalizacion import sin_dato, texto_para_mostrar
 from servicios.peso import (
     LIGERO,
@@ -108,6 +109,16 @@ def _comprobar_archivo(sesion: Sesion, resultado: ResultadoRevision) -> None:
         raise ResultadoCaducado(_CADUCADO)
 
 
+def _comprobar_cabecera(sesion: Sesion, archivo: ArchivoSesion) -> None:
+    """Que la cabecera esté en la fila 1: con filas vacías encima, que el lector se salta,
+    cada problema se señalaría en la fila de otra persona."""
+    if hay_filas_vacias_arriba(sesion.ruta_origen(RANURA, archivo.extension), archivo.hoja_activa):
+        raise ConfiguracionInvalida(
+            "El archivo tiene filas vacías encima de los nombres de las columnas, y así no se "
+            "puede decir en qué fila está cada problema. Quite esas filas y vuelva a subirlo."
+        )
+
+
 def _celdas_de_la_copia(sesion: Sesion, archivo: ArchivoSesion) -> CeldasDeCopia:
     """Las de la copia marcada; un error en lenguaje llano si no se puede hacer."""
     if archivo.extension != ".xlsx":
@@ -131,6 +142,7 @@ def _celdas_de_la_copia(sesion: Sesion, archivo: ArchivoSesion) -> CeldasDeCopia
 def columnas(sesion: SesionActual) -> RespuestaColumnasRevision:
     """Las columnas del archivo, con lo que se propone revisar en cada una."""
     archivo = sesion.archivo(RANURA)
+    _comprobar_cabecera(sesion, archivo)
     datos = _leer(sesion)
     propuestas, comparacion = proponer(datos)
     try:
@@ -167,6 +179,14 @@ def columnas(sesion: SesionActual) -> RespuestaColumnasRevision:
 # --- La revisión ----------------------------------------------------------------
 
 
+def _soltar_anteriores(sesion: Sesion, nueva: Tarea) -> None:
+    """Quita los resultados de las revisiones de antes: ya no se ven, y ocupan memoria."""
+    with sesion.cerrojo_tareas:
+        for id_tarea, tarea in list(sesion.tareas.items()):
+            if tarea is not nueva and isinstance(tarea.resultado, ResultadoRevision):
+                del sesion.tareas[id_tarea]
+
+
 @router.post("", response_model=RespuestaLanzamientoTarea, status_code=status.HTTP_202_ACCEPTED)
 def lanzar(
     sesion: SesionActual, apuntador: ApuntadorActual, solicitud: SolicitudRevision
@@ -179,6 +199,7 @@ def lanzar(
     huella = huella_parquets(sesion, (RANURA,))
     existentes = list(pl.read_parquet_schema(sesion.ruta_parquet(RANURA)))
     validar(pedidas, comparacion, existentes)
+    _comprobar_cabecera(sesion, archivo)
     usadas = {columna.nombre for columna in pedidas if columna.pide_algo}
     usadas |= set(comparacion.columnas() if comparacion else [])
     en_orden = [nombre for nombre in existentes if nombre in usadas]
@@ -195,11 +216,10 @@ def lanzar(
         return resultado
 
     def cifras(resultado: ResultadoRevision) -> dict[str, object]:
-        errores = int((resultado.problemas.get_column("nivel") == "error").sum())
         return {
             "filas": resultado.filas,
-            "errores": errores,
-            "por_confirmar": resultado.problemas.height - errores,
+            "errores": resultado.errores,
+            "por_confirmar": resultado.total - resultado.errores,
         }
 
     # Cuántas columnas se revisan, nunca cuáles.
@@ -214,6 +234,7 @@ def lanzar(
         peso=LIGERO,
         cifra=None,
     )
+    _soltar_anteriores(sesion, tarea)
     registro.info("revisión encolada: %d filas, %d columnas", archivo.filas, len(en_orden))
     return RespuestaLanzamientoTarea(id_tarea=tarea.identificador, estado=tarea.estado)
 
@@ -246,24 +267,27 @@ def progreso(sesion: SesionActual, id_tarea: str) -> Progreso:
 def resumen(sesion: SesionActual, id_tarea: str) -> ResumenRevision:
     """Cuántos problemas hay, por columna y por motivo."""
     resultado = _resultado(sesion, id_tarea)
-    problemas = resultado.problemas
+    cuentas = resultado.cuentas
+    cuantos_son = pl.col("cuantos")
     es_error = pl.col("nivel") == "error"
     por_columna = {
         columna: (errores, por_confirmar)
-        for columna, errores, por_confirmar in problemas.group_by("columna")
-        .agg(es_error.sum().alias("errores"), (~es_error).sum().alias("por_confirmar"))
+        for columna, errores, por_confirmar in cuentas.group_by("columna")
+        .agg(
+            cuantos_son.filter(es_error).sum().alias("errores"),
+            cuantos_son.filter(~es_error).sum().alias("por_confirmar"),
+        )
         .iter_rows()
     }
     # También las revisadas sin problemas, y la de la CURP si sólo se comparó.
     nombres = list(dict.fromkeys([*resultado.columnas, *por_columna]))
-    por_motivo = problemas.group_by("motivo").len("cuantos")
+    por_motivo = cuentas.group_by("motivo").agg(cuantos_son.sum())
     por_motivo = por_motivo.sort(["cuantos", "motivo"], descending=[True, False])
-    errores = int((problemas.get_column("nivel") == "error").sum())
     return ResumenRevision(
         filas=resultado.filas,
-        filas_con_problema=problemas.get_column("fila").n_unique(),
-        errores=errores,
-        por_confirmar=problemas.height - errores,
+        filas_con_problema=resultado.filas_con_problema,
+        errores=resultado.errores,
+        por_confirmar=resultado.total - resultado.errores,
         avisos=resultado.avisos,
         columnas=[
             ProblemasDeColumna(
@@ -354,7 +378,7 @@ def generar_salida(
         # encola, y el archivo pudo cambiar justo antes.
         _comprobar_archivo(sesion, resultado)
         usadas = resultado.problemas.get_column("columna").unique().to_list()
-        tablas = tablas_del_informe(_leer(sesion, usadas), resultado, max_filas)
+        tablas = tablas_del_informe(_leer(sesion, usadas), resultado, max_filas, copia is not None)
         if copia is None:
             escribir_libro_xlsx(tablas, destino, max_filas=ajustes.max_filas_excel)
         else:

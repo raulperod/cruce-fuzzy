@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 
 from config import ajustes
 from main import app
@@ -325,3 +325,49 @@ def test_pesos(
     descargar(cliente, sesion, url, "lista")
     assert [p["peso"] for p in pesos] == ["ligero", "pesado", "ligero"]
     assert [e["exclusiva"] for e in exclusivas] == [False, True, False]
+
+
+# --- De la revisión final ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("extension", ["xlsx", "csv"])
+def test_filas_vacias_encima_de_la_cabecera(
+    cliente: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extension: str
+) -> None:
+    """Se señalaría la fila de otra persona: se dice antes de revisar."""
+    if extension == "xlsx":
+        ruta = crear_xlsx(tmp_path / "a.xlsx", {"Datos": [[], [], *FILAS]})
+    else:
+        ruta = tmp_path / "a.csv"
+        ruta.write_text("\n\n" + "\n".join(",".join(f) for f in FILAS), encoding="utf-8")
+    _, base = con_archivo(cliente, ruta)
+    apuntes = capturar_apuntes(monkeypatch)
+    for respuesta in (cliente.get(f"{base}/columnas"), cliente.post(base, json=CUERPO)):
+        assert error(respuesta) == (400, "CONFIGURACION_INVALIDA")
+        assert "vacías" in respuesta.json()["error"]["mensaje"]
+    assert "TRABAJO_LANZADO" not in apuntes
+
+
+def test_un_caracter_de_control_no_impide_la_copia(
+    cliente: TestClient, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    libro = Workbook()
+    hoja = libro.active
+    assert hoja is not None
+    for fila in [["CORREO", "B"], ["SECRETO_x000B_1", "x"], ["b", "x"]]:
+        hoja.append(fila)
+    libro.save(tmp_path / "ctrl.xlsx")
+    sesion, base = con_archivo(cliente, tmp_path / "ctrl.xlsx")
+    url = lanzar(cliente, base, {"columnas": [{"nombre": "CORREO", "revision": "correo"}]})
+    _, copia = descargar(cliente, sesion, url, "copia")
+    assert copia["Problemas"]["C2"].value.startswith("SECRETO")
+    assert "SECRETO" not in caplog.text
+
+
+def test_al_revisar_de_nuevo_se_suelta_el_resultado_anterior(
+    cliente: TestClient, de_csv: tuple[str, str]
+) -> None:
+    primera = lanzar(cliente, de_csv[1])
+    segunda = lanzar(cliente, de_csv[1])
+    assert cliente.get(f"{primera}/resumen").status_code == 404
+    assert cliente.get(f"{segunda}/resumen").status_code == 200

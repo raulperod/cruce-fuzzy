@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import datetime as dt
+import time
 from collections.abc import Sequence
 from typing import Any
 
 import polars as pl
 import pytest
 
+from config import ajustes
 from errores import ColumnaInexistente, ConfiguracionInvalida, TareaCancelada
 from servicios.revision_archivo import (
     NIVEL_DE,
@@ -103,6 +105,8 @@ def test_futuras_permitidas() -> None:
         ("6621234567, 6627654321", ["telefono_varios"]),
         ("6621234567 6627654321", ["telefono_varios"]),
         ("6621234567 ext. 12", ["telefono_extension"]),
+        ("662-123-4567 Ext12", ["telefono_extension"]),
+        ("662–123—4567", []),
         ("0000000000", ["telefono_iguales"]),
     ],
 )
@@ -390,9 +394,14 @@ def propuesta(**columnas: Any) -> dict[str, ColumnaARevisar]:
 @pytest.mark.parametrize(
     ("nombre", "valor", "revision"),
     [
-        ("CURP", "x", "curp"),
-        ("curp_alumno", "x", "curp"),
-        ("R.F.C.", "x", "rfc"),
+        ("CURP", None, "curp"),
+        ("curp_alumno", BUENA[:-1], "curp"),
+        ("R.F.C.", "GODE-561231", "rfc"),
+        # Hablan de la clave, pero no la llevan.
+        ("ESTATUS CURP", BUENA, "curp"),
+        ("ESTATUS CURP", "VALIDADA", None),
+        ("TIENE RFC", "SI", None),
+        ("CURP", "PENDIENTE", None),
         ("Fecha de Nacimiento", "01/02/2020", "fecha"),
         ("FECHA ALTA", "05/03/21", "fecha"),
         ("FECHA ALTA", None, "fecha"),
@@ -426,7 +435,7 @@ def test_por_el_contenido_hace_falta_el_80_por_ciento() -> None:
 
 def test_opciones_propuestas() -> None:
     columnas = propuesta(
-        CURP=[BUENA], RFC=["x"], ALTA=[dt.date(2020, 1, 1)], VIGENCIA=["01/01/2030"]
+        CURP=[BUENA], RFC=["GODE561231GR8"], ALTA=[dt.date(2020, 1, 1)], VIGENCIA=["01/01/2030"]
     )
     assert columnas["CURP"].sin_repetir and not columnas["RFC"].sin_repetir
     assert columnas["ALTA"] == ColumnaARevisar("ALTA", revision="fecha", desde=DESDE)
@@ -447,7 +456,8 @@ def test_comparacion_propuesta() -> None:
         "FECHA DE NACIMIENTO",
         "NOMBRE DE LA ESCUELA",
     ]
-    datos = pl.DataFrame({nombre: ["01/02/2020"] for nombre in nombres})
+    claves = {"CURP TUTOR": BUENA, "CURP": BUENA, "R.F.C.": "GODE561231GR8"}
+    datos = pl.DataFrame({nombre: [claves.get(nombre, "01/02/2020")] for nombre in nombres})
     assert proponer(datos)[1] == Comparacion(
         curp="CURP",
         nacimiento="FECHA DE NACIMIENTO",
@@ -460,7 +470,7 @@ def test_comparacion_propuesta() -> None:
 
 
 def test_comparacion_con_el_nombre_completo() -> None:
-    datos = pl.DataFrame({"CURP": ["x"], "Nombre completo": ["ANA RUIZ MORA"]})
+    datos = pl.DataFrame({"CURP": [BUENA], "Nombre completo": ["ANA RUIZ MORA"]})
     assert proponer(datos)[1] == Comparacion(curp="CURP", nombre="Nombre completo")
 
 
@@ -474,11 +484,11 @@ def test_comparacion_con_el_nombre_completo() -> None:
     ],
 )
 def test_sin_los_dos_apellidos_no_se_propone_el_nombre(columnas: dict[str, list[str]]) -> None:
-    assert proponer(pl.DataFrame({"CURP": ["x"], **columnas}))[1] is None
+    assert proponer(pl.DataFrame({"CURP": [BUENA], **columnas}))[1] is None
 
 
 def test_apellidos_juntos_se_proponen() -> None:
-    datos = pl.DataFrame({"CURP": ["x"], "NOMBRE": ["ANA"], "APELLIDOS": ["RUIZ MORA"]})
+    datos = pl.DataFrame({"CURP": [BUENA], "NOMBRE": ["ANA"], "APELLIDOS": ["RUIZ MORA"]})
     assert proponer(datos)[1] == Comparacion(curp="CURP", nombre="NOMBRE", paterno="APELLIDOS")
 
 
@@ -498,3 +508,45 @@ def test_lo_propuesto_se_puede_revisar() -> None:
     pedidas = [c for c in columnas if c.revision or c.sin_repetir]
     validar(pedidas, comparacion, datos.columns)
     assert revisar(datos, pedidas, comparacion, HOY).problemas.is_empty()
+
+
+def test_la_curp_de_otra_persona_se_puede_repetir() -> None:
+    """Dos hermanos llevan la misma CURP de su tutor."""
+    columnas = propuesta(CURP=[BUENA], **{"CURP DEL TUTOR": [BUENA]})
+    assert columnas["CURP"].sin_repetir
+    assert columnas["CURP DEL TUTOR"].revision == "curp"
+    assert not columnas["CURP DEL TUTOR"].sin_repetir
+
+
+@pytest.mark.parametrize("trozo", ["1", "1 ", " ", ",", "-", "1/", "ext ", "a@", "."])
+@pytest.mark.parametrize("revision", ["telefono", "correo", "fecha", "cp", "curp", "rfc"])
+def test_una_celda_enorme_no_bloquea(trozo: str, revision: Any) -> None:
+    """Una expresión regular cuadrática paraba el servidor medio minuto por celda."""
+    inicio = time.perf_counter()
+    motivos(["x" + trozo * (32_000 // len(trozo)) + "x"], revision=revision)
+    assert time.perf_counter() - inicio < 1
+
+
+def test_se_guardan_los_primeros_y_se_cuentan_todos(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ajustes, "max_filas_excel", 4)
+    datos = pl.DataFrame({"A": ["a"] * 5, "B": ["", "x", "", "", ""], "C": ["a"] * 5})
+    columnas = [
+        ColumnaARevisar("C", sin_repetir=True),
+        ColumnaARevisar("A", revision="rfc"),
+        ColumnaARevisar("B", obligatoria=True),
+    ]
+    resultado = revisar(datos, columnas, None, HOY)
+    # Los de las primeras filas, no los de la primera columna que se revisó.
+    assert resultado.problemas.select("fila", "columna").rows() == [
+        (0, "A"),
+        (0, "B"),
+        (0, "C"),
+        (1, "A"),
+    ]
+    assert (resultado.total, resultado.filas_con_problema) == (14, 5)
+    assert sorted(resultado.cuentas.select("columna", "motivo", "cuantos").rows()) == [
+        ("A", "rfc_longitud", 5),
+        ("B", "vacia", 4),
+        ("C", "repetida", 5),
+    ]
+    assert any("14 problemas" in aviso for aviso in resultado.avisos)

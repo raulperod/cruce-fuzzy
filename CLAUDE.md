@@ -7,7 +7,7 @@ trabaja en ella. El detalle está en `docs/convenciones/` y no se carga solo.
 
 | Si va a tocar | Lea antes |
 |---|---|
-| Un comportamiento que ya existe, o algo que parece raro o mejorable | Busque su tema con Grep en [decisiones.md](docs/convenciones/decisiones.md): una fila por decisión, con su motivo y su coste. Son 204 y no se reabren sin datos nuevos que las contradigan |
+| Un comportamiento que ya existe, o algo que parece raro o mejorable | Busque su tema con Grep en [decisiones.md](docs/convenciones/decisiones.md): una fila por decisión, con su motivo y su coste. Son 207 y no se reabren sin datos nuevos que las contradigan |
 | Rutas, subidas, descargas, acceso, registros o `config.py` | [seguridad.md](docs/convenciones/seguridad.md) |
 | `consolidacion.py`, `escritura_base.py` o `rutas/consolidacion.py` | [consolidacion.md](docs/convenciones/consolidacion.md) |
 | El cruce, los duplicados, las descargas o las colas de tareas | [rendimiento.md](docs/convenciones/rendimiento.md), con las cifras para detectar regresiones |

@@ -586,3 +586,26 @@ def test_el_area_de_la_hoja_sale_del_ajuste(
     monkeypatch.setattr(ajustes, "max_area_hoja_excel", 7)
     with pytest.raises(HojaDemasiadoGrande):
         lectura.leer_archivo(ruta)
+
+
+def test_un_dato_de_otro_tipo_despues_de_mil_filas_no_se_pierde(tmp_path: Path) -> None:
+    """fastexcel decidía el tipo con las 1 000 primeras filas: lo de después que no
+    encajaba desaparecía, sin avisar, en todos los trabajos."""
+    filas: list[list[object]] = [["CP", "FOLIO"], *[[83000, n] for n in range(1500)]]
+    filas[1200][0] = "8300O"
+    datos = lectura.leer_excel(crear_xlsx(tmp_path / "largo.xlsx", {"Hoja": filas})).datos
+    assert datos["CP"][1199] == "8300O"
+    assert datos["CP"][0] == "83000"
+    assert datos["FOLIO"].dtype.is_numeric()
+
+
+@pytest.mark.parametrize("arriba", [0, 1, 3])
+def test_filas_vacias_encima_de_la_cabecera(tmp_path: Path, arriba: int) -> None:
+    filas: list[list[object]] = [[]] * arriba + [["ID", "B"], [1, "x"]]
+    libro = crear_xlsx(tmp_path / "a.xlsx", {"Otra": [["z"]], "Hoja": filas})
+    assert lectura.hay_filas_vacias_arriba(libro, "Hoja") is (arriba > 0)
+    texto = "\r\n" * arriba + "ID,B\r\n1,x\r\n"
+    csv = tmp_path / "a.csv"
+    for codificacion in ("utf-8-sig", "cp1252"):
+        csv.write_bytes(texto.encode(codificacion))
+        assert lectura.hay_filas_vacias_arriba(csv, None) is (arriba > 0)

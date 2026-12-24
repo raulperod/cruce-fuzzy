@@ -90,11 +90,13 @@ filas tarda unos 7-8 s (abrir 0,8 s, escribir 3,3 s, guardar 4,3 s; medido en el
 navegador).
 
 «Revisar un archivo» (`--revisar`, por la API, 10 columnas revisadas y un 5 % de datos mal; 23-12-2026):
-100 000 filas, 1,1 s sin comparar la CURP y 2,5 s con ella (el nombre completo en una columna, lo
-más lento: 1,4 s; el peor caso, sin ningún nombre que cuadre, 4,7 s en total); la propuesta, 0,35 s;
+100 000 filas, 1,7 s sin comparar la CURP y 3,1 s con ella (el nombre completo en una columna, lo
+más lento: 1,4 s; el peor caso, sin ningún nombre que cuadre, 4,7 s en total); la propuesta, 1,0 s (en las tres, 0,6 s son
+volver a abrir el libro para ver si hay filas vacías arriba);
 el resumen y una página, 0,02 s; la lista `.xlsx` con 221 000 problemas, 1,0 s. La copia marcada,
 con 40 000 filas y 88 000 problemas, 13 s (openpyxl). Con 100 000 filas y 10 columnas de textos
-distintos el libro pasa ya del tope por su tamaño estimado, y sólo se ofrece la lista.
+distintos el libro pasa ya del tope por su tamaño estimado, y sólo se ofrece la lista. Todo mal, con 25 columnas sin repetir: 100 000 filas, 1,4 s y 0,9 GB;
+300 000 filas, 15 millones de problemas, 4,3 s y 1,0 GB (guardándolos todos eran 25 s y 4,6 GB).
 
 Del recorrido completo con 100 000 filas por lado, sólo el cruce tarda: subir y
 leer cada archivo cuesta 0,09 s, la vista previa 0,01 s y generar el `.xlsx` de
