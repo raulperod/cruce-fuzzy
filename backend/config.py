@@ -121,6 +121,8 @@ class Ajustes(BaseSettings):
     # --- Limpiar columnas ----------------------------------------------------
     # Tope de columnas por limpieza: la interfaz las muestra una a una.
     max_columnas_limpieza: int = 30
+    # Lo mismo en «Revisar un archivo».
+    max_columnas_revision: int = 50
 
     # --- Reglas de validación de datos --------------------------------------
     # Reglas por archivo, condiciones por regla de dependencia y opciones de
