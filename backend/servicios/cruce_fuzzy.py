@@ -183,6 +183,15 @@ class EstadisticasCruce:
         return datos
 
 
+@dataclass(frozen=True)
+class DatoComparado:
+    """Un dato de los que se comparan: de una a cuatro columnas por lado, y lo que cuenta."""
+
+    columnas_a: tuple[str, ...]
+    columnas_b: tuple[str, ...]
+    peso: int
+
+
 @dataclass
 class ResultadoCruce:
     """Tabla ligera del cruce, sin materializar las columnas de salida."""
@@ -196,6 +205,9 @@ class ResultadoCruce:
     columna_b: str = ""
     columna_exacta_a: str | None = None
     columna_exacta_b: str | None = None
+    # Todos los datos comparados, el principal primero. Con más de uno, la tabla lleva
+    # además ``parecido_0``… y ``comparados`` (``servicios/cruce_varios.py``).
+    datos: tuple[DatoComparado, ...] = ()
     # De qué archivos salió (lo pone quien lanza): las decisiones tomadas a mano son
     # posiciones, y sobre otro archivo dirían «confirmada» de otra persona.
     huella: object = field(default=None, repr=False, compare=False)
@@ -277,7 +289,7 @@ def preparar_lado(serie: pl.Series, opciones: OpcionesNormalizacion) -> LadoPrep
     )
 
 
-def indices_no_vacios(textos: list[str]) -> np.ndarray:
+def indices_noposiciones_vacias(textos: list[str]) -> np.ndarray:
     return np.fromiter(
         (posicion for posicion, texto in enumerate(textos) if texto),
         dtype=np.int64,
@@ -347,7 +359,7 @@ class _Unidades:
     datos: np.ndarray  # código del dato exacto de cada unidad, ascendente
 
 
-def _codigos_comunes(claves_a: pl.Series, claves_b: pl.Series) -> tuple[np.ndarray, np.ndarray]:
+def codigos_comunes(claves_a: pl.Series, claves_b: pl.Series) -> tuple[np.ndarray, np.ndarray]:
     """El dato exacto de cada fila como entero, con los mismos códigos en los dos lados."""
     juntas = pl.concat([claves_a.rename("clave"), claves_b.rename("clave")])
     unicas = juntas.unique(maintain_order=True)
@@ -450,8 +462,9 @@ def _asignar_uno_a_uno(
     cruzado: np.ndarray,
     id_norm_b_por_fila: np.ndarray,
     total_normalizados_b: int,
+    orden: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
-    """Asignación uno a uno por puntuación descendente.
+    """Asignación uno a uno por puntuación descendente (o por ``orden``, si se da).
 
     Cuando varias filas de B comparten el mismo texto normalizado, cada una
     puede absorber una fila de A distinta; se consumen en orden de aparición.
@@ -471,7 +484,8 @@ def _asignar_uno_a_uno(
 
     candidatas = np.flatnonzero(cruzado)
     if len(candidatas):
-        candidatas = candidatas[np.argsort(-puntuacion[candidatas], kind="stable")]
+        prioridad = puntuacion if orden is None else orden
+        candidatas = candidatas[np.argsort(-prioridad[candidatas], kind="stable")]
 
     for fila in candidatas:
         grupo = id_norm_b[fila]
@@ -485,6 +499,43 @@ def _asignar_uno_a_uno(
             desplazadas += 1
 
     return indice_b, cruzado_final, puntuacion_final, desplazadas
+
+
+def resolver_filas(
+    puntuacion_fila: np.ndarray,
+    grupo_b_fila: np.ndarray,
+    grupo_b: np.ndarray,
+    total_grupos_b: int,
+    config: ConfiguracionCruce,
+    orden: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray | None]:
+    """De la mejor puntuación y el mejor grupo de B de cada fila de A, su fila de B (o -1).
+
+    Devuelve (fila de B, si cruzó, puntuación, desplazadas por el uno a uno o ``None``).
+    """
+    cruzado = (puntuacion_fila >= config.umbral) & (grupo_b_fila >= 0)
+    desplazadas: np.ndarray | None = None
+    if config.permitir_multiples:
+        representante = _primera_aparicion(grupo_b, total_grupos_b)
+        indice_b = np.where(cruzado, representante[np.maximum(grupo_b_fila, 0)], -1)
+        cruzado = cruzado & (indice_b >= 0)
+        puntuacion_fila = np.where(cruzado, puntuacion_fila, 0).astype(np.uint8)
+    else:
+        con_pareja = cruzado
+        indice_b, cruzado, puntuacion_fila, _ = _asignar_uno_a_uno(
+            puntuacion_fila, grupo_b_fila, cruzado, grupo_b, total_grupos_b, orden
+        )
+        desplazadas = con_pareja & ~cruzado
+    return np.where(cruzado, indice_b, -1), cruzado, puntuacion_fila, desplazadas
+
+
+def anotar_cruzadas(
+    estadisticas: EstadisticasCruce, cruzado: np.ndarray, desplazadas: np.ndarray | None
+) -> None:
+    estadisticas.cruzadas = int(np.count_nonzero(cruzado))
+    estadisticas.sin_cruce = len(cruzado) - estadisticas.cruzadas
+    if desplazadas is not None:
+        estadisticas.desplazadas_uno_a_uno = int(np.count_nonzero(desplazadas))
 
 
 # ---------------------------------------------------------------------------
@@ -533,8 +584,8 @@ def ejecutar_cruce(
     lado_b = preparar_lado(serie_b, config.normalizacion)
     segundos_preparacion = time.perf_counter() - marca
 
-    validos_a = indices_no_vacios(lado_a.textos)
-    validos_b = indices_no_vacios(lado_b.textos)
+    validos_a = indices_noposiciones_vacias(lado_a.textos)
+    validos_b = indices_noposiciones_vacias(lado_b.textos)
     consultas = [lado_a.textos[posicion] for posicion in validos_a]
     opciones = [lado_b.textos[posicion] for posicion in validos_b]
 
@@ -545,8 +596,12 @@ def ejecutar_cruce(
         unicos_b=lado_b.unicos_crudos,
         unicos_normalizados_a=len(lado_a.textos),
         unicos_normalizados_b=len(lado_b.textos),
-        vacios_a=int(np.count_nonzero(np.isin(lado_a.id_norm_por_fila, _vacios(lado_a.textos)))),
-        vacios_b=int(np.count_nonzero(np.isin(lado_b.id_norm_por_fila, _vacios(lado_b.textos)))),
+        vacios_a=int(
+            np.count_nonzero(np.isin(lado_a.id_norm_por_fila, posiciones_vacias(lado_a.textos)))
+        ),
+        vacios_b=int(
+            np.count_nonzero(np.isin(lado_b.id_norm_por_fila, posiciones_vacias(lado_b.textos)))
+        ),
         segundos_preparacion=segundos_preparacion,
     )
 
@@ -559,7 +614,7 @@ def ejecutar_cruce(
         con_dato_a, con_dato_b = (claves_a != "").to_numpy(), (claves_b != "").to_numpy()
         estadisticas.sin_exacta_a = int(np.count_nonzero(~con_dato_a))
         estadisticas.sin_exacta_b = int(np.count_nonzero(~con_dato_b))
-        codigo_a, codigo_b = _codigos_comunes(claves_a, claves_b)
+        codigo_a, codigo_b = codigos_comunes(claves_a, claves_b)
         unidades_a = _armar_unidades(lado_a, codigo_a, con_dato_a)
         unidades_b = _armar_unidades(lado_b, codigo_b, con_dato_b)
         mejor_puntuacion, mejor_grupo_b, estadisticas.comparaciones = _comparar_por_dato(
@@ -604,29 +659,12 @@ def ejecutar_cruce(
     # --- Resolución -------------------------------------------------------
     marca = time.perf_counter()
     avisar("resolviendo", 0, len(serie_a))
-    puntuacion_fila = mejor_puntuacion[grupo_a]
-    grupo_b_fila = mejor_grupo_b[grupo_a]
-    cruzado = (puntuacion_fila >= config.umbral) & (grupo_b_fila >= 0)
-    desplazadas_a: np.ndarray | None = None
+    indice_b, cruzado, puntuacion_fila, desplazadas_a = resolver_filas(
+        mejor_puntuacion[grupo_a], mejor_grupo_b[grupo_a], grupo_b, total_grupos_b, config
+    )
+    anotar_cruzadas(estadisticas, cruzado, desplazadas_a)
 
-    if config.permitir_multiples:
-        representante = _primera_aparicion(grupo_b, total_grupos_b)
-        indice_b = np.where(cruzado, representante[np.maximum(grupo_b_fila, 0)], -1)
-        cruzado = cruzado & (indice_b >= 0)
-        puntuacion_fila = np.where(cruzado, puntuacion_fila, 0).astype(np.uint8)
-    else:
-        con_pareja = cruzado
-        indice_b, cruzado, puntuacion_fila, desplazadas = _asignar_uno_a_uno(
-            puntuacion_fila, grupo_b_fila, cruzado, grupo_b, total_grupos_b
-        )
-        estadisticas.desplazadas_uno_a_uno = desplazadas
-        desplazadas_a = con_pareja & ~cruzado
-
-    indice_b = np.where(cruzado, indice_b, -1)
-    estadisticas.cruzadas = int(np.count_nonzero(cruzado))
-    estadisticas.sin_cruce = int(len(serie_a) - estadisticas.cruzadas)
-
-    tabla = _construir_tabla(lado_b.crudos, indice_b, puntuacion_fila, cruzado)
+    tabla = construir_tabla(lado_b.crudos, indice_b, puntuacion_fila, cruzado)
     estadisticas.segundos_resolucion = time.perf_counter() - marca
     estadisticas.segundos_total = time.perf_counter() - inicio_total
     avisar("resolviendo", len(serie_a), len(serie_a))
@@ -651,7 +689,7 @@ class CandidatosB:
 
 def preparar_candidatos_b(serie_b: pl.Series, config: ConfiguracionCruce) -> CandidatosB:
     lado_b = preparar_lado(serie_b, config.normalizacion)
-    validos_b = indices_no_vacios(lado_b.textos)
+    validos_b = indices_noposiciones_vacias(lado_b.textos)
     representante = _primera_aparicion(lado_b.id_norm_por_fila, len(lado_b.textos))
     posicion = np.full(len(lado_b.textos), -1, dtype=np.int64)
     posicion[validos_b] = np.arange(len(validos_b))
@@ -744,7 +782,7 @@ def motivo_sin_cruce(
     return "exacto_distinto" if clave_a != clave_b else None
 
 
-def _vacios(textos: list[str]) -> np.ndarray:
+def posiciones_vacias(textos: list[str]) -> np.ndarray:
     return np.fromiter(
         (posicion for posicion, texto in enumerate(textos) if not texto),
         dtype=np.int64,
@@ -752,7 +790,7 @@ def _vacios(textos: list[str]) -> np.ndarray:
     )
 
 
-def _construir_tabla(
+def construir_tabla(
     crudos_b: pl.Series,
     indice_b: np.ndarray,
     puntuacion: np.ndarray,

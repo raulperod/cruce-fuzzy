@@ -81,6 +81,14 @@ class Ajustes(BaseSettings):
     # de valores únicos por lado la interfaz avisa de que el cruce tardará.
     umbral_aviso_lentitud: int = 100_000
 
+    # --- Cruzar por varios datos ------------------------------------------
+    # Parejas que se completan a la vez. Con un umbral bajo pasan casi todas las de un
+    # bloque (2 000 x 100 000): juntas ocuparían varios GB.
+    max_parejas_por_tanda: int = Field(default=2_000_000, ge=1)
+    # Un dato con pocos valores (un municipio) se compara entero una vez, en una matriz
+    # de un byte por celda; por encima, sólo las parejas de textos que hagan falta.
+    max_celdas_tabla_dato: int = Field(default=20_000_000, ge=0)
+
     # --- Encontrar duplicados ---------------------------------------------
     # Más alto que el del cruce: aquí un falso duplicado cuesta más, porque
     # junta en un grupo a personas distintas del mismo archivo.
