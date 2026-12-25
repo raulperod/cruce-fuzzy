@@ -36,6 +36,9 @@
 # el código de backend\rust\cruce_xlsx es más nuevo que la más vieja, se llama a
 # construir_rust.ps1; si falla, no se hace el .zip (la Raspberry no compila nada).
 #
+# Dentro del .zip, y sólo ahí, se escribe backend\version-instalada.txt con la fecha y el
+# código del último cambio de git: es lo que «Estado del servidor» enseña como versión.
+#
 # frontend\dist SÍ va: es la interfaz ya construida, y es lo que permite
 # arrancar en una máquina sin npm (véase «Instalación sin conexión» en el README).
 # Va al final del .zip, con su index.html el último: al descomprimir con
@@ -160,10 +163,21 @@ if (-not (Test-RuedasAlDia)) {
     }
 }
 
+# La versión que se empaqueta. Sin git (una copia descomprimida) va la que ya trajera.
+$version = ''
+$archivoVersion = Join-Path $raiz 'backend\version-instalada.txt'
+if ((Test-Path -LiteralPath (Join-Path $raiz '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+    $version = "$(& git -C $raiz log -1 --format='%cs %h')".Trim()
+    if ($version -and (& git -C $raiz status --porcelain --untracked-files=no)) {
+        $version += ' con cambios'
+    }
+}
+
 Write-Host ''
 Write-Host "  Empaquetando $nombreProyecto..."
 
 $archivos = @(Get-ArchivosIncluidos $raiz)
+if ($version) { $archivos = @($archivos | Where-Object { $_ -ne $archivoVersion }) }
 
 # frontend\dist al final y su index.html el último (véase la cabecera).
 $prefijoDist = (Join-Path $raiz 'frontend\dist') + '\'
@@ -183,6 +197,12 @@ $zip = $null
 try {
     $flujo = [IO.File]::Open($rutaTemporal, [IO.FileMode]::CreateNew)
     $zip = New-Object IO.Compression.ZipArchive($flujo, [IO.Compression.ZipArchiveMode]::Create)
+    if ($version) {
+        $escritor = New-Object IO.StreamWriter(
+            $zip.CreateEntry("$nombreProyecto/backend/version-instalada.txt").Open())
+        $escritor.Write("$version`n")
+        $escritor.Dispose()
+    }
     foreach ($archivo in $archivos) {
         # Dentro del .zip todo cuelga de una carpeta con el nombre del
         # proyecto, y con barras normales, que es lo que marca el formato.

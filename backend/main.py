@@ -40,6 +40,7 @@ from rutas import (
     consolidacion,
     cruce,
     duplicados,
+    estado,
     general,
     limpieza,
     reglas,
@@ -603,6 +604,7 @@ for enrutador in (
     revision.router,
     usuarios.router,
     actividad.router,
+    estado.router,
 ):
     app.include_router(enrutador, prefix="/api", dependencies=[Depends(verificar_acceso)])
 

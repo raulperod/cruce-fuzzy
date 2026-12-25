@@ -211,6 +211,15 @@ class Ajustes(BaseSettings):
     # Permanente, a diferencia de directorio_temporal: aquí vive la base de
     # usuarios y nunca se barre. No se empaqueta (véase empaquetar.ps1).
     directorio_datos: Path = Path(__file__).resolve().parent / "datos"
+    # --- Estado del servidor -----------------------------------------------
+    # Cuándo avisa a quien administra: la parte libre del disco o de la memoria, los
+    # grados (a 80-85 la Raspberry baja su velocidad), y las horas de la última copia
+    # diaria (una al día, con margen para un equipo que se apaga de noche).
+    aviso_parte_libre: float = Field(default=0.10, ge=0, le=1)
+    aviso_temperatura: float = 80.0
+    aviso_horas_sin_copia: int = Field(default=36, ge=1)
+    aviso_minutos_en_cola: int = Field(default=30, ge=1)
+
     # Copias diarias de la base de usuarios que se conservan (herramientas.respaldo);
     # las más antiguas se borran al hacer una nueva.
     copias_base_usuarios: int = Field(default=7, ge=1)
@@ -267,6 +276,11 @@ class Ajustes(BaseSettings):
     @property
     def tamano_maximo_bytes(self) -> int:
         return self.tamano_maximo_mb * 1024 * 1024
+
+    @property
+    def directorio_respaldos(self) -> Path:
+        """Donde ``herramientas.respaldo`` deja las copias si no se le dice otra carpeta."""
+        return self.directorio_datos.parent / "respaldos"
 
 
 ajustes = Ajustes()

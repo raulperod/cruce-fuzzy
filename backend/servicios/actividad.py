@@ -800,6 +800,21 @@ class AlmacenActividad:
             fila = conexion.execute(f"SELECT count(*) FROM actividad{donde}", parametros).fetchone()
         return int(fila[0])
 
+    def fallas_desde(self, desde: datetime) -> list[tuple[str, str, int, datetime]]:
+        """Los trabajos que fallaron, por tarea y código del error: cuántos y el último.
+        Las que más se repiten, primero."""
+        with self._lectora() as conexion:
+            filas = conexion.execute(
+                "SELECT trabajo, coalesce(json_extract(detalle, '$.motivo'), ''), count(*), "
+                "max(fecha) FROM actividad WHERE tipo = 'TRABAJO_TERMINADO' "
+                "AND resultado = 'fallo' AND fecha >= ? GROUP BY 1, 2 ORDER BY 3 DESC, 4 DESC",
+                (_iso_ms(desde),),
+            ).fetchall()
+        return [
+            (str(trabajo), str(motivo), int(cuantas), datetime.fromisoformat(ultima))
+            for trabajo, motivo, cuantas, ultima in filas
+        ]
+
     # --- Comprobar ------------------------------------------------------------
 
     def _ruta(self) -> Path | None:

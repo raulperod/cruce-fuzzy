@@ -48,6 +48,9 @@ copias/
 # El registro de avance de los planes mientras se implementan (superpowers).
 .superpowers/
 
+# La versión, que empaquetar.ps1 escribe dentro del .zip.
+backend/version-instalada.txt
+
 # Copias generadas por empaquetar.bat
 respaldos/
 

@@ -146,8 +146,22 @@ class _Encargo:
     # La «vida» del planificador en la que entró: tras ``cerrar`` empieza otra, y lo
     # que termine después de la anterior ya no cuenta en los turnos de la nueva.
     generacion: int
+    # La clase de trabajo («cruzar»), para «Estado del servidor».
+    trabajo: str = ""
     # Una copia grande con openpyxl: nunca dos a la vez (spec §5.2).
     exclusiva: bool = False
+
+
+@dataclass(frozen=True)
+class TrabajoVisible:
+    """Lo que se puede decir de un trabajo a quien administra: ni archivos ni sesión."""
+
+    trabajo: str
+    dueno: str
+    en_cola: bool
+    # Cuándo empezó o, si espera, cuándo llegó.
+    desde: float
+    porcentaje: float
 
 
 class RegistroTareas:
@@ -268,6 +282,33 @@ class RegistroTareas:
                             self._en_marcha.pop(clave, None)
                     self._condicion.notify_all()
 
+    def trabajos(self) -> list[TrabajoVisible]:
+        """Los que están en marcha y los que esperan, por orden de llegada en cada grupo."""
+        with self._condicion:
+            en_marcha = sorted(self._ejecutando, key=lambda encargo: encargo.orden)
+            en_cola = sorted(
+                (encargo for cola in self._colas.values() for encargo in cola),
+                key=lambda encargo: encargo.orden,
+            )
+        return [
+            *(
+                TrabajoVisible(
+                    encargo.trabajo,
+                    encargo.dueno,
+                    False,
+                    encargo.tarea.iniciada or encargo.tarea.creada,
+                    encargo.tarea.porcentaje,
+                )
+                for encargo in en_marcha
+            ),
+            *(
+                TrabajoVisible(encargo.trabajo, encargo.dueno, True, encargo.tarea.creada, 0.0)
+                for encargo in en_cola
+                # Una cancelada sale de la cola al llegarle el turno: ya no espera nada.
+                if not encargo.tarea.cancelada
+            ),
+        ]
+
     def pesados_en_marcha(self) -> int:
         """Cuántos trabajos de la cola pesada se están ejecutando ahora (spec §5.2).
 
@@ -290,6 +331,7 @@ class RegistroTareas:
         peso: Peso = "pesado",
         cifra: int | None = None,
         exclusiva: bool = False,
+        trabajo: str = "",
     ) -> Tarea:
         """Encola ``funcion``, que recibe un informador de progreso, en las tareas de ``sesion``.
 
@@ -405,6 +447,7 @@ class RegistroTareas:
                         tarea=tarea,
                         ejecutar=envoltorio,
                         generacion=self._generacion,
+                        trabajo=trabajo,
                         exclusiva=exclusiva,
                     )
                 )

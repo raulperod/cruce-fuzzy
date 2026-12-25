@@ -435,6 +435,7 @@ def lanzar_trabajo(
             peso=peso,
             cifra=cifra,
             exclusiva=exclusiva,
+            trabajo=trabajo,
         )
     except ErrorAplicacion as error:
         # Sesión retirada o servidor cerrándose: la tarea no existe y nadie avisará de

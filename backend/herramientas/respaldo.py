@@ -288,7 +288,7 @@ def main(argv: list[str]) -> int:
     """Punto de entrada. Devuelve el código de salida (0 si todo fue bien)."""
     argumentos = _preparar_analizador().parse_args(argv)
     ruta_base = ajustes.directorio_datos / NOMBRE_BASE
-    carpeta: Path = argumentos.carpeta or ajustes.directorio_datos.parent / "respaldos"
+    carpeta: Path = argumentos.carpeta or ajustes.directorio_respaldos
     # abrir_base crearía una base vacía: copiar «nada» y podar las buenas sería un desastre.
     if not ruta_base.is_file():
         print(

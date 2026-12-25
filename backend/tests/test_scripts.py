@@ -2394,6 +2394,10 @@ def test_empaquetar_incluye_despliegue_sin_cambiar_bytes(tmp_path: Path) -> None
             entrada = f"{proyecto}/{ruta.relative_to(RAIZ).as_posix()}"
             assert entrada in entradas, f"Falta {entrada} en el .zip"
             assert archivo_zip.read(entrada) == ruta.read_bytes(), f"{entrada} cambió"
+        # La versión que enseña «Estado del servidor», con la forma que ella admite.
+        version = archivo_zip.read(f"{proyecto}/backend/version-instalada.txt").decode()
+        assert re.fullmatch(r"\d{4}-\d\d-\d\d [0-9a-f]{7,40}( con cambios)?\n", version)
+        assert not (RAIZ / "backend" / "version-instalada.txt").exists()
     # La interfaz construida sólo existe tras «npm run build»; sin ella, el orden
     # lo vigila la prueba del proyecto de mentira.
     if (RAIZ / "frontend" / "dist" / "index.html").is_file():
