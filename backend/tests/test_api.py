@@ -1170,14 +1170,22 @@ def test_los_registros_no_contienen_datos(
 
 
 def test_los_errores_no_filtran_rutas_del_servidor(cliente: TestClient, tmp_path: Path) -> None:
-    """Un .xlsx dañado hace que calamine devuelva la ruta interna completa.
+    """Un .xls dañado hace que calamine devuelva la ruta interna completa.
 
     Esa ruta contiene el identificador de la sesión, que es la credencial de
-    acceso: no puede salir en la respuesta.
+    acceso: no puede salir en la respuesta. (Un .xlsx dañado se rechaza antes de
+    llegar al lector, y tampoco puede llevarla.)
     """
-    roto = tmp_path / "roto.xlsx"
-    roto.write_bytes(b"PK\x03\x04" + b"basura sin estructura" * 20)
+    roto = tmp_path / "roto.xls"
+    roto.write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"basura sin estructura" * 20)
+    zip_roto = tmp_path / "roto.xlsx"
+    zip_roto.write_bytes(b"PK\x03\x04" + b"basura sin estructura" * 20)
     sesion = crear_sesion(cliente)
+
+    respuesta = subir(cliente, sesion, "a", zip_roto)
+    assert respuesta.status_code == 400
+    assert sesion not in respuesta.text
+    assert "cruce_fuzzy" not in respuesta.text
 
     respuesta = subir(cliente, sesion, "a", roto)
     assert respuesta.status_code == 400

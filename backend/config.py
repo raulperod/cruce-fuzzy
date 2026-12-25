@@ -68,6 +68,9 @@ class Ajustes(BaseSettings):
     # excepción que atrapar. 50 millones son unos 1,6 GB; un archivo real de 100 MB
     # no llega.
     max_area_hoja_excel: int = Field(default=50_000_000, ge=1)
+    # Textos distintos que un .xlsx dice tener (``uniqueCount``): el lector reserva sitio
+    # para todos al abrirlo, 24 bytes cada uno, y si no hay memoria tumba el proceso.
+    max_textos_libro_excel: int = Field(default=50_000_000, ge=1)
     bytes_muestra_deteccion: int = 256 * 1024
 
     # --- Parámetros por defecto del cruce ---------------------------------

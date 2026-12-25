@@ -23,6 +23,7 @@ from errores import (
     HojaInexistente,
 )
 from servicios import lectura_archivos as lectura
+from servicios.comprobacion_excel import verificar_expansion_razonable
 from tests.conftest import con_titulo, crear_xlsx, escribir_csv
 
 FILAS = [
@@ -261,15 +262,15 @@ def test_rechaza_un_xlsx_que_se_expande_demasiado(carpeta: Path) -> None:
         comprimido.writestr("relleno.bin", b"\0" * (2 * 1024 * 1024))
 
     # Cabe de sobra con el tope real, pero no con uno de 1 MB.
-    lectura.verificar_expansion_razonable(ruta, maximo=1_073_741_824)
+    verificar_expansion_razonable(ruta, maximo=1_073_741_824)
     with pytest.raises(ArchivoDemasiadoGrande) as error:
-        lectura.verificar_expansion_razonable(ruta, maximo=1024 * 1024)
+        verificar_expansion_razonable(ruta, maximo=1024 * 1024)
     assert "descomprimido" in error.value.mensaje
 
 
 def test_la_expansion_no_afecta_a_los_csv(carpeta: Path) -> None:
     ruta = escribir_csv(carpeta / "a.csv", FILAS)
-    lectura.verificar_expansion_razonable(ruta, maximo=1)  # no es un zip: no aplica
+    verificar_expansion_razonable(ruta, maximo=1)  # no es un zip: no aplica
 
 
 # --- Cabeceras repetidas: coste lineal ----------------------------------------
@@ -533,6 +534,14 @@ _ESQUINAS = {
     "r_detras": f'<worksheet {_NS_HOJA}><sheetData><row r="1"><c t="inlineStr" r="A1"><is>'
     '<t>A</t></is></c></row><row r="1048576"><c t="inlineStr" r="XFD1048576"><is><t>z</t>'
     "</is></c></row></sheetData></worksheet>",
+    # Celdas sin referencia: la fila la dice «<row r=…>» y la columna, la celda de antes.
+    "sin_referencia": f'<worksheet {_NS_HOJA}><sheetData><row r="1"><c r="A1"><v>1</v></c>'
+    '<c r="XFD1"><v>1</v></c></row><row r="1048576"><c><v>1</v></c></row></sheetData>'
+    "</worksheet>",
+    "comillas_simples": f"<worksheet {_NS_HOJA}><sheetData><row r='1'><c r='A1'><v>1</v></c>"
+    "</row><row r='1048576'><c r='XFD1048576'><v>1</v></c></row></sheetData></worksheet>",
+    "espacios": f'<worksheet {_NS_HOJA}><sheetData><row r="1"><c r="A1"><v>1</v></c></row>'
+    '<row r="1048576"><c\n r = "XFD1048576"><v>1</v></c></row></sheetData></worksheet>',
 }
 
 
@@ -544,19 +553,28 @@ def test_una_hoja_que_llega_demasiado_lejos_se_rechaza_sin_leerla(
     (calamine) y Rust abortaba el proceso entero, sin excepción: el servidor de todos.
     Se rechaza antes de leerlo. En un proceso aparte: si la comprobación fallara,
     caería ése y no la suite."""
+    salida = _leer_aparte(_libro_con_hoja(tmp_path / f"{caso}.xlsx", _ESQUINAS[caso]))
+    assert salida.startswith("HOJA_DEMASIADO_GRANDE"), salida
+    assert "fila 1 048 576 y la columna XFD" in salida
+    assert "Datos" in salida
+
+
+def _leer_aparte(ruta: Path) -> str:
+    """Lee el archivo en otro proceso, que es el que caería, y devuelve el código y el
+    mensaje del error de la aplicación, o «LEIDO»."""
     import os
     import subprocess
     import sys
 
-    ruta = _libro_con_hoja(tmp_path / f"{caso}.xlsx", _ESQUINAS[caso])
     programa = (
         "import sys; from pathlib import Path\n"
-        "from errores import HojaDemasiadoGrande\n"
+        "from errores import ErrorAplicacion\n"
         "from servicios.lectura_archivos import leer_archivo\n"
         "try:\n"
         "    leer_archivo(Path(sys.argv[1]))\n"
-        "except HojaDemasiadoGrande as error:\n"
-        "    print('RECHAZADA', error.mensaje)\n"
+        "    print('LEIDO')\n"
+        "except ErrorAplicacion as error:\n"
+        "    print(error.codigo, error.mensaje)\n"
     )
     resultado = subprocess.run(
         [sys.executable, "-c", programa, str(ruta)],
@@ -569,9 +587,169 @@ def test_una_hoja_que_llega_demasiado_lejos_se_rechaza_sin_leerla(
         check=False,
     )
     assert resultado.returncode == 0, resultado.stderr[-500:]
-    assert resultado.stdout.startswith("RECHAZADA"), resultado.stdout
-    assert "fila 1 048 576 y la columna XFD" in resultado.stdout
-    assert "Datos" in resultado.stdout
+    return resultado.stdout
+
+
+# --- Lo que un libro dice de sí mismo no se cree ------------------------------------
+
+_HOJA_1 = "xl/worksheets/sheet1.xml"
+_HOJA_NORMAL = (
+    f'<worksheet {_NS_HOJA}><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>A</t></is></c>'
+    '</row><row r="2"><c r="A2" t="inlineStr"><is><t>x</t></is></c></row></sheetData></worksheet>'
+)
+
+
+def _partes_del_libro(tmp_path: Path, hoja_xml: str) -> dict[str, bytes]:
+    import zipfile
+
+    with zipfile.ZipFile(_libro_con_hoja(tmp_path / "partes.xlsx", hoja_xml)) as paquete:
+        return {nombre: paquete.read(nombre) for nombre in paquete.namelist()}
+
+
+def _guardar_partes(ruta: Path, partes: list[tuple[str, bytes]]) -> Path:
+    import warnings
+    import zipfile
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # el nombre repetido es a propósito
+        with zipfile.ZipFile(ruta, "w", zipfile.ZIP_DEFLATED) as destino:
+            for nombre, datos in partes:
+                destino.writestr(nombre, datos)
+    return ruta
+
+
+def _estricto(partes: dict[str, bytes]) -> dict[str, bytes]:
+    """Como lo guarda Excel con «Libro de Excel Open XML estricto»: otros espacios de nombres."""
+    cambios = (
+        (
+            b"http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+            b"http://purl.oclc.org/ooxml/spreadsheetml/main",
+        ),
+        (
+            b"http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+            b"http://purl.oclc.org/ooxml/officeDocument/relationships",
+        ),
+    )
+    nuevas = {}
+    for nombre, datos in partes.items():
+        for antes, ahora in cambios:
+            datos = datos.replace(antes, ahora)
+        nuevas[nombre] = datos
+    return nuevas
+
+
+def _en_otra_carpeta(partes: dict[str, bytes]) -> dict[str, bytes]:
+    """El libro en «libro/», como permite el formato; sólo lo dicen las relaciones."""
+    return {
+        nombre.replace("xl/", "libro/"): datos.replace(b'"/xl/', b'"/libro/').replace(
+            b'"xl/', b'"libro/'
+        )
+        for nombre, datos in partes.items()
+    }
+
+
+def _otras_mayusculas(partes: dict[str, bytes]) -> dict[str, bytes]:
+    return {
+        nombre.replace("worksheets/sheet1", "Worksheets/Sheet1"): datos
+        for nombre, datos in partes.items()
+    }
+
+
+_DISPOSICIONES = {
+    "estricto": _estricto,
+    "otra_carpeta": _en_otra_carpeta,
+    "otras_mayusculas": _otras_mayusculas,
+}
+
+
+@pytest.mark.parametrize("caso", list(_DISPOSICIONES))
+def test_la_hoja_lejana_se_ve_este_donde_este(tmp_path: Path, caso: str) -> None:
+    """Si no se encontraba la hoja dentro del libro se dejaba pasar, y el lector, que sí
+    la encuentra, tumbaba el proceso."""
+    partes = _DISPOSICIONES[caso](_partes_del_libro(tmp_path, _ESQUINAS["habitual"]))
+    salida = _leer_aparte(_guardar_partes(tmp_path / "lejos.xlsx", list(partes.items())))
+    assert salida.startswith("HOJA_DEMASIADO_GRANDE"), salida
+
+
+@pytest.mark.parametrize("caso", list(_DISPOSICIONES))
+def test_esos_libros_con_datos_normales_se_leen(tmp_path: Path, caso: str) -> None:
+    partes = _DISPOSICIONES[caso](_partes_del_libro(tmp_path, _HOJA_NORMAL))
+    ruta = _guardar_partes(tmp_path / "normal.xlsx", list(partes.items()))
+    assert lectura.leer_archivo(ruta).datos["A"].to_list() == ["x"]
+
+
+def test_celdas_sin_referencia_y_con_prefijo_se_leen(tmp_path: Path) -> None:
+    sin_referencia = _HOJA_NORMAL.replace(' r="A1"', "").replace(' r="A2"', "")
+    ruta = _libro_con_hoja(tmp_path / "sin.xlsx", sin_referencia)
+    assert lectura.leer_archivo(ruta).datos["A"].to_list() == ["x"]
+
+
+def _textos(cuantos: str) -> bytes:
+    return f'<sst {_NS_HOJA} uniqueCount="{cuantos}"><si><t>A</t></si></sst>'.encode()
+
+
+def test_los_textos_declarados_no_reservan_memoria_sin_limite(tmp_path: Path) -> None:
+    """El lector reserva sitio para ``uniqueCount`` textos al abrir el libro, antes de
+    mirar ninguna hoja: 20 000 millones son 480 GB, en un archivo de unos KB."""
+    partes = _partes_del_libro(tmp_path, _HOJA_NORMAL)
+    partes["xl/sharedStrings.xml"] = _textos("20000000000")
+    salida = _leer_aparte(_guardar_partes(tmp_path / "textos.xlsx", list(partes.items())))
+    assert salida.startswith("ARCHIVO_DEMASIADO_GRANDE"), salida
+
+
+def test_un_recuento_de_textos_equivocado_pero_posible_se_lee(tmp_path: Path) -> None:
+    """Hay programas que escriben ahí el total de celdas: no es motivo para rechazarlo."""
+    partes = _partes_del_libro(tmp_path, _HOJA_NORMAL)
+    partes["xl/sharedStrings.xml"] = _textos("900000")
+    ruta = _guardar_partes(tmp_path / "textos.xlsx", list(partes.items()))
+    assert lectura.leer_archivo(ruta).datos["A"].to_list() == ["x"]
+
+
+def test_el_tamano_descomprimido_se_mide_no_se_cree(tmp_path: Path) -> None:
+    """El zip declara 100 bytes y trae 3 MB: el lector los descomprime todos, así que el
+    tope de lo expandido no servía con un tamaño falso (y su CRC, el de esos 100 bytes)."""
+    import struct
+    import zipfile
+    import zlib
+
+    datos = b"<sst>" + b" " * 3_000_000
+    ruta = _guardar_partes(tmp_path / "mentira.xlsx", [("xl/sharedStrings.xml", datos)])
+    contenido = bytearray(ruta.read_bytes())
+    central = contenido.index(b"PK\x01\x02")
+    struct.pack_into("<I", contenido, central + 16, zlib.crc32(datos[:100]))
+    struct.pack_into("<I", contenido, central + 24, 100)
+    ruta.write_bytes(contenido)
+    with zipfile.ZipFile(ruta) as paquete:  # Python se lo cree
+        assert len(paquete.read("xl/sharedStrings.xml")) == 100
+
+    with pytest.raises(ArchivoCorrupto, match="no se pudo comprobar"):
+        verificar_expansion_razonable(ruta, maximo=1_073_741_824)
+
+
+def test_lo_ambiguo_se_rechaza(tmp_path: Path) -> None:
+    """Lo que dos lectores pueden entender distinto: ante la duda no se lee."""
+    partes = _partes_del_libro(tmp_path, _HOJA_NORMAL)
+    normales = list(partes.items())
+    repetida = [*normales, (_HOJA_1.upper(), partes[_HOJA_1])]
+    dos_referencias = _HOJA_NORMAL.replace('r="A2"', 'r="A2" r="B2"')
+    relaciones = partes["xl/_rels/workbook.xml.rels"]
+    corte = relaciones.index(b"<Relationship ")
+    fin = relaciones.index(b">", corte) + 1
+    doble = relaciones[:fin] + relaciones[corte:fin] + relaciones[fin:]
+    casos = {
+        "parte_repetida": repetida,
+        "dos_referencias": list((partes | {_HOJA_1: dos_referencias.encode()}).items()),
+        "dos_referencias_con_blanco": [
+            (n, d.replace(b' r="B2"', b' r\x0c="B2"'))
+            for n, d in (partes | {_HOJA_1: dos_referencias.encode()}).items()
+        ],
+        "relacion_repetida": list((partes | {"xl/_rels/workbook.xml.rels": doble}).items()),
+        "sin_hoja": [(n, d) for n, d in normales if n != _HOJA_1],
+    }
+    for caso, contenido in casos.items():
+        ruta = _guardar_partes(tmp_path / f"{caso}.xlsx", contenido)
+        with pytest.raises(ArchivoCorrupto, match="no se pudo comprobar"):
+            lectura.leer_archivo(ruta)
 
 
 def test_el_area_de_la_hoja_sale_del_ajuste(

@@ -18,7 +18,6 @@ import codecs
 import csv
 import io
 import re
-import zipfile
 from collections import Counter
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -30,15 +29,14 @@ import polars as pl
 from config import ajustes
 from errores import (
     ArchivoCorrupto,
-    ArchivoDemasiadoGrande,
     ArchivoVacio,
     ColumnaInexistente,
     ConfiguracionInvalida,
     DemasiadasColumnas,
     FormatoNoSoportado,
-    HojaDemasiadoGrande,
     HojaInexistente,
 )
+from servicios.comprobacion_excel import comprobar_area, comprobar_libro
 
 FORMATO_CSV = "csv"
 FORMATO_EXCEL = "excel"
@@ -484,118 +482,6 @@ def leer_csv(
     )
 
 
-# Referencias de celda en el XML de una hoja. La forma que escriben Excel y openpyxl
-# («<c r="B12"») se busca por su principio literal, que es rápido; un trozo con otra
-# forma (un prefijo de espacio de nombres, «r» detrás de otro atributo, celdas sin
-# «r») se revisa con la búsqueda general, más lenta pero completa.
-_CELDA_HABITUAL = re.compile(rb'<c r="([A-Z]{1,3})([0-9]{1,8})"')
-_REFERENCIA = re.compile(rb'\br="([A-Za-z]{0,3})([0-9]{1,8})"')
-# La primera celda con contenido: una con sólo formato («<c r="A1" s="3"/>») no cuenta.
-_CELDA_CON_DATO = re.compile(rb'<c r="[A-Z]{1,3}([0-9]{1,8})"[^>]*>\s*<(?:v|is|f)\b')
-_TROZO_HOJA = 4 * 1024 * 1024
-_MAX_BYTES_ESTRUCTURA = 16 * 1024 * 1024
-
-
-def _columna(letras: bytes) -> int:
-    numero = 0
-    for letra in letras.upper():
-        numero = numero * 26 + letra - 64
-    return numero
-
-
-def _la_mayor(valores: list[bytes]) -> bytes:
-    """La mayor referencia (números o letras de columna) sin convertir cada una: primero
-    la más larga, y entre ésas la mayor."""
-    largo = max(map(len, valores))
-    return max(valor for valor in valores if len(valor) == largo)
-
-
-def _parte_de_la_hoja(paquete: zipfile.ZipFile, hoja: str) -> str | None:
-    """La parte del zip de la hoja ``hoja`` (como la buscan Excel y openpyxl)."""
-    from xml.etree import ElementTree
-
-    principal = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-    relaciones = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-    paquete_rel = "http://schemas.openxmlformats.org/package/2006/relationships"
-    for nombre in ("xl/workbook.xml", "xl/_rels/workbook.xml.rels"):
-        if paquete.getinfo(nombre).file_size > _MAX_BYTES_ESTRUCTURA:
-            return None
-    libro = ElementTree.fromstring(paquete.read("xl/workbook.xml"))
-    rels = ElementTree.fromstring(paquete.read("xl/_rels/workbook.xml.rels"))
-    destino_de = {
-        r.get("Id"): r.get("Target", "") for r in rels.iter(f"{{{paquete_rel}}}Relationship")
-    }
-    for elemento in libro.iter(f"{{{principal}}}sheet"):
-        if elemento.get("name") == hoja:
-            destino = destino_de.get(elemento.get(f"{{{relaciones}}}id"), "")
-            if not destino:
-                return None
-            return destino.lstrip("/") if destino.startswith("/") else f"xl/{destino}"
-    return None
-
-
-def _comprobar_area_xlsx(ruta: Path, hoja: str) -> int | None:
-    """Rechaza una hoja que llega demasiado lejos antes de dársela al lector.
-
-    calamine reserva la hoja entera, de la primera a la última fila y columna con algo,
-    unos 32 bytes por celda, y si no puede, Rust aborta el proceso: un .xlsx de unos KB
-    con una celda en XFD1048576 pedía 512 GB y tumbaba el servidor de todos (visto el
-    9-11-2026). Aquí se recorre el XML de la hoja en flujo, sin cargarlo, y se toma la
-    mayor fila y la mayor columna de las referencias. Lo que no es un zip de Excel, o no
-    se entiende, lo dirá después el lector.
-
-    Devuelve de paso la primera fila con algún dato, o ``None`` si no se sabe: así un libro
-    normal no hay que leerlo otra vez para saber que la cabecera está en la fila 1."""
-    primera: int | None = None
-    try:
-        with zipfile.ZipFile(ruta) as paquete:
-            parte = _parte_de_la_hoja(paquete, hoja)
-            if parte is None or parte not in paquete.namelist():
-                return None
-            fila_maxima = 0
-            letras_maximas = b""
-            cola = b""
-            with paquete.open(parte) as datos:
-                while True:
-                    trozo = datos.read(_TROZO_HOJA)
-                    if not trozo:
-                        break
-                    texto = cola + trozo
-                    corte = texto.rfind(b"<")
-                    if corte <= 0:
-                        corte = len(texto)
-                    bloque, cola = texto[:corte], texto[corte:]
-                    habitual = bloque.count(b"<c ") == bloque.count(b'<c r="') and (
-                        b":c " not in bloque
-                    )
-                    patron = _CELDA_HABITUAL if habitual else _REFERENCIA
-                    referencias = patron.findall(bloque)
-                    if not referencias:
-                        continue
-                    if primera is None and habitual:
-                        con_dato = _CELDA_CON_DATO.search(bloque)
-                        primera = int(con_dato[1]) if con_dato else None
-                    fila_maxima = max(fila_maxima, int(_la_mayor([f for _, f in referencias])))
-                    letras = _la_mayor(list({c.upper() for c, _ in referencias if c}) or [b"A"])
-                    if (len(letras), letras) > (len(letras_maximas), letras_maximas):
-                        letras_maximas = letras
-    except (OSError, KeyError, ValueError, zipfile.BadZipFile, SyntaxError):
-        return None
-    columnas = _columna(letras_maximas) if letras_maximas else 1
-    area = fila_maxima * columnas
-    if area > ajustes.max_area_hoja_excel:
-        raise HojaDemasiadoGrande(
-            f"La hoja «{hoja}» llega hasta la fila {fila_maxima:,} y la columna "
-            f"{letras_maximas.decode()} ({area:,} celdas contando las vacías de en medio), y "
-            f"se admiten como máximo {ajustes.max_area_hoja_excel:,}. Suele pasar cuando hay "
-            "algo escrito muy lejos de los datos (un espacio o un formato en la última fila o "
-            "columna de Excel): borre las filas y columnas sobrantes y vuelva a subirlo.".replace(
-                ",", " "
-            )
-        )
-    return primera
-
-
 def _comprobar_columnas(columnas: int) -> None:
     maximo = ajustes.max_columnas_archivo
     if columnas > maximo:
@@ -643,30 +529,8 @@ def _comprobar_cabecera_csv(texto_muestra: str, delimitador: str, entera: bool) 
 # ---------------------------------------------------------------------------
 
 
-def verificar_expansion_razonable(ruta: Path, maximo: int) -> None:
-    """Rechaza los .xlsx que se expandirían hasta agotar la memoria.
-
-    Un .xlsx es un zip, así que el límite de tamaño de subida no acota lo que
-    ocupa una vez descomprimido. El directorio central del zip declara los
-    tamaños reales, y leerlo no cuesta nada: no hay que descomprimir para
-    saberlo.
-    """
-    if not zipfile.is_zipfile(ruta):
-        return  # .xls antiguo: no es un zip
-    try:
-        with zipfile.ZipFile(ruta) as comprimido:
-            expandido = sum(entrada.file_size for entrada in comprimido.infolist())
-    except zipfile.BadZipFile as error:
-        raise ArchivoCorrupto("El archivo de Excel está dañado y no se pudo abrir.") from error
-    if expandido > maximo:
-        raise ArchivoDemasiadoGrande(
-            "El contenido del archivo, una vez descomprimido, supera "
-            f"{maximo // (1024 * 1024)} MB y no se puede procesar con seguridad."
-        )
-
-
 def _abrir_libro(ruta: Path) -> Any:
-    verificar_expansion_razonable(ruta, ajustes.max_bytes_descomprimido)
+    comprobar_libro(ruta)
     try:
         return fastexcel.read_excel(str(ruta))
     except Exception as error:
@@ -718,7 +582,7 @@ def leer_excel(
             detalle="hojas disponibles: " + ", ".join(hojas),
         )
     hoja_activa = hoja or hojas[0]
-    primera = _comprobar_area_xlsx(ruta, hoja_activa)
+    primera = comprobar_area(ruta, hojas, hoja_activa)
 
     def leer(fila: int) -> pl.DataFrame:
         # Con la muestra de 1 000 filas de fastexcel, un dato de otro tipo más abajo (un
