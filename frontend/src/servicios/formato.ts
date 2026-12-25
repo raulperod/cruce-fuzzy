@@ -20,7 +20,18 @@ export function porcentaje(valor: number): string {
 export function bytes(valor: number): string {
   if (valor < 1024) return `${valor} B`;
   if (valor < 1024 * 1024) return `${UN_DECIMAL.format(valor / 1024)} KB`;
-  return `${UN_DECIMAL.format(valor / (1024 * 1024))} MB`;
+  if (valor < 1024 ** 3) return `${UN_DECIMAL.format(valor / (1024 * 1024))} MB`;
+  return `${UN_DECIMAL.format(valor / 1024 ** 3)} GB`;
+}
+
+/** «45 s», «12 min», «3 h 5 min», «2 días 4 h»: sin más detalle del que importa. */
+export function tiempoLargo(segundos: number): string {
+  if (segundos < 60) return `${Math.floor(segundos)} s`;
+  const minutos = Math.floor(segundos / 60);
+  if (minutos < 60) return `${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 24) return `${horas} h ${minutos % 60} min`;
+  return `${plural(Math.floor(horas / 24), "día", "días")} ${horas % 24} h`;
 }
 
 export function duracion(segundos: number): string {

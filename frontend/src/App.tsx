@@ -38,6 +38,7 @@ import {
   apiComparacion,
   apiConsolidacion,
   apiDuplicados,
+  apiEstado,
   apiLimpieza,
   apiRevision,
   apiReglas,
@@ -69,6 +70,7 @@ import {
 } from "./servicios/persistencia";
 import { anunciarPestanas, escucharPestanas } from "./servicios/pestanas";
 import type { LimitesAcceso, Persona, YoRespuesta } from "./tipos/acceso";
+import type { FiltrosActividad } from "./tipos/actividad";
 
 type Modo =
   | "inicio"
@@ -109,6 +111,7 @@ const AsistenteRevisar = lazy(CARGAR_ASISTENTE.revisar);
 const AsistenteReglas = lazy(CARGAR_ASISTENTE.reglas);
 const PantallaUsuarios = lazy(() => import("./acceso/PantallaUsuarios"));
 const PantallaActividad = lazy(() => import("./acceso/PantallaActividad"));
+const PantallaEstado = lazy(() => import("./acceso/PantallaEstado"));
 
 /** Qué se guarda de la aplicación para retomarla tras recargar. */
 interface Guardado {
@@ -607,11 +610,12 @@ function useDesplazado(): boolean {
 }
 
 /** Lo que se ve en lugar de las tareas, desde el menú de la persona. */
-type PantallaCuenta = "usuarios" | "actividad" | "contrasena";
+type PantallaCuenta = "usuarios" | "actividad" | "estado" | "contrasena";
 
 const TITULOS_CUENTA: Record<PantallaCuenta, string> = {
   usuarios: "Usuarios",
   actividad: "Actividad",
+  estado: "Estado del servidor",
   contrasena: "Cambiar la contraseña",
 };
 
@@ -659,6 +663,22 @@ function Aplicacion({
   const [descargaAlSalir, setDescargaAlSalir] = useState<FaseDescarga | null>(null);
   const [errorSalida, setErrorSalida] = useState<string | null>(null);
   const [papelPerdido, setPapelPerdido] = useState(false);
+  const [avisosServidor, setAvisosServidor] = useState(0);
+  const [filtrosActividad, setFiltrosActividad] = useState<Partial<FiltrosActividad>>();
+  const administra = persona?.papel === "administrador";
+  // Al entrar y al abrir el menú. Si falla no se dice: nadie lo pidió, y la pantalla de
+  // estado sí lo dirá.
+  const mirarAvisos = useCallback(() => {
+    if (!administra) {
+      setAvisosServidor(0);
+      return;
+    }
+    apiEstado
+      .leer()
+      .then((estado) => setAvisosServidor(estado.avisos.length))
+      .catch(() => {});
+  }, [administra]);
+  useEffect(mirarAvisos, [mirarAvisos]);
   const [sesiones, setSesiones] = useState<Partial<Record<Tarea, string>>>({});
   // Mientras se comprueba si las sesiones guardadas siguen vivas no se pinta
   // ningún asistente: si se pintara, arrancaría vacío y pisaría lo guardado.
@@ -1011,7 +1031,13 @@ function Aplicacion({
               saliendo={saliendo && confirmandoSalida === null}
               onCambiarContrasena={() => abrirCuenta("contrasena")}
               onUsuarios={() => abrirCuenta("usuarios")}
-              onActividad={() => abrirCuenta("actividad")}
+              onActividad={() => {
+                setFiltrosActividad(undefined);
+                abrirCuenta("actividad");
+              }}
+              onEstado={() => abrirCuenta("estado")}
+              avisos={avisosServidor}
+              onAbrir={mirarAvisos}
               onSalir={pedirSalir}
             />
           )}
@@ -1065,13 +1091,31 @@ function Aplicacion({
         )}
         {persona && pantallaCuenta === "actividad" && persona.papel === "administrador" && (
           <PantallaActividad
+            // Desde el menú, sin los filtros con que se abrió desde el estado.
+            key={filtrosActividad ? "filtrada" : "entera"}
             persona={persona}
+            filtrosIniciales={filtrosActividad}
             onVolver={() => setPantallaCuenta(null)}
             onPapelPerdido={() => {
               setPantallaCuenta(null);
               setPapelPerdido(true);
               onRecomprobar?.();
             }}
+          />
+        )}
+        {persona && pantallaCuenta === "estado" && persona.papel === "administrador" && (
+          <PantallaEstado
+            onVolver={() => setPantallaCuenta(null)}
+            onPapelPerdido={() => {
+              setPantallaCuenta(null);
+              setPapelPerdido(true);
+              onRecomprobar?.();
+            }}
+            onVerActividad={(filtros) => {
+              setFiltrosActividad(filtros);
+              setPantallaCuenta("actividad");
+            }}
+            onEstado={(estado) => setAvisosServidor(estado.avisos.length)}
           />
         )}
         </CargaDiferida>

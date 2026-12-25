@@ -1,5 +1,6 @@
 /** Cliente de la API. Traduce el envoltorio de error del backend a mensajes. */
 
+import type { EstadoServidor } from "../tipos/estado";
 import type {
   CambioHoja,
   Decision,
@@ -959,6 +960,9 @@ function consultaActividad(filtros: FiltrosActividad, extra: Record<string, stri
   const texto = parametros.toString();
   return texto ? `?${texto}` : "";
 }
+
+/** Estado del servidor (sólo administradores; 404 con el control apagado). */
+export const apiEstado = { leer: () => peticion<EstadoServidor>("/estado") };
 
 export const apiActividad = {
   /** Del más nuevo al más viejo; `antesDe` es el `siguiente` de la página anterior. */

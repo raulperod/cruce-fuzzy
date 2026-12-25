@@ -1,6 +1,7 @@
-import { ChevronDown, History, KeyRound, Loader2, LogOut, UserRound, Users } from "lucide-react";
+import { Activity, ChevronDown, History, KeyRound, Loader2, LogOut, UserRound, Users } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
+import { plural } from "../servicios/formato";
 import type { Persona } from "../tipos/acceso";
 
 interface Props {
@@ -8,13 +9,19 @@ interface Props {
   onCambiarContrasena: () => void;
   onUsuarios: () => void;
   onActividad: () => void;
+  onEstado: () => void;
+  /** Cuántos avisos tiene el servidor (sólo administradores). */
+  avisos?: number;
+  /** Al desplegar el menú, para volver a mirarlos. */
+  onAbrir?: () => void;
   onSalir: () => void;
   /** Mientras se espera al servidor al salir: el botón no responde. */
   saliendo?: boolean;
 }
 
 /** El nombre de la persona en la cabecera, con su menú: «Cambiar la
- *  contraseña», «Usuarios» y «Actividad» (sólo administradores) y «Salir».
+ *  contraseña», «Usuarios», «Actividad» y «Estado del servidor» (sólo
+ *  administradores) y «Salir».
  *
  *  Menú de botón al estilo WAI-ARIA: se abre con clic, Enter o flecha abajo;
  *  las flechas recorren las opciones; Esc o un clic fuera lo cierran y el foco
@@ -24,6 +31,9 @@ export default function MenuUsuario({
   onCambiarContrasena,
   onUsuarios,
   onActividad,
+  onEstado,
+  avisos = 0,
+  onAbrir,
   onSalir,
   saliendo = false,
 }: Props) {
@@ -31,9 +41,15 @@ export default function MenuUsuario({
   const boton = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const id = useId();
+  const textoAvisos = `${plural(avisos, "aviso", "avisos")} del servidor`;
+  const alAbrir = useRef(onAbrir);
+  useEffect(() => {
+    alAbrir.current = onAbrir;
+  });
 
   useEffect(() => {
     if (!abierto) return;
+    alAbrir.current?.();
     menu.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
     const alPulsarFuera = (evento: PointerEvent) => {
       const objetivo = evento.target as Node;
@@ -74,7 +90,7 @@ export default function MenuUsuario({
         aria-expanded={abierto}
         aria-controls={abierto ? `${id}-menu` : undefined}
         aria-label={
-          saliendo ? `${persona.nombre}: saliendo…` : `${persona.nombre}: menú de su cuenta`
+          saliendo ? `${persona.nombre}: saliendo…` : `${persona.nombre}: menú de su cuenta${avisos ? `, ${textoAvisos}` : ""}`
         }
         aria-busy={saliendo || undefined}
         disabled={saliendo}
@@ -89,13 +105,21 @@ export default function MenuUsuario({
       >
         <span
           aria-hidden
-          className="flex size-6 shrink-0 items-center justify-center rounded-full bg-relleno text-tenue"
+          className="relative flex size-6 shrink-0 items-center justify-center rounded-full bg-relleno text-tenue"
         >
           {saliendo ? <Loader2 size={14} className="animate-spin" /> : <UserRound size={14} />}
+          {avisos > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-alerta ring-2 ring-superficie" />
+          )}
         </span>
         <span className="truncate max-sm:hidden">{persona.nombre}</span>
         <ChevronDown size={14} aria-hidden className="shrink-0 text-tenue" />
       </button>
+
+      {/* Llega un momento después de entrar: se anuncia sin mover el foco. */}
+      <span role="status" className="sr-only">
+        {avisos > 0 && textoAvisos}
+      </span>
 
       {abierto && (
         <div
@@ -137,6 +161,14 @@ export default function MenuUsuario({
               </Opcion>
               <Opcion icono={<History size={15} />} onClick={() => elegir(onActividad)}>
                 Actividad
+              </Opcion>
+              <Opcion icono={<Activity size={15} />} onClick={() => elegir(onEstado)}>
+                Estado del servidor
+                {avisos > 0 && (
+                  <span className="ml-2 inline-block rounded-full bg-alerta-suave px-1.5 text-xs font-semibold text-alerta">
+                    {plural(avisos, "aviso", "avisos")}
+                  </span>
+                )}
               </Opcion>
             </>
           )}

@@ -49,12 +49,13 @@ guardarse allí.
 19. [Repetir un trabajo](#repetir-un-trabajo)
 20. [Servidor con usuarios](#servidor-con-usuarios)
 21. [Registro de actividad](#registro-de-actividad)
-22. [Servidor en la Raspberry](#servidor-en-la-raspberry)
-23. [Acceso desde fuera (Cloudflare)](#acceso-desde-fuera-cloudflare)
-24. [Seguridad y tratamiento de los datos](#seguridad-y-tratamiento-de-los-datos)
-25. [Desarrollo](#desarrollo)
-26. [Guardar una copia del proyecto](#guardar-una-copia-del-proyecto)
-27. [Problemas frecuentes](#problemas-frecuentes)
+22. [Estado del servidor](#estado-del-servidor)
+23. [Servidor en la Raspberry](#servidor-en-la-raspberry)
+24. [Acceso desde fuera (Cloudflare)](#acceso-desde-fuera-cloudflare)
+25. [Seguridad y tratamiento de los datos](#seguridad-y-tratamiento-de-los-datos)
+26. [Desarrollo](#desarrollo)
+27. [Guardar una copia del proyecto](#guardar-una-copia-del-proyecto)
+28. [Problemas frecuentes](#problemas-frecuentes)
 
 ---
 
@@ -1915,6 +1916,36 @@ es lo normal que se restaurara.
 
 ---
 
+## Estado del servidor
+
+Con el [control de usuarios](#servidor-con-usuarios) activado, quien administra tiene en su menú **Estado del
+servidor**. Sólo informa: no cambia nada, y mirarlo no se apunta en el registro.
+
+* **Equipo:** disco libre, memoria disponible (la del equipo o la del tope del servicio, la que se acabe
+  antes), temperatura, tiempo encendido y versión instalada: la fecha y el código del último cambio que
+  llevaba el `.zip`.
+* **Copias de la base:** la última diaria, cuántas hay y cuánto ocupan.
+* **Trabajos:** de quién es cada uno, qué tarea y cuánto lleva o espera. Nunca nombres de archivo.
+* **Trabajos que fallaron** en los últimos 7 días, por tarea y motivo. «Ver en Actividad» abre el registro
+  con los trabajos terminados de esos días.
+
+Si algo necesita atención, su cuenta lleva un punto y el menú dice cuántos avisos hay. Se comprueba al entrar y
+al abrir el menú:
+
+| Aviso | Cuándo |
+|---|---|
+| Disco casi lleno, o poca memoria | menos del 10 % libre |
+| Procesador muy caliente | 80 °C o más |
+| Copia atrasada | más de 36 horas desde la última diaria, o ninguna |
+| Trabajos esperando | más de 30 minutos en la cola |
+| Faltan apuntes en el registro | se perdió alguno desde que arrancó la aplicación |
+
+La pantalla se actualiza cada 10 segundos y se detiene tras 10 minutos sin uso, para no mantener abierta una
+cuenta olvidada. En Windows no hay memoria, temperatura ni tiempo encendido: dice «No disponible en este equipo».
+Si el servidor se apaga, esta pantalla tampoco abre: no sustituye a una alerta externa.
+
+---
+
 ## Servidor en la Raspberry
 
 Para que la oficina entera use la aplicación desde el navegador, sin instalar
@@ -3334,13 +3365,13 @@ error: es la forma de enterarse al actualizar y no meses después.
 `npm run probar` construye la interfaz y la usa como una persona, con Playwright y el Edge
 que ya trae Windows (`frontend/pruebas/`). Necesita `backend\.venv`. Levanta dos servidores de
 verdad en los puertos 8123 y 8124, uno de ellos con usuarios, con carpetas que se tiran en
-`node_modules\.pruebas`: nunca toca `backend\datos`. Son 121 pruebas:
+`node_modules\.pruebas`: nunca toca `backend\datos`. Son 123 pruebas:
 
 | Carpeta | Qué comprueba |
 |---|---|
 | `pantallas/tareas.spec.ts` | Las nueve tareas, de cargar el archivo a leer lo que se descarga. Se recorren también a 375 px, el ancho de un celular: en cada paso, que nada se salga |
 | `pantallas/trabajo.spec.ts` | Recargar conserva el resultado; un ajuste lo descarta; una configuración guardada deja la tarea igual; terminar sin descargar avisa; un archivo dañado y una abreviatura a medias se dicen y dejan seguir |
-| `usuarios/entrada.spec.ts` | Entrar, contraseña equivocada, salir, y que Usuarios y Actividad sean sólo de quien administra |
+| `usuarios/entrada.spec.ts` | Entrar, contraseña equivocada, salir, y que Usuarios, Actividad y Estado del servidor sean sólo de quien administra; que el estado se actualice solo y se detenga sin uso |
 | `logica/estados.spec.ts` | Sin navegador: qué acciones descartan el resultado en cada tarea y cuáles no, y cuándo se puede seguir |
 
 Las de `pantallas` y `usuarios` fallan además si la página da un error interno, aunque no se vea. No
@@ -3361,7 +3392,7 @@ GitHub, así que allí esa prueba se omite. Los resultados son públicos.
 
 ### Qué está cubierto por las pruebas
 
-**2820 pruebas** a diciembre de 2026. La cifra cambia con cada prueba nueva; lo que
+**2851 pruebas** a diciembre de 2026. La cifra cambia con cada prueba nueva; lo que
 importa es el reparto, que dice qué comportamientos están fijados:
 
 | Archivo | | Qué cubre |
@@ -3421,6 +3452,8 @@ importa es el reparto, que dice qué comportamientos están fijados:
 | `test_herramienta_entorno.py` | 37 | La herramienta del entorno de la Raspberry: el dominio sin esquema, barra ni mayúsculas, y rechazado con puerto, espacios, una ruta, un guion delante o sin punto; añadir el host a `CRUCE_HOSTS_PERMITIDOS` (dos veces no lo repite; sin la línea, la crea), poner un ajuste sin tocar los comentarios (también si sólo estaba comentado) y rechazar una clave que no empieza por `CRUCE_`; y la ejecución real con `python -m herramientas.entorno`: escribe conservando el modo y los saltos de Unix, sin dejar temporales; un dominio inválido, un archivo que no existe o que no es UTF-8 salen con 1, en español, sin traza y sin tocar el archivo; los errores de uso, con 2; y la ayuda en español; los saltos de Windows (CRLF), que se conservan; una clave repetida, de la que cambia la última (la que aplica systemd); el dominio normalizado también por la propia función; y `sudo` sugerido sólo ante un permiso denegado; y `quitar-host` (al cambiar de nombre de fuera): deja la plantilla como estaba, normaliza, no cambia nada si no está, no quita la IP ni `localhost`, con CRLF, repetido y la clave repetida, una lista rota que no se toca, y por la línea de órdenes conservando el modo |
 | `test_actividad.py` | 42 | El motor del registro de actividad: la base nace en la versión de hoy (la 3) con su tabla e índices (y `EQUIPO_BLOQUEADO` entre los tipos), una v1 con usuarios y entradas se migra sin perder nada y una v2 al día no escribe al abrir; la cadena (64 ceros al principio, la huella de la forma canónica), las claves y los valores que admite cada `tipo` (ninguna ajena, nada anidado, las cifras sólo números, los códigos sólo códigos y no mensajes, `cambios` una cuenta en un trabajo y los campos de la cuenta en la administración, 4 KB), que cambiar, borrar o intercalar una fila se detecte citando el apunte, también borrar los últimos o vaciar la tabla (y restaurar una copia no lo parece), con el número del apunte donde se rompe (el primero que falta o, si no falta ninguno, el que no cuadra; también tras una purga y frente a una copia), 8 hilos × 50 apuntes sin bifurcar la cadena, la purga a los 730 días (íntegra, con su apunte `PURGA` y su punto de partida en `meta`, también purgándolo todo y borrando después), purgar y verificar mientras se apunta, consultar con filtros y páginas, la copia que es prefijo (y la reescrita que no, la más larga que la base con su aviso, la de antes del registro, una en WAL que se lee sin dejar archivos al lado, y la que no existe o está dañada con su error en español), la base ocupada (`ServidorOcupado` y apuntes perdidos; también al comparar con una copia si la retenida es la base viva, sin achacárselo a la copia), que `apuntar_en` fuera de una transacción se rechace y que con el control apagado el registro no se usa ni crea la base, y que cerrar la cola de apuntes al parar tenga un plazo y cuente como perdido lo que no llegó a escribirse |
 | `test_api_actividad_apuntes.py` | 133 | Lo que apuntan el acceso, la administración y la consola: `ENTRADA` con la IP (y sin apunte no se entra ni se pierde la entrada anterior: 503 y sin cookie), `SALIDA` (que con la base ocupada sale igual y cuenta el apunte perdido), `ENTRADA_FALLIDA` y `CUENTA_BLOQUEADA` con el usuario sólo si la cuenta existe —con el mismo número de consultas y de scrypt exista o no, también con la cuenta bloqueada—, sólo el intento que bloquea (50 más con la cuenta bloqueada no dejan filas), `CONTRASENA_CAMBIADA` (también sus intentos fallidos y el que bloquea), el alta, el cambio de nombre y papel con los campos y sin sus valores, la baja, la reactivación, restablecer y desbloquear, **que sin apunte no cambie nada** (ni el alta, ni la contraseña con las otras entradas, ni la baja con sus entradas, ni restablecer con la entrada abierta, ni el desbloqueo, ni en la consola), que las otras entradas al cambiar la contraseña y las de la baja se cierren en la misma transacción que el cambio (la baja borra además sus sesiones de trabajo aunque cerrar aparte fallara), que los apuntes de modificar se preparen antes de abrir la transacción, que lo que falla o no cambia nada no se apunte, los `CONSOLA_…` con autor «consola», que ninguna contraseña llegue a la tabla y que con el control apagado no se apunte nada; y lo que apuntan los archivos y los trabajos: `ARCHIVO_SUBIDO` en las tres vías de subida, `RESULTADO_DESCARGADO` (del cruce y de separar), `CONSOLIDAR_APLICAR` y `CONSOLIDAR_DESHACER` antes de escribir y con su resultado (también la falla, con su código), `TRABAJO_LANZADO` y `TRABAJO_TERMINADO` de cada trabajo (bien, cancelado y fallo con el código y no el mensaje; un fin sin apunte se cuenta como perdido), `SESION_BORRADA` (terminar, salir, baja; la de otra persona no) y `SESION_CADUCADA` del sistema (barrido y al pedirla); **que sin apunte no ocurra nada** (subida: el archivo no queda; descarga: no se entrega; consolidar: el base no cambia ni hay copia; trabajo: no se encola, por tres vías; terminar: la sesión sigue; subida a A, B o el base: la ranura, sus devueltos y la copia para deshacer siguen como estaban), que un trabajo de una sesión retirada se apunte cancelado, que un fin o una caducidad que no se pueden escribir por otra causa (cifras que fallan, apunte no válido, conexión cerrada) también cuenten como perdidos, que esos avisos (y las sesiones borradas al salir) no frenen la cola de tareas ni la respuesta y se escriban antes de parar el servidor, que aplicar cancelado a medias apunte lo que de verdad pasó, el trabajo de la pestaña en la subida (y el 422 de uno que no es suyo), los nombres que no caben como cifra aparte, que ninguna cabecera ni valor de celda llegue a la tabla y que con el control apagado los trabajos no apunten; y que el bloqueo con la base ocupada siga siendo un 403 con la cuenta bloqueada y el apunte perdido contado; y las seis descargas generadas (cruce, duplicados, unir, el informe de comparar, la de consolidar y la copia con reglas de «Poner reglas de captura»): `TRABAJO_LANZADO` y `TRABAJO_TERMINADO` con su trabajo, su formato y sus filas, y `RESULTADO_DESCARGADO` sólo al bajarla; sin apunte no se generan (503, sin tarea ni archivo), y la de otra persona no existe (404 al lanzarla, en el progreso y en el resultado); y que una subida apuntada que después no se pudo guardar apunte además su falla (`ARCHIVO_NO_GUARDADO`); y las reglas de captura: `TRABAJO_LANZADO` con sólo cuántas reglas y columnas y si hubo protección (0 o 1), nunca la contraseña, y sin apunte no se genera nada; y lo de la revisión de seguridad: una subida que ya no cabe en Unir apunta su fallo, el bloqueo de un equipo deja un `EQUIPO_BLOQUEADO` sin usuario y una sola vez, con el equipo bloqueado no se gasta scrypt (exista o no el nombre, mismas consultas), un fallo que bloquea nombre y equipo apunta los dos, cambiar la contraseña no cuenta para el equipo (204 aunque el equipo esté lleno por otros, sin `EQUIPO_BLOQUEADO`) y un fallo evaluado mientras otra petición bloquea el equipo se apunta (dos `ENTRADA_FALLIDA` y un `EQUIPO_BLOQUEADO`; el que se rechaza antes de evaluarse, nada); y `ENTRADA` con `confianza` (0 sin la casilla, 1 con ella), que sin apunte tampoco deja entrar con la casilla |
+| `test_estado_servidor.py` | 25 | Lo que mide «Estado del servidor» sobre un `/proc` de mentira, cada aviso justo por debajo y por encima de su límite, lo que no se puede leer, las copias diarias y los trabajos en marcha y en cola |
+| `test_api_estado.py` | 6 | Lo mismo por la API: sólo administradores, sin apuntarse, las fallas de la semana y que no salgan archivos, rutas ni sesiones |
 | `test_api_actividad.py` | 52 | La consulta del registro de extremo a extremo: sólo administradores (403 a los demás, 401 sin entrar, 404 con el control apagado y sin crear la base), el listado con el nombre actual de cada persona, filtros (persona, tipo, trabajo, fechas con «hasta» entero, vacíos como sin filtro) y páginas por `antes_de`, la validación (límite 1-500, tipo, trabajo o usuario desconocidos, fechas al revés, parámetros de más: 422 y sin apunte); el CSV con BOM, sus cabeceras en español y una fila por apunte, **el escape de fórmulas y de saltos de línea** en nombres de archivo y de persona, el tope (413 «afine los filtros», sin apunte) y `ACTIVIDAD_EXPORTADA` con los filtros, obligatorio (sin apunte, 503 y no se entrega); la integridad íntegra y con un apunte cambiado con un editor (con su número en `apunte`); la purga en el barrido, fuera del bucle de eventos y una vez al día, y `apuntes_perdidos` en la salud sólo con el control activo; fechas fuera de 2000-01-01 a 2999-12-31 (422, no un 500 por el calendario) |
 | `test_herramienta_actividad.py` | 33 | El comando de consola del registro: `verificar` (íntegro con copias `usuarios-*` y `antes-de-*` que cuadran, sin escribir en la base ni en las copias, una base manipulada con el apunte, una copia que no es prefijo con su nombre, una base más corta que una copia que sólo avisa y sale 0, una copia dañada, lo que no es copia, carpeta de copias ausente o indicada y que no existe), `exportar` (el CSV de la API con el escape de fórmulas, por días locales con `hasta` entero, sin apuntar nada, sin pisar un archivo, fechas mal puestas o al revés, el tope de filas), la base que falta, ilegible o anterior al registro con mensaje en español y sin traza, y la ejecución real con `python -m herramientas.actividad`: la ayuda y los errores de uso en español con código 2; la carpeta de copias que no se puede leer, la copia que lo normal es que se restaurara (dicha junto al PROBLEMA de las posteriores, y sólo si cuadra hasta justo antes, con el aviso de no apartar nada si nadie volvió a una copia), el código 3 sin base y las fechas fuera de lo admitido; y el plural según la cifra («1 apunte», «27 apuntes») |
 

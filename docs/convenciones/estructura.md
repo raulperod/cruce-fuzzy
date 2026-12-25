@@ -127,9 +127,10 @@ está apagado por defecto (`autenticacion_activada`):
 | Registro de actividad: apuntar, cadena, purga, consulta, verificar | `actividad.py` (`AlmacenActividad`, `CLAVES_DETALLE`, `ColaApuntes`, `PurgaDiaria`) | `rutas/actividad.py` (listado, CSV, integridad; sólo administradores) |
 | El CSV del registro | `actividad_csv.py` (aparte: necesita polars y el escape de fórmulas) | |
 | Apuntar desde una ruta | | `rutas/dependencias.py` (`Apuntador`, `ApuntadorActual`) |
+| Estado del servidor: qué se mide y cuándo avisa | `estado_servidor.py`; los trabajos, `RegistroTareas.trabajos` | `rutas/estado.py`; esquemas en `modelos/estado.py` |
 | Comprobar y exportar el registro desde la consola | | `herramientas/actividad.py` (`python -m herramientas.actividad`, sólo lee) |
 
-Los esquemas están en `modelos/acceso.py` y `modelos/actividad.py`. En la
+Los esquemas de lo demás están en `modelos/acceso.py` y `modelos/actividad.py`. En la
 interfaz, `acceso/` (el registro en `acceso/PantallaActividad.tsx`, con sus tipos
 y el texto de cada apunte en `tipos/actividad.ts`) y `servicios/pestanas.ts`; la
 puerta de acceso es el `App` de `App.tsx`, y la aplicación de siempre es

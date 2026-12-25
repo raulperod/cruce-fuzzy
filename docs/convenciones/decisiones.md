@@ -239,3 +239,9 @@ No se reabren sin datos nuevos que las contradigan.
 | Cruzar con varios datos: cada columna se usa una sola vez por archivo, contando la exacta | Repetida contaría doble sin que se note |
 | Cruzar con varios datos: un archivo nuevo o una configuración a la que le falta una columna dejan el selector vacío y no se puede seguir | Quitar el dato sin decirlo daría otro cruce que el que se ve en pantalla |
 | Cruzar con varios datos: las configuraciones siguen en la versión 1, con campos opcionales | Las guardadas antes valen igual. Coste: una versión anterior de la aplicación rechaza una con varios datos |
+| Estado del servidor: sólo informa y sólo a administradores (`rutas/estado.py`) | Lo eligió la persona usuaria (24-12-2026) frente a poder cancelar trabajos ajenos o lanzar una copia. Mirarlo no se apunta, como consultar Actividad |
+| Estado del servidor: sin biblioteca nueva, leyendo `/proc` y `/sys` | `psutil` habría que compilarlo o vigilar su rueda de ARM para cinco cifras. Coste: en Windows no hay memoria ni temperatura |
+| Estado del servidor: la memoria es la que se acabe antes, la del equipo o la del tope del servicio (`MemoryMax`) | Al llegar al tope el sistema cierra la aplicación aunque al equipo le sobre: mirando sólo el equipo, el aviso no saldría nunca |
+| Estado del servidor: las fallas de los trabajos no encienden el aviso | Casi todas son archivos dañados o mal elegidos; un aviso siempre encendido no se mira |
+| Estado del servidor: deja de actualizarse a los 10 minutos sin uso | Cada consulta renueva la entrada: una pantalla olvidada la mantendría abierta para siempre |
+| La versión instalada la escribe `empaquetar.ps1` dentro del `.zip` (`backend/version-instalada.txt`) | La Raspberry no tiene git y `version` siempre es 1.0.0. No se escribe en el proyecto, para no dejar un cambio pendiente |

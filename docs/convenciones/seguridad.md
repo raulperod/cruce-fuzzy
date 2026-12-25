@@ -132,6 +132,7 @@ Todo en `config.py`, con su variable `CRUCE_…` (README: «Configuración»):
 | `hilos_pesados`, `hilos_ligeros` | `2`, `1` | Hilos de las dos colas de tareas (`servicios/tareas.py`); mínimo 1. Sustituyen a `hilos_tareas`, que desapareció. No son del control de acceso |
 | `ligero_max_comparaciones` | `50 000 000` | Un cruce o una búsqueda de duplicados con menos comparaciones va a la cola ligera (`servicios/peso.py`) |
 | `max_parejas_por_tanda`, `max_celdas_tabla_dato`, `celdas_minimas_matriz` | `2 000 000`, `20 000 000`, `2 000` | Cruce por varios datos: parejas que se completan a la vez, celdas de las tablas de cada dato (los dos acotan la memoria), y desde cuántas parejas un grupo de la columna exacta se compara con su propia matriz. No cambian el resultado |
+| `aviso_parte_libre`, `aviso_temperatura`, `aviso_horas_sin_copia`, `aviso_minutos_en_cola` | `0,10`, `80`, `36`, `30` | Cuándo avisa «Estado del servidor» a quien administra |
 | `ligero_max_celdas_xlsx` | `500 000` | Una descarga `.xlsx` de datos con menos celdas, a la ligera |
 | `ligero_max_celdas_openpyxl` | `100 000` | Una copia con openpyxl con menos celdas, a la ligera. Los tres umbrales, mínimo 0 (0: nada es ligero) |
 | `celdas_exclusiva_openpyxl` | `1 000 000` | Una copia con openpyxl de **más** celdas es exclusiva: nunca dos a la vez (`es_exclusiva`). Mínimo 1 |

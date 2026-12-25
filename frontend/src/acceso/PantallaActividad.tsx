@@ -36,6 +36,8 @@ interface Props {
   /** Un 403 «sólo para administradores»: otra persona le quitó el papel. */
   onPapelPerdido: () => void;
   persona: Persona;
+  /** Con los que se abre, viniendo de «Estado del servidor». */
+  filtrosIniciales?: Partial<FiltrosActividad>;
 }
 
 // La hora de cada apunte llega en UTC y se muestra en la de este equipo.
@@ -74,9 +76,17 @@ const GRUPOS_TIPO: { grupo: GrupoActividad; tipos: TipoActividad[] }[] = (() => 
  *
  *  Arriba, si la cadena de apuntes sigue intacta: si alguien cambió la base
  *  fuera de la aplicación, se dice en rojo y qué hacer. */
-export default function PantallaActividad({ onVolver, onPapelPerdido, persona }: Props) {
+export default function PantallaActividad({
+  onVolver,
+  onPapelPerdido,
+  persona,
+  filtrosIniciales,
+}: Props) {
   const encabezado = useRef<HTMLHeadingElement>(null);
-  const [filtros, setFiltros] = useState<FiltrosActividad>(FILTROS_VACIOS);
+  const [filtros, setFiltros] = useState<FiltrosActividad>({
+    ...FILTROS_VACIOS,
+    ...filtrosIniciales,
+  });
   const [apuntes, setApuntes] = useState<ApunteActividad[] | null>(null);
   const [siguiente, setSiguiente] = useState<number | null>(null);
   const [zona, setZona] = useState<ZonaServidor | null>(null);
