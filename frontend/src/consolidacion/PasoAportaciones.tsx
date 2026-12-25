@@ -2,6 +2,8 @@ import { FileSpreadsheet, X } from "lucide-react";
 import { useState } from "react";
 
 import Alerta from "../componentes/Alerta";
+import BotonIcono from "../componentes/BotonIcono";
+import { CLASE_CAMPO_COMPACTO, CLASE_ETIQUETA } from "../componentes/Campo";
 import FilaNombres from "../componentes/FilaNombres";
 import ZonaCarga from "../componentes/ZonaCarga";
 import type { AccionConsolidar, EstadoConsolidar } from "../estado/consolidacion";
@@ -20,6 +22,7 @@ export default function PasoAportaciones({ estado, despachar, asegurarSesion }: 
 
   async function cargar(archivo: File) {
     setCargando((cuantos) => cuantos + 1);
+    despachar({ tipo: "fallaCarga", archivo: archivo.name, mensaje: null });
     try {
       // Antes de pedir la sesión: un archivo que no cabe no envía nada.
       comprobarTamano(archivo);
@@ -32,11 +35,10 @@ export default function PasoAportaciones({ estado, despachar, asegurarSesion }: 
       return info;
     } catch (error) {
       despachar({
-        tipo: "error",
-        valor:
-          error instanceof ErrorApi
-            ? `${archivo.name}: ${error.message}`
-            : `No se pudo cargar ${archivo.name}.`,
+        tipo: "fallaCarga",
+        archivo: archivo.name,
+        mensaje:
+          error instanceof ErrorApi ? error.message : "Vuelva a intentar subirlo.",
       });
     } finally {
       setCargando((cuantos) => cuantos - 1);
@@ -88,7 +90,7 @@ export default function PasoAportaciones({ estado, despachar, asegurarSesion }: 
       </Alerta>
 
       <ZonaCarga
-        etiqueta="archivo o archivos devueltos"
+        objeto="los archivos devueltos"
         cargando={cargando > 0}
         onArchivo={cargar}
         multiple
@@ -96,7 +98,7 @@ export default function PasoAportaciones({ estado, despachar, asegurarSesion }: 
       />
 
       {estado.aportaciones.length > 0 && (
-        <div className="rounded-(--radius-tarjeta) bg-superficie">
+        <div className="rounded-tarjeta bg-superficie">
           <header className="px-5 pt-4 pb-1">
             <h3 className="titular">
               {estado.aportaciones.length}{" "}
@@ -111,7 +113,7 @@ export default function PasoAportaciones({ estado, despachar, asegurarSesion }: 
                   key={archivo.ranura}
                   className="flex flex-wrap items-center gap-3 py-3"
                 >
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-acento-suave text-acento">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-control bg-acento-suave text-acento">
                     <FileSpreadsheet size={15} />
                   </span>
                   <div className="min-w-0 flex-1">
@@ -125,25 +127,23 @@ export default function PasoAportaciones({ estado, despachar, asegurarSesion }: 
                       {comunes > 0 && ` · ${comunes} columnas con el mismo nombre que la base`}
                     </p>
                     {archivo.avisos.map((aviso) => (
-                      <p key={aviso} className="mt-1 text-[0.8125rem] text-alerta">
+                      <p key={aviso} className="mt-1 text-nota text-alerta">
                         {aviso}
                       </p>
                     ))}
                   </div>
-                  <button
-                    type="button"
+                  <BotonIcono
+                    tono="peligro"
+                    etiqueta={`Quitar ${archivo.nombre_mostrado}`}
+                    icono={<X size={16} />}
                     onClick={() => quitar(archivo.ranura)}
-                    aria-label={`Quitar ${archivo.nombre_mostrado}`}
-                    className="pulsable rounded-full p-1.5 text-tenue hover:bg-fallo-suave hover:text-fallo"
-                  >
-                    <X size={16} />
-                  </button>
+                  />
                   <div className="flex w-full min-w-0 flex-col gap-2 pl-11">
                     {archivo.hojas.length > 1 && (
                       <label className="flex items-center gap-2 text-sm">
-                        <span className="text-tenue">Hoja</span>
+                        <span className={CLASE_ETIQUETA}>Hoja</span>
                         <select
-                          className="rounded-(--radius-control) border border-borde bg-elevada px-3 py-1.5 text-sm font-medium disabled:text-tenue"
+                          className={`${CLASE_CAMPO_COMPACTO} font-medium`}
                           value={archivo.hoja_activa ?? ""}
                           disabled={releyendo !== null}
                           onChange={(evento) =>
@@ -179,8 +179,9 @@ export default function PasoAportaciones({ estado, despachar, asegurarSesion }: 
 
       {estado.version > 0 && estado.aportaciones.length === 0 && (
         <Alerta tono="exito" titulo="Base actualizada">
-          Se aplicaron los cambios de la tanda anterior. Cargue los siguientes archivos
-          devueltos para continuar, o vaya al paso 4 para descargar la base.
+          Los cambios anteriores ya están en la base. Cargue los siguientes archivos
+          devueltos para continuar, o descárguela más abajo con «Descargar la base
+          actualizada».
         </Alerta>
       )}
     </div>

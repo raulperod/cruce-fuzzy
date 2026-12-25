@@ -135,6 +135,7 @@ test("cruzar por varias columnas, cada una con su importancia", async ({ page })
   await panel.getByRole("button", { name: "Cerrar" }).click();
   await expect(tabla.getByText("Cambiada a mano")).toBeVisible();
 
+  await page.getByText("Ver los nombres de las columnas").click();
   await expect(page.getByText("PARECIDO_PATERNO")).toBeVisible();
   const { contenido } = await descargar(page, "Descargar .xlsx");
   const hoja = Object.values(contenido.hojas)[0];
@@ -235,7 +236,7 @@ test("unir varios archivos", async ({ page }) => {
     ejemplo("partes_union/parte_3_archivo.xlsx"),
   );
   await seguir(page, "Continuar", "Columnas");
-  await seguir(page, "Unir", "Resultado");
+  await seguir(page, "Unir los archivos", "Resultado");
   const { contenido } = await descargar(page, "Descargar");
   const hoja = contenido.hojas.Seguimiento;
   expect(hoja).toHaveLength(16);
@@ -281,6 +282,7 @@ test("poner reglas de captura", async ({ page }) => {
   await cargar(page, ejemplo("seguimiento_base.xlsx"));
   await seguir(page, "Continuar", "Reglas");
   await page.getByLabel("Agregar reglas a otra columna").selectOption("ESTATUS");
+  await boton(page, "Agregar columna").click();
   await boton(page, "Agregar regla de valores").click();
   await page.getByLabel("Opciones permitidas (una por línea)").fill("Pendiente\nConcluido");
   await seguir(page, "Continuar", "Resultado");

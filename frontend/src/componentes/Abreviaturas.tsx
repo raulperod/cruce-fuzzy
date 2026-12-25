@@ -6,9 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../servicios/api";
 import type { ClaseDeAbreviaturas, Equivalencia, OpcionesNormalizacion } from "../tipos/api";
 import Boton from "./Boton";
+import BotonIcono from "./BotonIcono";
+import { CLASE_CAMPO } from "./Campo";
 import Interruptor from "./Interruptor";
 import Tarjeta from "./Tarjeta";
-import { CLASE_CAMPO } from "./reglas/campos";
 
 /** El mismo tope que en el servidor, que es quien decide. */
 const MAXIMO = 200;
@@ -78,7 +79,7 @@ export default function Abreviaturas({ normalizacion, onActivar, onEquivalencias
       {activas && (
         <div className="space-y-4 border-t border-borde pt-4">
           <details onToggle={(evento) => setAbierta(evento.currentTarget.open)}>
-            <summary className="cursor-pointer text-sm font-medium text-acento">
+            <summary className="cursor-pointer text-sm font-medium text-acento-oscuro">
               Ver la lista incluida
             </summary>
             {lista === "falla" ? (
@@ -128,7 +129,7 @@ export default function Abreviaturas({ normalizacion, onActivar, onEquivalencias
                       placeholder="SEP"
                       aria-label={`Abreviatura ${indice + 1}`}
                       onChange={(evento) => cambiar(indice, { abreviatura: evento.target.value })}
-                      className={CLASE_CAMPO}
+                      className={`${CLASE_CAMPO} w-full`}
                     />
                     <input
                       type="text"
@@ -137,19 +138,18 @@ export default function Abreviaturas({ normalizacion, onActivar, onEquivalencias
                       placeholder="Secretaría de Educación Pública"
                       aria-label={`Significado de la abreviatura ${indice + 1}`}
                       onChange={(evento) => cambiar(indice, { significado: evento.target.value })}
-                      className={CLASE_CAMPO}
+                      className={`${CLASE_CAMPO} w-full`}
                     />
-                    <Boton
+                    <BotonIcono
+                      etiqueta={`Quitar la abreviatura ${indice + 1}`}
                       tono="peligro"
-                      icono={<Trash2 size={14} />}
+                      icono={<Trash2 size={14} aria-hidden />}
                       onClick={() => {
                         onEquivalencias(propias.filter((_, i) => i !== indice));
                         // La fila desaparece con su botón: el foco no se queda en el aire.
                         anadir.current?.querySelector("button")?.focus();
                       }}
-                    >
-                      <span className="sr-only">Quitar la abreviatura {indice + 1}</span>
-                    </Boton>
+                    />
                   </li>
                 ))}
               </ul>

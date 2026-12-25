@@ -1,4 +1,4 @@
-import { Combine, Loader2 } from "lucide-react";
+import { Combine } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import Alerta from "../componentes/Alerta";
@@ -8,8 +8,10 @@ import Boton from "../componentes/Boton";
 import Etiqueta from "../componentes/Etiqueta";
 import Interruptor from "../componentes/Interruptor";
 import { AccionPrincipal } from "../componentes/Pantalla";
+import { CABECERA_TABLA, CELDA_TABLA, MARCO_TABLA, TABLA } from "../componentes/tabla";
 import Tarjeta from "../componentes/Tarjeta";
 import { useSondeo } from "../componentes/useSondeo";
+import { Cargando } from "../componentes/estados";
 import { type Accion, type EstadoUnir, enMarcha } from "../estado/unir";
 import { ErrorApi, apiUnion } from "../servicios/api";
 import { plural } from "../servicios/formato";
@@ -96,12 +98,7 @@ export default function PasoColumnasUnir({ estado, despachar }: Props) {
 
   const plan = estado.plan;
   if (!plan) {
-    return (
-      <p className="flex items-center gap-2 text-sm text-tenue">
-        <Loader2 size={15} className="animate-spin" />
-        Preparando el plan de columnas…
-      </p>
-    );
+    return <Cargando>Preparando el plan de columnas…</Cargando>;
   }
   const incompletas = plan.columnas.filter((c) => !c.en_todos).length;
 
@@ -115,33 +112,45 @@ export default function PasoColumnasUnir({ estado, despachar }: Props) {
             : `${plural(plan.columnas.length, "columna", "columnas")}, en todos los archivos.`
         }
       >
-        <div className="overflow-x-auto rounded-xl border border-borde">
-          <table className="w-full border-collapse text-left text-[0.8125rem]">
+        <div className={MARCO_TABLA}>
+          <table className={TABLA}>
             <thead>
               <tr>
-                <th scope="col" className="border-b border-borde bg-fondo/60 px-3 py-2 text-xs font-semibold text-tenue">
+                <th scope="col" className={CABECERA_TABLA}>
                   Columna
                 </th>
-                <th scope="col" className="border-b border-borde bg-fondo/60 px-3 py-2 text-xs font-semibold text-tenue">
+                <th scope="col" className={CABECERA_TABLA}>
                   Dónde está
                 </th>
               </tr>
             </thead>
             <tbody>
               {plan.columnas.map((columna) => (
-                <tr key={columna.nombre} className="border-b border-borde last:border-0">
-                  <td className="px-3 py-2 font-medium">{columna.nombre}</td>
-                  <td className="px-3 py-2">
+                <tr key={columna.nombre}>
+                  <td className={`${CELDA_TABLA} font-medium`}>{columna.nombre}</td>
+                  <td className={CELDA_TABLA}>
                     <span className="flex flex-wrap items-center gap-1.5">
                       {columna.en_todos ? (
                         <Etiqueta tono="exito">En todos</Etiqueta>
                       ) : (
-                        <Etiqueta tono="alerta">Falta en: {columna.faltan_en.join(", ")}</Etiqueta>
+                        <Etiqueta tono="alerta">
+                          Falta en {plural(columna.faltan_en.length, "archivo", "archivos")}
+                        </Etiqueta>
                       )}
                       {columna.convertida_a_texto && (
-                        <Etiqueta tono="neutro">Se unirá como texto: {columna.motivo}</Etiqueta>
+                        <Etiqueta tono="neutro">Se unirá como texto</Etiqueta>
                       )}
                     </span>
+                    {!columna.en_todos && (
+                      <span className="pie mt-1 block [overflow-wrap:anywhere]">
+                        Falta en: {columna.faltan_en.join(", ")}
+                      </span>
+                    )}
+                    {columna.convertida_a_texto && (
+                      <span className="pie mt-1 block [overflow-wrap:anywhere]">
+                        Porque {columna.motivo}.
+                      </span>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -157,7 +166,7 @@ export default function PasoColumnasUnir({ estado, despachar }: Props) {
         </Alerta>
       ))}
 
-      <div className="rounded-(--radius-tarjeta) bg-superficie px-5">
+      <div className="rounded-tarjeta bg-superficie px-5">
         <Interruptor
           etiqueta="Agregar la columna ARCHIVO con el nombre de cada archivo"
           ayuda="Así se sabe de qué parte viene cada fila."
@@ -174,7 +183,7 @@ export default function PasoColumnasUnir({ estado, despachar }: Props) {
 
       <AccionPrincipal>
         <Boton onClick={lanzar} cargando={lanzando} icono={<Combine size={15} />}>
-          Unir
+          Unir los archivos
         </Boton>
       </AccionPrincipal>
     </div>

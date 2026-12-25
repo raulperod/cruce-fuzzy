@@ -8,9 +8,10 @@ import type {
   ReglaDependencia,
 } from "../../tipos/reglas";
 import Boton from "../Boton";
+import Campo, { CLASE_CAMPO } from "../Campo";
 import ControlSegmentado from "../ControlSegmentado";
 import EditorPresentacion from "./EditorPresentacion";
-import { CLASE_CAMPO, Campo } from "./campos";
+
 
 const EFECTOS: { valor: EfectoDependencia; texto: string }[] = [
   { valor: "solo_si", texto: "Sólo se puede llenar si…" },
@@ -74,11 +75,17 @@ export default function EditorDependencia({
   }
 
   return (
-    <div className="space-y-3 rounded-lg bg-relleno/50 p-3">
-      <div className="flex items-center justify-between gap-3">
+    <div className="space-y-3 rounded-control bg-relleno/50 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h4 className="text-sm font-semibold">Dependencia {numero}: cuándo se puede llenar</h4>
-        <Boton tono="peligro" icono={<Trash2 size={14} />} onClick={onQuitar}>
-          Quitar dependencia {numero}
+        <Boton
+          tono="peligro"
+          tamano="compacto"
+          aria-label={`Quitar dependencia ${numero}`}
+          icono={<Trash2 size={14} />}
+          onClick={onQuitar}
+        >
+          Quitar
         </Boton>
       </div>
 
@@ -88,7 +95,7 @@ export default function EditorDependencia({
           onChange={(evento) =>
             onCambiar({ ...regla, efecto: evento.target.value as EfectoDependencia })
           }
-          className={CLASE_CAMPO}
+          className={`${CLASE_CAMPO} w-full`}
         >
           {EFECTOS.map((efecto) => (
             <option key={efecto.valor} value={efecto.valor}>
@@ -106,6 +113,7 @@ export default function EditorDependencia({
       {regla.condiciones.length > 1 && (
         <ControlSegmentado<CombinarCondiciones>
           etiqueta={`Cómo se combinan las condiciones de la dependencia ${numero}`}
+          rotulo="Condiciones"
           valor={regla.combinar}
           onCambio={(combinar) => onCambiar({ ...regla, combinar })}
           opciones={[
@@ -130,7 +138,7 @@ export default function EditorDependencia({
                   onChange={(evento) =>
                     cambiarCondicion(indice, { ...condicion, columna: evento.target.value })
                   }
-                  className={CLASE_CAMPO}
+                  className={`${CLASE_CAMPO} w-full`}
                 >
                   {/* Una columna que ya no está en la lista (de una configuración) se
                       conserva, para no cambiar la condición sin avisar. */}
@@ -150,7 +158,7 @@ export default function EditorDependencia({
                   onChange={(evento) =>
                     cambiarOperador(indice, evento.target.value as OperadorCondicion)
                   }
-                  className={CLASE_CAMPO}
+                  className={`${CLASE_CAMPO} w-full`}
                 >
                   {OPERADORES.map((operador) => (
                     <option key={operador.valor} value={operador.valor}>
@@ -168,7 +176,7 @@ export default function EditorDependencia({
                     onChange={(evento) =>
                       cambiarCondicion(indice, { ...condicion, valor: evento.target.value })
                     }
-                    className={CLASE_CAMPO}
+                    className={`${CLASE_CAMPO} w-full`}
                   />
                 </Campo>
               ) : (

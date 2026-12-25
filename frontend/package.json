@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "verificar": "tsc -b --noEmit && tsc -p pruebas",
-    "probar": "npm run build && playwright test"
+    "probar": "npm run build && playwright test",
+    "capturas": "npm run build && playwright test -c capturas.config.ts"
   },
   "dependencies": {
     "lucide-react": "^0.469.0",

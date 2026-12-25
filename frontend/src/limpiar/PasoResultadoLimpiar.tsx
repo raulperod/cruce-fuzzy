@@ -174,15 +174,17 @@ export default function PasoResultadoLimpiar({ estado, despachar }: Props) {
     <div className="flex flex-col gap-5">
       {resultado ? (
         <>
-          <Alerta tono="exito" titulo="El archivo limpio está listo">
-            {resultado.nombre_archivo} · {bytes(resultado.bytes)} ·{" "}
-            {plural(resultado.escritas, "celda cambiada", "celdas cambiadas")}
-          </Alerta>
+          <div className="desplegar">
+            <Alerta tono="exito" titulo="El archivo limpio está listo">
+              {resultado.nombre_archivo} · {bytes(resultado.bytes)} ·{" "}
+              {plural(resultado.escritas, "celda cambiada", "celdas cambiadas")}
+            </Alerta>
+          </div>
           {resultado.con_formula > 0 && (
             <Alerta tono="aviso">
               {resultado.con_formula === 1
-                ? "1 celda con fórmula no se cambió."
-                : `${numero(resultado.con_formula)} celdas con fórmula no se cambiaron.`}
+                ? "De las celdas previstas, 1 tiene una fórmula: se dejó como estaba, para no borrarla."
+                : `De las celdas previstas, ${numero(resultado.con_formula)} tienen fórmula: se dejaron como estaban, para no borrarlas.`}
             </Alerta>
           )}
           {resultado.no_coinciden > 0 && (
@@ -235,7 +237,7 @@ export default function PasoResultadoLimpiar({ estado, despachar }: Props) {
       )}
 
       {previa && (
-        <Tarjeta titulo="Qué se limpia">
+        <Tarjeta titulo={resultado ? "Lo previsto por columna" : "Qué se limpia"}>
           <ul className="flex flex-col divide-y divide-borde text-sm">
             {previa.columnas.map((columna) => {
               const elegida = opciones.get(columna.nombre);

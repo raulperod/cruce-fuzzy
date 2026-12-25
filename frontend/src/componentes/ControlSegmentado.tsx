@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import { numero } from "../servicios/formato";
+import { CLASE_CAMPO_COMPACTO, CLASE_ETIQUETA } from "./Campo";
 
 interface Opcion<T extends string> {
   valor: T;
@@ -19,6 +20,9 @@ interface Props<T extends string> {
   valor: T;
   onCambio: (valor: T) => void;
   etiqueta: string;
+  /** Texto visible encima en el celular, donde es un desplegable y sin él no se
+   *  sabe qué se elige. */
+  rotulo?: string;
   /** Todo el control queda quieto (p. ej. mientras se prepara una descarga que
    *  depende de lo elegido). */
   desactivado?: boolean;
@@ -36,9 +40,12 @@ export default function ControlSegmentado<T extends string>({
   valor,
   onCambio,
   etiqueta,
+  rotulo,
   desactivado = false,
 }: Props<T>) {
   const contenedor = useRef<HTMLDivElement>(null);
+  // Con las flechas la pastilla cambia sin deslizarse: se recorre deprisa.
+  const [porTeclado, setPorTeclado] = useState(false);
   const [pastilla, setPastilla] = useState<{ izquierda: number; ancho: number } | null>(null);
 
   useLayoutEffect(() => {
@@ -78,6 +85,7 @@ export default function ControlSegmentado<T extends string>({
     }
     if (destino === null) return;
     evento.preventDefault();
+    setPorTeclado(true);
     onCambio(opciones[destino].valor);
     contenedor.current
       ?.querySelector<HTMLButtonElement>(`[data-valor="${CSS.escape(opciones[destino].valor)}"]`)
@@ -88,13 +96,13 @@ export default function ControlSegmentado<T extends string>({
   // cambia a un desplegable (lo que haría iOS con un menú). Los de sólo icono,
   // como el del tema, caben siempre.
   const soloIconos = opciones.every((opcion) => opcion.icono);
-  const desplegable = soloIconos ? null : (
+  const lista = soloIconos ? null : (
     <select
       aria-label={etiqueta}
       value={valor}
       onChange={(evento) => onCambio(evento.target.value as T)}
       disabled={desactivado}
-      className="rounded-(--radius-control) border border-borde bg-elevada px-3 py-1.5 text-[0.8125rem] font-medium sm:hidden"
+      className={`${CLASE_CAMPO_COMPACTO} max-w-full font-medium sm:hidden`}
     >
       {opciones.map((opcion) => (
         <option key={opcion.valor} value={opcion.valor} disabled={opcion.desactivada}>
@@ -103,6 +111,16 @@ export default function ControlSegmentado<T extends string>({
         </option>
       ))}
     </select>
+  );
+  const desplegable = rotulo ? (
+    <span className="flex max-w-full flex-col gap-1.5 sm:hidden">
+      <span aria-hidden className={CLASE_ETIQUETA}>
+        {rotulo}
+      </span>
+      {lista}
+    </span>
+  ) : (
+    lista
   );
 
   return (
@@ -120,7 +138,9 @@ export default function ControlSegmentado<T extends string>({
       {pastilla && (
         <span
           aria-hidden
-          className="absolute top-0.5 bottom-0.5 left-0 rounded-[0.4375rem] bg-elevada shadow-[0_3px_8px_rgb(0_0_0/0.12),0_3px_1px_rgb(0_0_0/0.04)] transition-transform duration-500 ease-resorte motion-reduce:transition-none"
+          className={`absolute top-0.5 bottom-0.5 left-0 rounded-[0.4375rem] bg-pastilla shadow-pastilla ${
+            porTeclado ? "" : "transition-transform duration-300 ease-resorte motion-reduce:transition-none"
+          }`}
           style={{ width: pastilla.ancho, transform: `translateX(${pastilla.izquierda}px)` }}
         />
       )}
@@ -134,17 +154,20 @@ export default function ControlSegmentado<T extends string>({
             aria-checked={elegida}
             tabIndex={elegida ? 0 : -1}
             data-valor={opcion.valor}
-            onClick={() => onCambio(opcion.valor)}
+            onClick={() => {
+              setPorTeclado(false);
+              onCambio(opcion.valor);
+            }}
             disabled={opcion.desactivada || desactivado}
             aria-label={opcion.icono ? opcion.etiqueta : undefined}
             title={opcion.icono ? opcion.etiqueta : undefined}
-            className={`relative z-10 flex items-center justify-center gap-1.5 rounded-[0.4375rem] py-1 text-[0.8125rem] whitespace-nowrap transition-colors ${
-              opcion.icono ? "min-h-6 min-w-8 px-2" : "px-3"
+            className={`relative z-10 flex items-center justify-center gap-1.5 rounded-[0.4375rem] py-1 text-nota whitespace-nowrap transition-colors ${
+              opcion.icono ? "min-h-10 min-w-10 px-2 sm:min-h-6 sm:min-w-8" : "px-3"
             } ${elegida ? "font-semibold text-tinta" : "font-medium text-tenue hover:text-tinta"} disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:text-tenue`}
           >
             {opcion.icono ?? opcion.etiqueta}
             {opcion.cuenta !== undefined && (
-              <span className="cifra text-[0.6875rem] font-medium text-tenue">
+              <span className={`cifra text-mini font-medium ${elegida ? "text-tinta" : "text-tenue"}`}>
                 {numero(opcion.cuenta)}
               </span>
             )}

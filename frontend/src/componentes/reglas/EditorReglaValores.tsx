@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 
 import type { OperadorValor, ReglaValores, TipoValor } from "../../tipos/reglas";
 import Boton from "../Boton";
+import Campo, { CLASE_CAMPO } from "../Campo";
 import EditorPresentacion from "./EditorPresentacion";
-import { CLASE_CAMPO, Campo } from "./campos";
+
 
 const TIPOS: { valor: TipoValor; texto: string }[] = [
   { valor: "lista", texto: "Una de estas opciones (lista)" },
@@ -50,7 +51,7 @@ function CampoLimite({ tipo, etiqueta, valor, onCambio }: PropsLimite) {
         step={tipo === "entero" ? 1 : tipo === "decimal" ? "any" : undefined}
         value={valor}
         onChange={(evento) => onCambio(evento.target.value)}
-        className={CLASE_CAMPO}
+        className={`${CLASE_CAMPO} w-full`}
       />
     </Campo>
   );
@@ -104,11 +105,17 @@ export default function EditorReglaValores({ regla, onCambiar, onQuitar, mensaje
   }
 
   return (
-    <div className="space-y-3 rounded-lg bg-relleno/50 p-3">
-      <div className="flex items-center justify-between gap-3">
+    <div className="space-y-3 rounded-control bg-relleno/50 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h4 className="text-sm font-semibold">Regla de valores: qué se puede escribir</h4>
-        <Boton tono="peligro" icono={<Trash2 size={14} />} onClick={onQuitar}>
-          Quitar regla de valores
+        <Boton
+          tono="peligro"
+          tamano="compacto"
+          aria-label="Quitar regla de valores"
+          icono={<Trash2 size={14} />}
+          onClick={onQuitar}
+        >
+          Quitar
         </Boton>
       </div>
 
@@ -116,7 +123,7 @@ export default function EditorReglaValores({ regla, onCambiar, onQuitar, mensaje
         <select
           value={regla.tipo}
           onChange={(evento) => cambiarTipo(evento.target.value as TipoValor)}
-          className={CLASE_CAMPO}
+          className={`${CLASE_CAMPO} w-full`}
         >
           {TIPOS.map((tipo) => (
             <option key={tipo.valor} value={tipo.valor}>
@@ -135,7 +142,7 @@ export default function EditorReglaValores({ regla, onCambiar, onQuitar, mensaje
               setTextoLista(evento.target.value);
               onCambiar({ ...regla, valores: analizarLista(evento.target.value) });
             }}
-            className={CLASE_CAMPO}
+            className={`${CLASE_CAMPO} w-full`}
           />
         </Campo>
       ) : (
@@ -144,7 +151,7 @@ export default function EditorReglaValores({ regla, onCambiar, onQuitar, mensaje
             <select
               value={regla.operador ?? "mayor_o_igual"}
               onChange={(evento) => cambiarOperador(evento.target.value as OperadorValor)}
-              className={CLASE_CAMPO}
+              className={`${CLASE_CAMPO} w-full`}
             >
               {OPERADORES.map((operador) => (
                 <option key={operador.valor} value={operador.valor}>

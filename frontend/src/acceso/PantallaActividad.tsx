@@ -1,9 +1,13 @@
-import { ArrowLeft, Download, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Download, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import Alerta from "../componentes/Alerta";
 import Boton from "../componentes/Boton";
+import Campo, { CLASE_CAMPO } from "../componentes/Campo";
+import EncabezadoPantalla from "../componentes/EncabezadoPantalla";
+import { Cargando, Vacio } from "../componentes/estados";
 import Etiqueta from "../componentes/Etiqueta";
+import { CABECERA_TABLA, CELDA_TABLA, MARCO_TABLA, TABLA } from "../componentes/tabla";
 import Tarjeta from "../componentes/Tarjeta";
 import { ErrorApi, apiActividad, apiUsuarios } from "../servicios/api";
 import { bytes, numero, plural } from "../servicios/formato";
@@ -29,7 +33,6 @@ import {
   type TipoActividad,
   type ZonaServidor,
 } from "../tipos/actividad";
-import { CAJA_TEXTO, Campo } from "./MarcoAcceso";
 
 interface Props {
   onVolver: () => void;
@@ -217,21 +220,24 @@ export default function PantallaActividad({
 
   return (
     <div>
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h2 ref={encabezado} tabIndex={-1} className="titulo-grande revelar outline-none">
-            Actividad
-          </h2>
-          <p className="mt-1.5 max-w-2xl text-[0.9375rem] leading-relaxed text-tenue">
-            Quién entró, qué archivos subió y descargó y qué trabajos lanzó. Se guarda dos
-            años y nadie lo puede borrar ni cambiar desde la aplicación. Consultarlo no queda
-            apuntado; descargarlo, sí.
-          </p>
-        </div>
-        <Boton tono="secundario" onClick={onVolver} icono={<ArrowLeft size={15} />}>
-          Volver
-        </Boton>
-      </header>
+      <EncabezadoPantalla
+        titulo="Actividad"
+        descripcion="Quién entró, qué archivos subió y descargó y qué trabajos lanzó. Se guarda dos años y nadie lo puede borrar ni cambiar desde la aplicación. Consultarlo no queda apuntado; descargarlo, sí."
+        onVolver={onVolver}
+        referencia={encabezado}
+        acciones={
+          <Boton
+            tono="secundario"
+            onClick={() => {
+              if (!fechasAlReves) void consultar(filtros, null);
+              void comprobar();
+            }}
+            icono={<RefreshCw size={14} />}
+          >
+            Actualizar
+          </Boton>
+        }
+      />
 
       <EstadoIntegridad
         integridad={integridad}
@@ -262,27 +268,15 @@ export default function PantallaActividad({
               }, del más reciente al más antiguo. Horas de este equipo.`
         }
         accion={
-          <div className="flex flex-wrap gap-1.5">
-            <Boton
-              tono="sutil"
-              onClick={() => {
-                if (!fechasAlReves) void consultar(filtros, null);
-                void comprobar();
-              }}
-              icono={<RefreshCw size={14} />}
-            >
-              Actualizar
-            </Boton>
-            <Boton
-              tono="secundario"
-              cargando={descargando}
-              disabled={fechasAlReves}
-              onClick={() => void descargar()}
-              icono={<Download size={14} />}
-            >
-              Descargar CSV
-            </Boton>
-          </div>
+          <Boton
+            tono="secundario"
+            cargando={descargando}
+            disabled={fechasAlReves}
+            onClick={() => void descargar()}
+            icono={<Download size={14} />}
+          >
+            Descargar CSV
+          </Boton>
         }
       >
         {errorDescarga && (
@@ -300,20 +294,22 @@ export default function PantallaActividad({
           </div>
         )}
         {fechasAlReves ? (
-          <p className="pie">Corrija las fechas para ver los apuntes.</p>
+          <Vacio>Corrija las fechas para ver los apuntes.</Vacio>
         ) : apuntes === null ? (
-          <p className="pie" aria-busy="true">
-            {error ? "No se pudo cargar el registro." : "Cargando…"}
-          </p>
+          error ? (
+            <p className="pie">No se pudo cargar el registro.</p>
+          ) : (
+            <Cargando>Cargando…</Cargando>
+          )
         ) : apuntes.length === 0 ? (
-          <p className="pie">
+          <Vacio>
             {hayFiltros ? "No hay apuntes con estos filtros." : "Todavía no hay apuntes."}
-          </p>
+          </Vacio>
         ) : (
           <div
             aria-busy={cargando === "primera" || undefined}
             className={
-              cargando === "primera" ? "pointer-events-none opacity-45 transition-opacity" : ""
+              cargando === "primera" ? "recargando" : ""
             }
           >
             {cargando === "primera" && <p className="sr-only">Cargando…</p>}
@@ -401,7 +397,9 @@ function EstadoIntegridad({
         >
           {integridad.comprobados === 0
             ? "Todavía no hay apuntes."
-            : `Se comprobaron ${plural(integridad.comprobados, "apunte", "apuntes")}: ninguno se cambió, borró ni intercaló fuera de la aplicación.`}
+            : integridad.comprobados === 1
+              ? "Se comprobó 1 apunte: no se cambió, borró ni intercaló fuera de la aplicación."
+              : `Se comprobaron ${plural(integridad.comprobados, "apunte", "apuntes")}: ninguno se cambió, borró ni intercaló fuera de la aplicación.`}
         </Alerta>
         {integridad.aviso && (
           <Alerta tono="aviso" titulo="Conviene saberlo">
@@ -422,7 +420,7 @@ function EstadoIntegridad({
 
   return (
     <section aria-label="Estado del registro" className="mb-5">
-      <div className="flex items-start gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         <span aria-hidden className="mt-3 text-tenue max-sm:hidden">
           {integridad && !integridad.integra ? (
             <ShieldAlert size={18} className="text-fallo" />
@@ -430,7 +428,7 @@ function EstadoIntegridad({
             <ShieldCheck size={18} />
           )}
         </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex min-w-0 flex-1 basis-full flex-col gap-3 sm:basis-0">
           {sinRecomprobar && (
             <Alerta tono="aviso" titulo="No se pudo volver a comprobar el registro">
               {error} Lo de debajo es el resultado de la comprobación anterior, no de ahora.
@@ -442,7 +440,7 @@ function EstadoIntegridad({
           tono="sutil"
           cargando={comprobando}
           onClick={onComprobar}
-          className="mt-1 shrink-0"
+          className="mt-1 shrink-0 self-start"
         >
           Comprobar
         </Boton>
@@ -485,7 +483,7 @@ function Filtros({
             id={`${id}-persona`}
             value={filtros.usuario}
             onChange={(evento) => onCambiar("usuario", evento.target.value)}
-            className={CAJA_TEXTO}
+            className={`block w-full ${CLASE_CAMPO}`}
           >
             <option value="">Todas</option>
             {ordenadas.map(([usuario, nombre]) => (
@@ -503,14 +501,14 @@ function Filtros({
             </optgroup>
           </select>
         </Campo>
-        <Campo id={`${id}-tipo`} etiqueta="Qué">
+        <Campo id={`${id}-tipo`} etiqueta="Acción">
           <select
             id={`${id}-tipo`}
             value={filtros.tipo}
             onChange={(evento) => onCambiar("tipo", evento.target.value)}
-            className={CAJA_TEXTO}
+            className={`block w-full ${CLASE_CAMPO}`}
           >
-            <option value="">Todo</option>
+            <option value="">Todas</option>
             {GRUPOS_TIPO.map(({ grupo, tipos }) => (
               <optgroup key={grupo} label={grupo}>
                 {tipos.map((tipo) => (
@@ -522,14 +520,14 @@ function Filtros({
             ))}
           </select>
         </Campo>
-        <Campo id={`${id}-trabajo`} etiqueta="Trabajo">
+        <Campo id={`${id}-trabajo`} etiqueta="Tarea">
           <select
             id={`${id}-trabajo`}
             value={filtros.trabajo}
             onChange={(evento) => onCambiar("trabajo", evento.target.value)}
-            className={CAJA_TEXTO}
+            className={`block w-full ${CLASE_CAMPO}`}
           >
-            <option value="">Todos</option>
+            <option value="">Todas</option>
             {Object.entries(TRABAJOS_ACTIVIDAD).map(([trabajo, texto]) => (
               <option key={trabajo} value={trabajo}>
                 {texto}
@@ -546,7 +544,7 @@ function Filtros({
             aria-describedby={`${id}-zona`}
             aria-invalid={fechasAlReves || undefined}
             onChange={(evento) => onCambiar("desde", evento.target.value)}
-            className={CAJA_TEXTO}
+            className={`block w-full ${CLASE_CAMPO}`}
           />
         </Campo>
         <Campo id={`${id}-hasta`} etiqueta="Hasta el día (incluido)">
@@ -558,7 +556,7 @@ function Filtros({
             aria-describedby={`${id}-zona`}
             aria-invalid={fechasAlReves || undefined}
             onChange={(evento) => onCambiar("hasta", evento.target.value)}
-            className={CAJA_TEXTO}
+            className={`block w-full ${CLASE_CAMPO}`}
           />
         </Campo>
         <div className="flex items-end">
@@ -595,28 +593,29 @@ function TablaApuntes({
   return (
     // Como la de «Usuarios»: tabla de verdad para el lector de pantalla y, en el
     // celular, cada fila apilada como una ficha.
-    <table className="w-full border-collapse text-left text-sm max-md:block">
+    <div className={MARCO_TABLA}>
+    <table className={`${TABLA} max-md:block`}>
       <thead className="max-md:sr-only">
-        <tr className="pie border-b border-borde">
-          <th scope="col" className="py-2 pr-4 font-medium">
+        <tr>
+          <th scope="col" className={CABECERA_TABLA}>
             Fecha y hora
           </th>
-          <th scope="col" className="py-2 pr-4 font-medium">
+          <th scope="col" className={CABECERA_TABLA}>
             Persona
           </th>
-          <th scope="col" className="py-2 pr-4 font-medium">
+          <th scope="col" className={CABECERA_TABLA}>
             Equipo
           </th>
-          <th scope="col" className="py-2 pr-4 font-medium">
-            Qué
+          <th scope="col" className={CABECERA_TABLA}>
+            Acción
           </th>
-          <th scope="col" className="py-2 pr-4 font-medium">
-            Trabajo
+          <th scope="col" className={CABECERA_TABLA}>
+            Tarea
           </th>
-          <th scope="col" className="py-2 pr-4 font-medium">
+          <th scope="col" className={CABECERA_TABLA}>
             Archivos
           </th>
-          <th scope="col" className="py-2 font-medium">
+          <th scope="col" className={CABECERA_TABLA}>
             Resultado
           </th>
         </tr>
@@ -627,6 +626,7 @@ function TablaApuntes({
         ))}
       </tbody>
     </table>
+    </div>
   );
 }
 
@@ -642,8 +642,8 @@ function FilaApunte({
   const detalles = describir(apunte, personas);
   const resultado = RESULTADOS_ACTIVIDAD[apunte.resultado];
   return (
-    <tr className="border-b border-borde align-top last:border-b-0 max-md:block max-md:py-3">
-      <td className="py-2.5 pr-4 whitespace-nowrap tabular-nums max-md:block max-md:py-0">
+    <tr className="max-md:block max-md:border-t max-md:border-borde max-md:py-3 max-md:first:border-t-0">
+      <td className={`${CELDA_TABLA} whitespace-nowrap tabular-nums max-md:block max-md:border-0 max-md:py-0`}>
         <time dateTime={apunte.fecha}>
           <span className="block">{FECHA.format(momento)}</span>
           <span className="pie block">{HORA.format(momento)}</span>
@@ -652,26 +652,30 @@ function FilaApunte({
           <span className="sr-only">Apunte </span>#{apunte.id}
         </span>
       </td>
-      <td className="py-2.5 pr-4 max-md:block max-md:py-1">
+      <td className={`${CELDA_TABLA} max-md:block max-md:border-0 max-md:py-1`}>
         <EtiquetaMovil>Persona</EtiquetaMovil>
         <Autor usuario={apunte.usuario} nombre={apunte.nombre} />
       </td>
-      <td className="pie py-2.5 pr-4 font-mono max-md:block max-md:py-0">
+      <td className={`${CELDA_TABLA} pie font-mono max-md:block max-md:py-0 max-md:border-0`}>
         <span className="font-sans md:hidden">Equipo: </span>
         {apunte.ip || "—"}
       </td>
-      <td className="py-2.5 pr-4 max-md:block max-md:py-1">
-        <EtiquetaMovil>Qué</EtiquetaMovil>
+      <td className={`${CELDA_TABLA} max-md:block max-md:border-0 max-md:py-1`}>
+        <EtiquetaMovil>Acción</EtiquetaMovil>
         <span className="block">{textoTipo(apunte.tipo)}</span>
         {detalles.length > 0 && (
           <span className="pie block text-pretty">{detalles.join(" · ")}</span>
         )}
       </td>
-      <td className="py-2.5 pr-4 max-md:inline-block max-md:py-1 max-md:pr-3">
-        <span className="pie md:hidden">Trabajo: </span>
+      <td
+        className={`${CELDA_TABLA} max-md:border-0 max-md:py-1 ${
+          apunte.trabajo ? "max-md:inline-block" : "max-md:hidden"
+        }`}
+      >
+        <span className="pie md:hidden">Tarea: </span>
         {apunte.trabajo ? textoTrabajo(apunte.trabajo) : <span className="text-tenue">—</span>}
       </td>
-      <td className="py-2.5 pr-4 max-md:block max-md:py-1">
+      <td className={`${CELDA_TABLA} max-md:block max-md:py-1 max-md:border-0`}>
         {archivos.length === 0 ? (
           <span className="text-tenue max-md:hidden">—</span>
         ) : (
@@ -687,7 +691,7 @@ function FilaApunte({
           </>
         )}
       </td>
-      <td className="py-2.5 max-md:inline-block max-md:py-1">
+      <td className={`${CELDA_TABLA} max-md:inline-block max-md:py-1 max-md:border-0`}>
         <Etiqueta tono={resultado.tono}>{resultado.texto}</Etiqueta>
       </td>
     </tr>

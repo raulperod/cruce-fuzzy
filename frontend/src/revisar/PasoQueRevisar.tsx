@@ -1,14 +1,16 @@
-import { Loader2, Play, RotateCw } from "lucide-react";
+import { Play, RotateCw } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import Alerta from "../componentes/Alerta";
 import AvisoSinRespuesta from "../componentes/AvisoSinRespuesta";
 import BarraProgreso from "../componentes/BarraProgreso";
 import Boton from "../componentes/Boton";
+import Campo, { CLASE_CAMPO } from "../componentes/Campo";
 import { GuardarConfiguracion, MarcaColumna } from "../componentes/Configuracion";
 import Etiqueta from "../componentes/Etiqueta";
 import { AccionPrincipal } from "../componentes/Pantalla";
 import Tarjeta from "../componentes/Tarjeta";
+import { Cargando } from "../componentes/estados";
 import { useSondeo } from "../componentes/useSondeo";
 import {
   type Accion,
@@ -59,9 +61,6 @@ const COMPARADOS: { dato: DatoComparado; etiqueta: string; ayuda?: string }[] = 
   },
   { dato: "materno", etiqueta: "Segundo apellido" },
 ];
-
-const SELECTOR =
-  "w-full rounded-(--radius-control) border border-borde bg-elevada px-3 py-2 text-sm font-medium";
 
 export default function PasoQueRevisar({ estado, despachar, solicitud }: Props) {
   const [lanzando, setLanzando] = useState(false);
@@ -129,12 +128,7 @@ export default function PasoQueRevisar({ estado, despachar, solicitud }: Props) 
   }
 
   if (!estado.archivo || !estado.propuestas) {
-    return (
-      <p className="flex items-center gap-2 text-sm text-tenue">
-        <Loader2 size={15} className="animate-spin" />
-        Leyendo las columnas del archivo…
-      </p>
-    );
+    return <Cargando>Leyendo las columnas del archivo…</Cargando>;
   }
 
   if (corriendo) {
@@ -293,7 +287,7 @@ function FilaColumna({
           onChange={(evento) =>
             cambiar({ revision: (evento.target.value || null) as TipoRevision | null })
           }
-          className={SELECTOR}
+          className={`${CLASE_CAMPO} w-full`}
         >
           <option value="">Ninguna revisión</option>
           {REVISIONES.map((revision) => (
@@ -399,10 +393,7 @@ function Dia({
   onCambio: (valor: string | null) => void;
 }) {
   return (
-    <div>
-      <label htmlFor={id} className="pie block">
-        {etiqueta}
-      </label>
+    <Campo id={id} etiqueta={etiqueta}>
       <input
         id={id}
         type="date"
@@ -410,9 +401,9 @@ function Dia({
         aria-invalid={alReves || undefined}
         aria-describedby={alReves ? describe : undefined}
         onChange={(evento) => onCambio(evento.target.value || null)}
-        className="mt-1 rounded-(--radius-control) border border-borde bg-elevada px-3 py-1.5 text-sm"
+        className={CLASE_CAMPO}
       />
-    </div>
+    </Campo>
   );
 }
 
@@ -491,32 +482,26 @@ function SelectorComparado({
   const usadas = new Set(Object.values(estado.comparacion));
   return (
     <div className="min-w-0">
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium">
-        {etiqueta}
-      </label>
-      <select
-        id={id}
-        value={valor ?? ""}
-        aria-describedby={ayuda ? `${id}-ayuda` : undefined}
-        onChange={(evento) =>
-          despachar({ tipo: "comparar", dato, valor: evento.target.value || null })
-        }
-        className={SELECTOR}
-      >
-        <option value="">{ninguna}</option>
-        {estado.columnas
-          .filter(({ nombre }) => nombre === valor || !usadas.has(nombre))
-          .map(({ nombre }) => (
-            <option key={nombre} value={nombre}>
-              {nombre}
-            </option>
-          ))}
-      </select>
-      {ayuda && (
-        <p id={`${id}-ayuda`} className="pie mt-1">
-          {ayuda}
-        </p>
-      )}
+      <Campo id={id} etiqueta={etiqueta} ayuda={ayuda}>
+        <select
+          id={id}
+          value={valor ?? ""}
+          aria-describedby={ayuda ? `${id}-ayuda` : undefined}
+          onChange={(evento) =>
+            despachar({ tipo: "comparar", dato, valor: evento.target.value || null })
+          }
+          className={`${CLASE_CAMPO} w-full`}
+        >
+          <option value="">{ninguna}</option>
+          {estado.columnas
+            .filter(({ nombre }) => nombre === valor || !usadas.has(nombre))
+            .map(({ nombre }) => (
+              <option key={nombre} value={nombre}>
+                {nombre}
+              </option>
+            ))}
+        </select>
+      </Campo>
       <MarcaColumna
         columna={buscarCampo(estado.configuracion, `comparacion.${dato}`)}
         enUso={estado.configuracion}

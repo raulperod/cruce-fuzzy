@@ -1,6 +1,7 @@
 import { Activity, ChevronDown, History, KeyRound, Loader2, LogOut, UserRound, Users } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
+import Etiqueta from "../componentes/Etiqueta";
 import { plural } from "../servicios/formato";
 import type { Persona } from "../tipos/acceso";
 
@@ -24,7 +25,7 @@ interface Props {
  *  administradores) y «Salir».
  *
  *  Menú de botón al estilo WAI-ARIA: se abre con clic, Enter o flecha abajo;
- *  las flechas recorren las opciones; Esc o un clic fuera lo cierran y el foco
+ *  las flechas recorren las opciones (Inicio y Fin van a la primera y la última); Esc o un clic fuera lo cierran y el foco
  *  vuelve al botón. */
 export default function MenuUsuario({
   persona,
@@ -38,6 +39,7 @@ export default function MenuUsuario({
   saliendo = false,
 }: Props) {
   const [abierto, setAbierto] = useState(false);
+  const [porTeclado, setPorTeclado] = useState(false);
   const boton = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -81,6 +83,12 @@ export default function MenuUsuario({
     opciones[siguiente].focus();
   }
 
+  function enfocarExtremo(cual: "primera" | "ultima") {
+    const opciones = menu.current?.querySelectorAll<HTMLElement>("[role=menuitem]");
+    if (!opciones?.length) return;
+    opciones[cual === "primera" ? 0 : opciones.length - 1].focus();
+  }
+
   return (
     <div className="relative shrink-0">
       <button
@@ -94,14 +102,18 @@ export default function MenuUsuario({
         }
         aria-busy={saliendo || undefined}
         disabled={saliendo}
-        onClick={() => setAbierto((antes) => !antes)}
+        onClick={(evento) => {
+          setPorTeclado(evento.detail === 0); // Enter o la barra: sin ratón de por medio
+          setAbierto((antes) => !antes);
+        }}
         onKeyDown={(evento) => {
           if (evento.key === "ArrowDown") {
             evento.preventDefault();
+            setPorTeclado(true);
             setAbierto(true);
           }
         }}
-        className="pulsable flex min-h-11 max-w-[14rem] items-center gap-1.5 rounded-(--radius-control) px-2 text-sm font-medium text-tinta hover:bg-relleno sm:min-h-9 sm:px-2.5"
+        className="pulsable flex min-h-11 max-w-[14rem] items-center gap-1.5 rounded-control px-2 text-sm font-medium text-tinta hover:bg-relleno sm:min-h-9 sm:px-2.5"
       >
         <span
           aria-hidden
@@ -137,11 +149,15 @@ export default function MenuUsuario({
             } else if (evento.key === "ArrowUp") {
               evento.preventDefault();
               moverFoco(-1);
+            } else if (evento.key === "Home" || evento.key === "End") {
+              evento.preventDefault();
+              enfocarExtremo(evento.key === "Home" ? "primera" : "ultima");
             } else if (evento.key === "Tab") {
               cerrar(false);
             }
           }}
-          className="desplegar absolute top-full right-0 z-40 mt-1.5 w-64 rounded-xl bg-elevada p-1.5 text-tinta shadow-[0_0_0_0.5px_rgb(0_0_0/0.1),0_12px_36px_rgb(0_0_0/0.18)]"
+          data-teclado={porTeclado ? "si" : undefined}
+          className="menu-emergente absolute top-full right-0 z-40 mt-1.5 w-64 rounded-panel bg-elevada p-1.5 text-tinta shadow-menu"
         >
           <div className="px-2.5 pt-1.5 pb-2">
             <p className="truncate text-sm font-semibold">{persona.nombre}</p>
@@ -165,8 +181,8 @@ export default function MenuUsuario({
               <Opcion icono={<Activity size={15} />} onClick={() => elegir(onEstado)}>
                 Estado del servidor
                 {avisos > 0 && (
-                  <span className="ml-2 inline-block rounded-full bg-alerta-suave px-1.5 text-xs font-semibold text-alerta">
-                    {plural(avisos, "aviso", "avisos")}
+                  <span className="ml-2">
+                    <Etiqueta tono="alerta">{plural(avisos, "aviso", "avisos")}</Etiqueta>
                   </span>
                 )}
               </Opcion>
@@ -206,7 +222,7 @@ function Opcion({
       tabIndex={-1}
       onClick={onClick}
       aria-describedby={explicacion ? id : undefined}
-      className="flex min-h-11 w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-relleno focus-visible:bg-relleno sm:min-h-9"
+      className="flex min-h-11 w-full items-start gap-2.5 rounded-control px-2.5 py-2 text-left text-sm hover:bg-relleno focus-visible:bg-relleno sm:min-h-9"
     >
       <span aria-hidden className="mt-0.5 text-tenue">
         {icono}

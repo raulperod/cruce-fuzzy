@@ -1,4 +1,4 @@
-import { AlertTriangle, ChevronDown, ChevronRight, Folder, Split, X } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, Folder, Plus, Split, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { CAMPO_COLUMNAS_REGLAS, reglasDeConfiguracion } from "../estado/reglas";
@@ -12,13 +12,14 @@ import Alerta from "./Alerta";
 import AvisoSinRespuesta from "./AvisoSinRespuesta";
 import BarraProgreso from "./BarraProgreso";
 import Boton from "./Boton";
+import BotonIcono from "./BotonIcono";
+import Campo, { CLASE_CAMPO, CLASE_ETIQUETA } from "./Campo";
 import { AccionPrincipal } from "./Pantalla";
 import { buscarCampo, claveCampo, hoy, porConfirmar, propuesta } from "../servicios/configuracion";
 import type { ConfiguracionEnUso } from "../tipos/configuracion";
 import { GuardarConfiguracion, MarcaColumna } from "./Configuracion";
 import EditorReglas from "./EditorReglas";
 import Interruptor from "./Interruptor";
-import { CLASE_CAMPO, Campo } from "./reglas/campos";
 import { useAvisarEnMarcha, useSondeo } from "./useSondeo";
 
 // Espejo de MAX_GRUPOS_SEPARAR del servidor: por encima, se rechaza.
@@ -316,21 +317,24 @@ export default function SepararPorColumnas({
   const enEdicion = separando || bloqueado;
   const seccionReglas = (
     <div className="mt-4">
-      <button
-        type="button"
+      <Boton
+        tono="sutil"
+        tamano="compacto"
         onClick={() => setSeccionAbierta((abierta) => !abierta)}
         aria-expanded={seccionAbierta}
         aria-controls="separar-reglas"
-        className="pulsable -ml-2 inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[0.8125rem] font-medium text-acento hover:bg-relleno"
+        className="-ml-2"
+        icono={
+          seccionAbierta ? (
+            <ChevronDown size={14} aria-hidden />
+          ) : (
+            <ChevronRight size={14} aria-hidden />
+          )
+        }
       >
-        {seccionAbierta ? (
-          <ChevronDown size={14} aria-hidden />
-        ) : (
-          <ChevronRight size={14} aria-hidden />
-        )}
         Reglas para cada archivo (opcional)
         {hayReglas && !seccionAbierta ? " · con reglas" : ""}
-      </button>
+      </Boton>
       {seccionAbierta && (
         <div id="separar-reglas" className="desplegar mt-2 flex flex-col gap-4">
           <p className="pie">
@@ -356,19 +360,22 @@ export default function SepararPorColumnas({
               </ul>
             </Alerta>
           )}
-          <EditorReglas
-            columnas={columnas.map((c) => c.nombre)}
-            reglas={reglas}
-            columnasCaptura={columnasCaptura}
-            onCambiar={(nuevasReglas, nuevasCaptura) => {
-              setReglas(nuevasReglas);
-              setColumnasCaptura(nuevasCaptura);
-              setResultado(null);
-              setErrorReglas(undefined);
-            }}
-            error={errorReglas}
-            desactivado={enEdicion}
-          />
+          {/* Sobre gris, para que cada tarjeta de regla se distinga de la que las contiene. */}
+          <div className="rounded-panel bg-fondo p-3">
+            <EditorReglas
+              columnas={columnas.map((c) => c.nombre)}
+              reglas={reglas}
+              columnasCaptura={columnasCaptura}
+              onCambiar={(nuevasReglas, nuevasCaptura) => {
+                setReglas(nuevasReglas);
+                setColumnasCaptura(nuevasCaptura);
+                setResultado(null);
+                setErrorReglas(undefined);
+              }}
+              error={errorReglas}
+              desactivado={enEdicion}
+            />
+          </div>
           {!hayReglas && columnasCaptura.length > 0 && (
             <p className="pie">
               Agregue al menos una regla para proteger o marcar columnas de captura: sin reglas, el
@@ -421,9 +428,10 @@ export default function SepararPorColumnas({
                   )}
                 </div>
               )}
-              <div className="mt-2">
-                <Alerta tono="aviso">La protección evita errores, no guarda secretos.</Alerta>
-              </div>
+              <p className="pie mt-2">
+                La contraseña sólo evita cambios por descuido; los datos se pueden leer. Anótela:
+                aquí no se guarda.
+              </p>
             </div>
           )}
         </div>
@@ -434,10 +442,7 @@ export default function SepararPorColumnas({
   return (
     <>
       <div className="flex flex-wrap items-end gap-3">
-        <label className="block">
-          <span className="flex min-h-5 items-center text-[0.8125rem] font-medium text-tenue">
-            {mostrarColumna2 ? "Columna (carpetas)" : "Columna"}
-          </span>
+        <Campo etiqueta={mostrarColumna2 ? "Columna (carpetas)" : "Columna"}>
           <select
             value={columna1}
             onChange={(evento) => {
@@ -446,7 +451,7 @@ export default function SepararPorColumnas({
               onConfirmar?.(claveCampo("columnas", 0));
             }}
             disabled={separando || bloqueado}
-            className="mt-1.5 w-56 rounded-(--radius-control) border border-borde bg-elevada px-3 py-2 text-sm"
+            className={`${CLASE_CAMPO} w-56`}
           >
             <option value="">Seleccione una columna…</option>
             {opciones(columna2)}
@@ -457,14 +462,21 @@ export default function SepararPorColumnas({
             valor={columna1}
             onConfirmar={(clave) => onConfirmar?.(clave)}
           />
-        </label>
+        </Campo>
 
         {mostrarColumna2 ? (
-          <label className="block">
-            <span className="flex min-h-5 items-center gap-1.5 text-[0.8125rem] font-medium text-tenue">
-              Columna (archivos)
-              <button
-                type="button"
+          <div>
+            <span className="flex min-h-5 items-center gap-1.5">
+              {/* El botón va fuera de la etiqueta: dentro, tocarla lo pulsaría. */}
+              <label htmlFor="separar-columna-archivos" className={CLASE_ETIQUETA}>
+                Columna (archivos)
+              </label>
+              <BotonIcono
+                tono="peligro"
+                etiqueta="Quitar la segunda columna"
+                icono={<X size={14} />}
+                className="-my-3 sm:-my-1.5"
+                disabled={separando || bloqueado}
                 onClick={() => {
                   setMostrarColumna2(false);
                   setColumna2("");
@@ -472,15 +484,10 @@ export default function SepararPorColumnas({
                   // Quitarla también decide sobre lo que se hubiera sugerido.
                   onConfirmar?.(claveCampo("columnas", 1));
                 }}
-                disabled={separando || bloqueado}
-                aria-label="Quitar la segunda columna"
-                title="Quitar la segunda columna"
-                className="pulsable -my-1 rounded-full p-1 text-tenue hover:bg-relleno hover:text-fallo"
-              >
-                <X size={14} />
-              </button>
+              />
             </span>
             <select
+              id="separar-columna-archivos"
               value={columna2}
               onChange={(evento) => {
                 setColumna2(evento.target.value);
@@ -488,7 +495,7 @@ export default function SepararPorColumnas({
                 onConfirmar?.(claveCampo("columnas", 1));
               }}
               disabled={separando || bloqueado}
-              className="mt-1.5 w-56 rounded-(--radius-control) border border-borde bg-elevada px-3 py-2 text-sm"
+              className={`${CLASE_CAMPO} mt-1.5 block w-56`}
             >
               <option value="">Seleccione una columna…</option>
               {opciones(columna1)}
@@ -499,16 +506,18 @@ export default function SepararPorColumnas({
               valor={columna2}
               onConfirmar={(clave) => onConfirmar?.(clave)}
             />
-          </label>
+          </div>
         ) : (
-          <button
-            type="button"
+          <Boton
+            tono="sutil"
+            tamano="compacto"
+            icono={<Plus size={14} aria-hidden />}
+            className="mb-1"
             onClick={() => setMostrarColumna2(true)}
             disabled={separando || bloqueado || !columna1}
-            className="pulsable mb-1 rounded-md px-2 py-1.5 text-[0.8125rem] font-medium text-acento hover:bg-relleno disabled:cursor-not-allowed disabled:text-tenue disabled:hover:bg-transparent"
           >
-            + Agregar segunda columna (para carpetas)
-          </button>
+            Agregar segunda columna (para carpetas)
+          </Boton>
         )}
 
         {enBarra ? <AccionPrincipal>{botonSeparar}</AccionPrincipal> : botonSeparar}
@@ -556,7 +565,7 @@ export default function SepararPorColumnas({
       {(bloqueo ?? aviso) && (
         <p
           role="status"
-          className={`desplegar mt-3 flex items-start gap-2 text-[0.8125rem] ${bloqueo ? "text-fallo" : "text-alerta"}`}
+          className={`desplegar mt-3 flex items-start gap-2 text-nota ${bloqueo ? "text-fallo" : "text-alerta"}`}
         >
           <AlertTriangle size={15} aria-hidden className="mt-0.5 shrink-0" />
           {bloqueo ?? aviso}
@@ -601,7 +610,7 @@ export default function SepararPorColumnas({
               </span>
             )}
           </p>
-          <div className="mt-3 flex flex-col gap-3 text-[0.8125rem]">
+          <div className="mt-3 flex flex-col gap-3 text-nota">
             {agruparPorCarpeta(resultado.grupos).map(({ carpeta, archivos }) => (
               <div key={carpeta ?? "_sin_carpeta"}>
                 {carpeta && (
@@ -662,14 +671,14 @@ function PreviaGrupos({ grupos }: { grupos: GrupoSalida[] }) {
   const conCarpetas = carpetas[0]?.carpeta !== null;
   const visibles = conCarpetas ? carpetas.slice(0, MOSTRAR) : carpetas;
   return (
-    <div className="desplegar mt-4 rounded-xl bg-relleno/50 px-4 py-3">
-      <p className="text-[0.8125rem] font-medium text-tinta">
+    <div className="desplegar mt-4 rounded-panel bg-relleno/50 px-4 py-3">
+      <p className="text-nota font-medium text-tinta">
         Saldrán {numero(grupos.length)} {grupos.length === 1 ? "archivo" : "archivos"}
         {conCarpetas &&
           ` en ${numero(carpetas.length)} ${carpetas.length === 1 ? "carpeta" : "carpetas"}`}
         :
       </p>
-      <ul className="mt-2 flex flex-col gap-1 text-[0.8125rem]">
+      <ul className="mt-2 flex flex-col gap-1 text-nota">
         {visibles.map(({ carpeta, archivos }) =>
           conCarpetas ? (
             <li key={carpeta} className="flex justify-between gap-3">

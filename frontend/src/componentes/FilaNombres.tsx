@@ -1,10 +1,12 @@
-import { Loader2, Rows3 } from "lucide-react";
+import { Rows3 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
 import { ErrorApi } from "../servicios/api";
 import type { InfoArchivo, PrimerasFilas } from "../tipos/api";
 import Alerta from "./Alerta";
 import Boton from "./Boton";
+import { Cargando } from "./estados";
+import { CELDA_TABLA, MARCO_TABLA, TABLA } from "./tabla";
 
 interface Props {
   info: InfoArchivo;
@@ -31,15 +33,15 @@ export default function FilaNombres({ info, cargando, impedimento, pedir, onUsar
           <span className="font-medium">fila {info.fila_cabecera}</span>
         </span>
         {!abierto && !impedimento && (
-          <button
-            type="button"
+          <Boton
+            tono="sutil"
+            tamano="compacto"
             disabled={cargando}
             onClick={() => setAbierto(true)}
-            className="pulsable flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno disabled:text-tenue"
+            icono={<Rows3 size={13} aria-hidden />}
           >
-            <Rows3 size={13} />
             Cambiar la fila
-          </button>
+          </Boton>
         )}
         {impedimento && <span className="pie">{impedimento}</span>}
       </div>
@@ -93,7 +95,7 @@ function Elegir({
   }, []);
 
   return (
-    <fieldset className="flex min-w-0 flex-col gap-3 rounded-xl border border-borde bg-elevada p-4">
+    <fieldset className="flex min-w-0 flex-col gap-3 rounded-panel border border-borde bg-elevada p-4">
       <legend className="sr-only">Fila de los nombres de las columnas</legend>
       <p className="pie">
         Elija la fila que tiene los nombres de las columnas. Lo de encima no se usa como dato, y los
@@ -101,15 +103,12 @@ function Elegir({
       </p>
       {error && <Alerta tono="error">{error}</Alerta>}
       {!primeras && !error && (
-        <p className="flex items-center gap-2 text-sm text-tenue">
-          <Loader2 size={15} className="animate-spin" />
-          Leyendo las primeras filas…
-        </p>
+        <Cargando>Leyendo las primeras filas…</Cargando>
       )}
       {primeras && (
         <>
-          <div className="relative max-h-96 overflow-auto rounded-xl border border-borde">
-            <table className="w-full border-collapse text-left text-[0.8125rem]">
+          <div className={`relative max-h-96 ${MARCO_TABLA}`}>
+            <table className={TABLA}>
               <tbody>
                 {primeras.filas.map((fila, indice) => {
                   const numero = indice + 1;
@@ -117,9 +116,9 @@ function Elegir({
                   return (
                     <tr
                       key={numero}
-                      className={`border-b border-borde last:border-0 ${numero === elegida ? "bg-acento-suave font-medium" : ""}`}
+                      className={`[&:first-child>*]:border-t-0 ${numero === elegida ? "bg-acento-suave font-medium" : ""}`}
                     >
-                      <th scope="row" className="px-3 py-1.5 font-normal whitespace-nowrap">
+                      <th scope="row" className={`${CELDA_TABLA} font-normal whitespace-nowrap`}>
                         <label className="flex cursor-pointer items-center gap-2 tabular-nums">
                           <input
                             type="radio"
@@ -135,7 +134,7 @@ function Elegir({
                       {fila.map((valor, columna) => (
                         <td
                           key={columna}
-                          className="max-w-[14rem] truncate px-3 py-1.5"
+                          className={`${CELDA_TABLA} max-w-[14rem] truncate`}
                           title={valor ?? undefined}
                         >
                           {valor}

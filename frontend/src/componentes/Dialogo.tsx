@@ -2,6 +2,11 @@ import { type ReactNode, useEffect, useId, useRef } from "react";
 
 import Boton from "./Boton";
 import { useClicFuera } from "./useClicFuera";
+import { useContenidoAlSalir } from "./useContenidoAlSalir";
+
+/** El marco de todo `<dialog>`: el ancho lo pone quien lo usa. */
+export const CLASE_DIALOGO =
+  "dialogo m-auto rounded-dialogo bg-elevada p-0 text-tinta shadow-dialogo";
 
 interface Props {
   abierto: boolean;
@@ -54,6 +59,8 @@ export default function Dialogo({
   useEffect(() => {
     const elemento = dialogo.current;
     if (!elemento) return;
+    // Mientras se desvanece no se puede usar, tampoco con el teclado.
+    elemento.inert = !abierto;
     if (abierto && !elemento.open) {
       elemento.showModal();
       // showModal enfoca el primer botón; aquí se elige cuál: Cancelar si la
@@ -74,6 +81,83 @@ export default function Dialogo({
     if (!ocupado) onCancelar();
   });
 
+  const contenido = useContenidoAlSalir(
+    abierto,
+    <div className="px-5 pt-5 pb-4 text-center">
+      {icono && (
+        <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-full bg-relleno">
+          {icono}
+        </div>
+      )}
+      <h2 id={idTitulo} className="titular text-balance">
+        {titulo}
+      </h2>
+      <div
+        id={idMensaje}
+        className="mt-1.5 text-nota leading-relaxed text-pretty text-tenue"
+      >
+        {children}
+      </div>
+      {alternativa && (
+        // Siempre en el DOM, para que el lector de pantalla anuncie el cambio.
+        <p role="status" className="mt-3 text-nota leading-relaxed text-tenue empty:hidden">
+          {alternativa.cargando ? alternativa.estado : null}
+        </p>
+      )}
+      {alternativa ? (
+        <div className="mt-5 flex flex-col gap-2">
+          <Boton
+            onClick={alternativa.onClick}
+            cargando={alternativa.cargando}
+            disabled={cargando}
+            className="w-full justify-center"
+          >
+            {alternativa.texto}
+          </Boton>
+          <Boton
+            tono="peligro"
+            onClick={onConfirmar}
+            cargando={cargando}
+            disabled={alternativa.cargando}
+            className="w-full justify-center"
+          >
+            {textoConfirmar}
+          </Boton>
+          <Boton
+            tono="sutil"
+            onClick={onCancelar}
+            disabled={ocupado}
+            data-enfoque=""
+            className="w-full justify-center"
+          >
+            Cancelar
+          </Boton>
+        </div>
+      ) : (
+      <div className="mt-5 grid grid-cols-2 gap-2.5">
+        <Boton
+          tono="secundario"
+          onClick={onCancelar}
+          disabled={cargando}
+          data-enfoque={destructivo ? "" : undefined}
+          className="w-full justify-center"
+        >
+          Cancelar
+        </Boton>
+        <Boton
+          tono={destructivo ? "peligro-lleno" : "primario"}
+          onClick={onConfirmar}
+          cargando={cargando}
+          data-enfoque={destructivo ? undefined : ""}
+          className="w-full justify-center"
+        >
+          {textoConfirmar}
+        </Boton>
+      </div>
+      )}
+    </div>,
+  );
+
   return (
     <dialog
       ref={dialogo}
@@ -86,83 +170,9 @@ export default function Dialogo({
         if (!ocupado) onCancelar();
       }}
       {...clicFuera}
-      className="dialogo m-auto w-[min(22rem,calc(100vw-2rem))] rounded-2xl bg-elevada p-0 text-tinta shadow-[0_0_0_0.5px_rgb(0_0_0/0.1),0_24px_60px_rgb(0_0_0/0.28)]"
+      className={`${CLASE_DIALOGO} w-[min(22rem,calc(100vw-2rem))]`}
     >
-      {abierto && (
-        <div className="px-5 pt-5 pb-4 text-center">
-          {icono && (
-            <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-full bg-relleno">
-              {icono}
-            </div>
-          )}
-          <h2 id={idTitulo} className="text-[1.0625rem] leading-snug font-semibold text-balance">
-            {titulo}
-          </h2>
-          <div
-            id={idMensaje}
-            className="mt-1.5 text-[0.8125rem] leading-relaxed text-pretty text-tenue"
-          >
-            {children}
-          </div>
-          {alternativa && (
-            // Siempre en el DOM, para que el lector de pantalla anuncie el cambio.
-            <p role="status" className="mt-3 text-[0.8125rem] leading-relaxed text-tenue empty:hidden">
-              {alternativa.cargando ? alternativa.estado : null}
-            </p>
-          )}
-          {alternativa ? (
-            <div className="mt-5 flex flex-col gap-2">
-              <Boton
-                onClick={alternativa.onClick}
-                cargando={alternativa.cargando}
-                disabled={cargando}
-                className="w-full justify-center"
-              >
-                {alternativa.texto}
-              </Boton>
-              <Boton
-                tono="peligro"
-                onClick={onConfirmar}
-                cargando={cargando}
-                disabled={alternativa.cargando}
-                className="w-full justify-center"
-              >
-                {textoConfirmar}
-              </Boton>
-              <Boton
-                tono="sutil"
-                onClick={onCancelar}
-                disabled={ocupado}
-                data-enfoque=""
-                className="w-full justify-center"
-              >
-                Cancelar
-              </Boton>
-            </div>
-          ) : (
-          <div className="mt-5 grid grid-cols-2 gap-2.5">
-            <Boton
-              tono="secundario"
-              onClick={onCancelar}
-              disabled={cargando}
-              data-enfoque={destructivo ? "" : undefined}
-              className="w-full justify-center"
-            >
-              Cancelar
-            </Boton>
-            <Boton
-              tono={destructivo ? "peligro-lleno" : "primario"}
-              onClick={onConfirmar}
-              cargando={cargando}
-              data-enfoque={destructivo ? undefined : ""}
-              className="w-full justify-center"
-            >
-              {textoConfirmar}
-            </Boton>
-          </div>
-          )}
-        </div>
-      )}
+      {contenido}
     </dialog>
   );
 }

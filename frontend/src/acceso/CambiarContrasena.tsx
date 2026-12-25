@@ -1,12 +1,14 @@
 import { ArrowLeft, KeyRound, LogOut } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import Alerta from "../componentes/Alerta";
 import Boton from "../componentes/Boton";
+import Campo, { CLASE_CAMPO } from "../componentes/Campo";
+import EncabezadoPantalla from "../componentes/EncabezadoPantalla";
 import Tarjeta from "../componentes/Tarjeta";
 import { ErrorApi, apiAcceso } from "../servicios/api";
 import type { Persona } from "../tipos/acceso";
-import MarcoAcceso, { CAJA_TEXTO, Campo } from "./MarcoAcceso";
+import MarcoAcceso from "./MarcoAcceso";
 
 interface Props {
   persona: Persona;
@@ -34,6 +36,13 @@ export default function CambiarContrasena({
   const [saliendo, setSaliendo] = useState(false);
   const [errorSalir, setErrorSalir] = useState<string | null>(null);
   const formulario = <FormularioContrasena persona={persona} obligado={obligado} onHecho={onHecho} />;
+
+  // La voluntaria es una pantalla más: al abrirse, el foco va a su título. En la
+  // obligada lo decide `MarcoAcceso`.
+  const encabezado = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    encabezado.current?.focus({ preventScroll: true });
+  }, []);
 
   async function salir() {
     if (!onSalir || saliendo) return;
@@ -87,14 +96,19 @@ export default function CambiarContrasena({
 
   return (
     <div className="mx-auto max-w-sm">
-      <h2 className="titulo-grande revelar">Cambiar la contraseña</h2>
-      <p className="mt-2 text-[0.9375rem] leading-relaxed text-pretty text-tenue">
-        Al cambiarla se cierra su entrada en los demás navegadores donde la tenga abierta. Aquí
-        sigue dentro.
-      </p>
-      <div className="mt-6">{formulario}</div>
+      <EncabezadoPantalla
+        titulo="Cambiar la contraseña"
+        descripcion="Al cambiarla se cierra su entrada en los demás navegadores donde la tenga abierta. Aquí sigue dentro."
+        referencia={encabezado}
+      />
+      {formulario}
       {onVolver && (
-        <Boton tono="sutil" onClick={onVolver} icono={<ArrowLeft size={15} />} className="mt-4">
+        <Boton
+          tono="sutil"
+          onClick={onVolver}
+          icono={<ArrowLeft size={15} />}
+          className="mt-3 w-full"
+        >
           Volver sin cambiarla
         </Boton>
       )}
@@ -182,11 +196,11 @@ function FormularioContrasena({
             id={`${id}-actual`}
             type="password"
             autoComplete="current-password"
-            autoFocus
+            autoFocus={obligado}
             maxLength={1024}
             value={actual}
             onChange={(evento) => setActual(evento.target.value)}
-            className={CAJA_TEXTO}
+            className={`block w-full ${CLASE_CAMPO}`}
           />
         </Campo>
         <Campo
@@ -202,7 +216,7 @@ function FormularioContrasena({
             maxLength={persona.limites.longitud_maxima_contrasena}
             value={nueva}
             onChange={(evento) => setNueva(evento.target.value)}
-            className={CAJA_TEXTO}
+            className={`block w-full ${CLASE_CAMPO}`}
           />
         </Campo>
         <Campo id={`${id}-repetida`} etiqueta="Repita la contraseña nueva">
@@ -213,7 +227,7 @@ function FormularioContrasena({
             maxLength={persona.limites.longitud_maxima_contrasena}
             value={repetida}
             onChange={(evento) => setRepetida(evento.target.value)}
-            className={CAJA_TEXTO}
+            className={`block w-full ${CLASE_CAMPO}`}
           />
         </Campo>
         <Boton

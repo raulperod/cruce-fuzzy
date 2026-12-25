@@ -16,7 +16,9 @@ export default function AvisoDescarga() {
   // El botón de descargar suele estar abajo: sin esto, el aviso saldría fuera de la vista.
   const caja = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (aviso) caja.current?.scrollIntoView({ block: "nearest" });
+    if (!aviso) return;
+    const quieto = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    caja.current?.scrollIntoView({ block: "nearest", behavior: quieto ? "auto" : "smooth" });
   }, [aviso]);
   if (!aviso) return null;
   return (

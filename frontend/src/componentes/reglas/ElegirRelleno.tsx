@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { NOMBRES_TRAMA, type TramaPendiente } from "../../tipos/reglas";
-import { CLASE_CAMPO } from "./campos";
+import { CLASE_CAMPO, CLASE_ETIQUETA } from "../Campo";
 
 interface Props {
   /** «Celda con error», «Campo pendiente…». */
@@ -134,7 +134,7 @@ export default function ElegirRelleno({
 
   return (
     <fieldset className="grid gap-2">
-      <legend className="text-[0.8125rem] font-medium text-tenue">{etiqueta}</legend>
+      <legend className={CLASE_ETIQUETA}>{etiqueta}</legend>
       <div className="flex items-center gap-2">
         <Muestra trama={trama} colorTrama={colorTrama} colorFondo={colorFondo} />
         <select

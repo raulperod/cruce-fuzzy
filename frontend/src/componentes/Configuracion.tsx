@@ -13,6 +13,7 @@ import type {
 } from "../tipos/configuracion";
 import Alerta from "./Alerta";
 import Boton from "./Boton";
+import { CLASE_CAMPO, CLASE_ETIQUETA } from "./Campo";
 import Dialogo from "./Dialogo";
 import Etiqueta from "./Etiqueta";
 
@@ -52,13 +53,9 @@ export function FranjaConfiguracion({
               </>
             )}
           </span>
-          <button
-            type="button"
-            onClick={onQuitar}
-            className="pulsable shrink-0 rounded-md px-2 py-1 font-medium text-acento hover:bg-relleno"
-          >
+          <Boton tono="sutil" tamano="compacto" onClick={onQuitar} className="shrink-0">
             Dejar de usarla
-          </button>
+          </Boton>
         </span>
       </Alerta>
     </div>
@@ -88,16 +85,19 @@ export function MarcaColumna({
     return (
       <span className="desplegar mt-1.5 flex flex-wrap items-center gap-2">
         <Etiqueta tono="alerta" titulo="Elegida por parecido: compruebe que es la correcta">
-          Sugerida ({columna.parecido}): la configuración decía {columna.guardada}
+          Sugerida
         </Etiqueta>
-        <button
-          type="button"
+        <span className="pie [overflow-wrap:anywhere]">
+          La configuración decía «{columna.guardada}»; se parece {columna.parecido} de 100.
+        </span>
+        <Boton
+          tono="sutil"
+          tamano="compacto"
           onClick={() => onConfirmar(clave)}
-          className="pulsable inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[0.8125rem] font-medium text-acento hover:bg-relleno"
+          icono={<Check size={13} aria-hidden />}
         >
-          <Check size={13} aria-hidden />
           Confirmar
-        </button>
+        </Boton>
       </span>
     );
   }
@@ -110,13 +110,9 @@ export function MarcaColumna({
           La configuración usaba “{columna.guardada}”, que no está en este archivo. Elija otra o
           siga sin ella.
         </span>
-        <button
-          type="button"
-          onClick={onSeguirSinElla}
-          className="pulsable rounded-md px-2 py-0.5 text-[0.8125rem] font-medium text-acento hover:bg-relleno"
-        >
+        <Boton tono="sutil" tamano="compacto" onClick={onSeguirSinElla}>
           Seguir sin columna exacta
-        </button>
+        </Boton>
       </span>
     );
   }
@@ -154,15 +150,15 @@ export function CargarConfiguracion({
           if (archivo) onArchivo(archivo);
         }}
       />
-      <button
-        type="button"
+      <Boton
+        tono="sutil"
+        tamano="compacto"
         disabled={cargando}
         onClick={() => entrada.current?.click()}
-        className="pulsable inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno disabled:opacity-60"
+        icono={<Upload size={14} aria-hidden />}
       >
-        <Upload size={14} aria-hidden />
         Usar una configuración guardada
-      </button>
+      </Boton>
     </div>
   );
 }
@@ -222,7 +218,7 @@ export function GuardarConfiguracion({
           Se descarga un archivo con las columnas y las opciones elegidas, sin ningún dato.
           Cárguelo la próxima vez en el paso 1.
         </p>
-        <label htmlFor={id} className="mt-4 block text-left text-[0.8125rem] font-medium">
+        <label htmlFor={id} className={`mt-4 block text-left ${CLASE_ETIQUETA}`}>
           Nombre
         </label>
         <input
@@ -233,7 +229,8 @@ export function GuardarConfiguracion({
           onKeyDown={(evento) => {
             if (evento.key === "Enter") guardar();
           }}
-          className="mt-1.5 w-full rounded-(--radius-control) border border-borde bg-elevada px-3 py-2 text-sm"
+          data-enfoque=""
+          className={`mt-1.5 w-full ${CLASE_CAMPO}`}
         />
       </Dialogo>
     </>

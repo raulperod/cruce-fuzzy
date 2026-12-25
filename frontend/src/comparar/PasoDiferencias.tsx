@@ -5,6 +5,7 @@ import Alerta from "../componentes/Alerta";
 import AvisoSinRespuesta from "../componentes/AvisoSinRespuesta";
 import BarraProgreso from "../componentes/BarraProgreso";
 import Boton from "../componentes/Boton";
+import Cifra from "../componentes/Cifra";
 import { GuardarConfiguracion } from "../componentes/Configuracion";
 import ControlSegmentado from "../componentes/ControlSegmentado";
 import EsperaGeneracion from "../componentes/EsperaGeneracion";
@@ -51,6 +52,7 @@ export default function PasoDiferencias({ estado, despachar, onEnMarcha }: Props
   const [tareaMarcado, setTareaMarcado] = useState<string | null>(null);
   const [progresoMarcado, setProgresoMarcado] = useState<Progreso | null>(null);
   const marcando = lanzandoMarcado || tareaMarcado !== null;
+  const [marcadoDescargado, setMarcadoDescargado] = useState(false);
   const vigente = useRef(true);
   useEffect(() => {
     vigente.current = true;
@@ -75,6 +77,7 @@ export default function PasoDiferencias({ estado, despachar, onEnMarcha }: Props
     alCompletar: (salida) => {
       terminarMarcado();
       api.descargar(sesion!, salida);
+      setMarcadoDescargado(true);
     },
     alFallar: (progreso) => {
       terminarMarcado();
@@ -134,6 +137,7 @@ export default function PasoDiferencias({ estado, despachar, onEnMarcha }: Props
   /** La copia marcada tarda con libros grandes: se lanza y se sigue su progreso. */
   async function descargarMarcado() {
     setLanzandoMarcado(true);
+    setMarcadoDescargado(false);
     despachar({ tipo: "error", valor: null });
     try {
       const { id_tarea: tarea } = await apiComparacion.lanzarMarcado(sesion!, idTarea!);
@@ -196,12 +200,12 @@ export default function PasoDiferencias({ estado, despachar, onEnMarcha }: Props
       ))}
 
       {/* Cifras sueltas: no se suman entre sí. */}
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Cifra etiqueta="Filas emparejadas" valor={numero(resumen.emparejadas)} />
         <Cifra etiqueta="Añadidas" valor={numero(resumen.anadidas)} />
         <Cifra etiqueta="Quitadas" valor={numero(resumen.quitadas)} />
         <Cifra etiqueta="Celdas cambiadas" valor={numero(resumen.celdas_cambiadas)} />
-      </dl>
+      </div>
       <p className="pie -mt-2">
         {plural(resumen.rellenos, "rellenada", "rellenadas")} ·{" "}
         {plural(resumen.borrados, "borrada", "borradas")} ·{" "}
@@ -271,14 +275,15 @@ export default function PasoDiferencias({ estado, despachar, onEnMarcha }: Props
                 Se muestran {numero(previa.filas.length)} de {numero(previa.total)}. El informe
                 los incluye todos.
               </p>
-              <button
-                type="button"
+              <Boton
+                tono="sutil"
+                tamano="compacto"
                 onClick={partes.verMas}
                 disabled={!partes.puedeVerMas}
-                className="pulsable shrink-0 rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno disabled:hidden"
+                className="shrink-0 disabled:hidden"
               >
                 Ver más
-              </button>
+              </Boton>
             </div>
           )}
         </Tarjeta>
@@ -357,6 +362,13 @@ export default function PasoDiferencias({ estado, despachar, onEnMarcha }: Props
         archivo base».
       </p>
 
+      {/* Siempre en el DOM, para que el lector de pantalla anuncie la descarga. */}
+      <p role="status" className="pie text-center text-balance empty:hidden">
+        {(estado.descargado || marcadoDescargado) && !marcando && !generandoInforme
+          ? "Archivo descargado. Búsquelo en su carpeta de Descargas."
+          : null}
+      </p>
+
       <AccionPrincipal>
         <Boton
           onClick={descargarInforme}
@@ -385,24 +397,13 @@ function BotonColumna({
       type="button"
       aria-pressed={elegido}
       onClick={onClick}
-      className={`pulsable min-h-9 rounded-full px-3 py-1 text-[0.8125rem] font-medium ${
+      className={`pulsable min-h-9 rounded-full px-3 py-1 text-nota font-medium ${
         elegido
-          ? "bg-acento-suave text-acento-oscuro shadow-[inset_0_0_0_1.5px_var(--color-acento)]"
+          ? "bg-acento-suave text-acento-oscuro inset-ring-2 inset-ring-acento"
           : "bg-relleno/60 text-tinta hover:bg-relleno"
       }`}
     >
       {children}
     </button>
-  );
-}
-
-function Cifra({ etiqueta, valor }: { etiqueta: string; valor: string }) {
-  return (
-    <div className="rounded-(--radius-tarjeta) bg-superficie px-4 py-3.5">
-      <dt className="pie">{etiqueta}</dt>
-      <dd className="cifra mt-1 text-[1.75rem] leading-tight font-semibold text-tinta">
-        {valor}
-      </dd>
-    </div>
   );
 }

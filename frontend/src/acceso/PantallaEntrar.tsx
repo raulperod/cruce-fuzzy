@@ -1,12 +1,13 @@
 import { LogIn } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 
 import Alerta from "../componentes/Alerta";
 import Boton from "../componentes/Boton";
+import Campo, { CLASE_CAMPO } from "../componentes/Campo";
 import Tarjeta from "../componentes/Tarjeta";
 import { ErrorApi, apiAcceso } from "../servicios/api";
 import type { YoRespuesta } from "../tipos/acceso";
-import MarcoAcceso, { CAJA_TEXTO, Campo } from "./MarcoAcceso";
+import MarcoAcceso from "./MarcoAcceso";
 
 /** Por qué se está en «Entrar»: decide el aviso de arriba.
  *
@@ -16,9 +17,8 @@ import MarcoAcceso, { CAJA_TEXTO, Campo } from "./MarcoAcceso";
 export type MotivoEntrar = "inicio" | "caducada" | "salio" | "salio-caducada" | "salio-otra";
 
 const NO_SE_GUARDO_LA_ENTRADA =
-  "La contraseña es correcta, pero su navegador no guardó la entrada. Si abre la aplicación " +
-  "con una dirección http:// desde otro equipo, el servidor necesita HTTPS; mientras no lo " +
-  "tenga, quien lo administra puede poner CRUCE_COOKIE_SEGURA=false, sólo en una red de confianza.";
+  "La contraseña es correcta, pero el navegador no guardó la entrada. Avise a quien administra " +
+  "la aplicación: falta configurar la conexión segura (HTTPS).";
 
 /** Tras entrar, ¿el navegador guardó la cookie? Con `CRUCE_COOKIE_SEGURA=true`
  *  y la aplicación servida por HTTP, el navegador la descarta en silencio:
@@ -63,6 +63,8 @@ export default function PantallaEntrar({
   const [confiar, setConfiar] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [rechazada, setRechazada] = useState(false);
+  const cajaContrasena = useRef<HTMLInputElement>(null);
 
   async function entrar(evento: FormEvent) {
     evento.preventDefault();
@@ -73,11 +75,13 @@ export default function PantallaEntrar({
     }
     setEnviando(true);
     setError(null);
+    setRechazada(false);
     try {
       const yo = await apiAcceso.entrar({ usuario: usuario.trim(), contrasena, confiar });
       if (!(await cookieGuardada())) {
         setContrasena("");
         setError(NO_SE_GUARDO_LA_ENTRADA);
+        cajaContrasena.current?.focus();
         setEnviando(false);
         return;
       }
@@ -91,7 +95,9 @@ export default function PantallaEntrar({
       // La contraseña no se deja escrita tras una falla: se vuelve a teclear.
       setContrasena("");
       setError(fallo.message);
+      setRechazada(fallo.codigo === "CREDENCIALES_INCORRECTAS");
       setEnviando(false);
+      cajaContrasena.current?.focus();
     }
   }
 
@@ -152,7 +158,7 @@ export default function PantallaEntrar({
               maxLength={200}
               value={usuario}
               onChange={(evento) => setUsuario(evento.target.value)}
-              className={CAJA_TEXTO}
+              className={`block w-full ${CLASE_CAMPO}`}
             />
           </Campo>
           <Campo id={`${id}-contrasena`} etiqueta="Contraseña">
@@ -163,9 +169,14 @@ export default function PantallaEntrar({
               autoComplete="current-password"
               autoFocus={Boolean(usuarioSugerido)}
               maxLength={1024}
+              ref={cajaContrasena}
+              aria-invalid={rechazada || undefined}
               value={contrasena}
-              onChange={(evento) => setContrasena(evento.target.value)}
-              className={CAJA_TEXTO}
+              onChange={(evento) => {
+                setContrasena(evento.target.value);
+                setRechazada(false);
+              }}
+              className={`block w-full ${CLASE_CAMPO}`}
             />
           </Campo>
           {/* Sin el número de días: antes de entrar no hay `limites` (`yo` da

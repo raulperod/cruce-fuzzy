@@ -90,14 +90,15 @@ def verificar_coherencia_extension(ruta: Path, formato: str) -> None:
         )
     esperado = FORMATO_EXCEL if extension in (".xlsx", ".xls") else FORMATO_CSV
     if esperado != formato:
-        legible = {
-            FORMATO_EXCEL: "una hoja de cálculo",
-            FORMATO_CSV: "un texto delimitado",
-        }
+        # «Ábralo en Excel» no sirve: Excel no abre un .xlsx que por dentro es texto.
+        real, terminacion = {
+            FORMATO_EXCEL: ("un libro de Excel", ".xlsx"),
+            FORMATO_CSV: ("un archivo de texto (CSV)", ".csv"),
+        }[formato]
         raise FormatoNoSoportado(
-            "El contenido del archivo no corresponde a su extensión: la extensión "
-            f"dice '{extension}' pero el contenido es {legible[formato]}. "
-            "Vuelva a guardarlo en el formato correcto."
+            f"El nombre del archivo termina en {extension}, pero por dentro es {real}. Cambie "
+            f"el final de su nombre a {terminacion}, o vuelva a guardarlo desde el programa "
+            "que lo creó."
         )
 
 

@@ -1,25 +1,41 @@
 import { Loader2 } from "lucide-react";
 import { type ButtonHTMLAttributes, type ReactNode, type Ref, forwardRef } from "react";
 
-type Tono = "primario" | "secundario" | "sutil" | "peligro" | "peligro-lleno";
+export type TonoBoton =
+  | "primario"
+  | "secundario"
+  | "sutil"
+  | "peligro"
+  | "peligro-sutil"
+  | "peligro-lleno";
 
-// Primario: relleno azul, la acción principal de la pantalla (una sola).
+// Primario: relleno del color de la tarea, la acción principal de la pantalla (una sola).
 // Secundario: relleno gris translúcido, como los botones "bordered" de Apple.
-// Sutil: sólo texto en azul, para acciones de poco peso.
-// Peligro: texto rojo sobre relleno gris; el rojo avisa sin gritar.
+// Sutil: sólo texto, para acciones de poco peso.
+// Peligro (y su versión sutil): texto rojo; avisa sin gritar.
 // Peligro lleno: sólo como confirmación dentro de una alerta, cuando ya se ha
 // leído qué se va a perder.
-const TONOS: Record<Tono, string> = {
+// El texto va en el tono oscuro del acento: el normal no llega a 4,5:1 sobre el relleno.
+const TONOS: Record<TonoBoton, string> = {
   primario:
     "bg-acento-solido text-sobre-acento hover:bg-acento-solido-activo disabled:bg-relleno disabled:text-tenue",
-  secundario: "bg-relleno text-acento hover:bg-borde disabled:text-tenue",
-  sutil: "bg-transparent text-acento hover:bg-relleno disabled:text-tenue",
-  peligro: "bg-relleno text-fallo hover:bg-fallo-suave disabled:text-tenue",
+  secundario: "bg-relleno text-acento-oscuro hover:bg-borde disabled:text-tenue",
+  sutil: "bg-transparent text-acento-oscuro hover:bg-relleno disabled:text-tenue",
+  peligro: "bg-relleno text-fallo-oscuro hover:bg-fallo-suave disabled:text-tenue",
+  "peligro-sutil": "bg-transparent text-fallo-oscuro hover:bg-fallo-suave disabled:text-tenue",
   "peligro-lleno": "bg-fallo-solido text-sobre-acento hover:brightness-95 disabled:opacity-60",
 };
 
+// Compacto: dentro de una fila, una tabla o junto a un texto. En el celular los dos
+// miden 44 px de alto, que es lo que pide el dedo.
+const TAMANOS = {
+  normal: "min-h-11 gap-1.5 px-4 py-2 text-sm sm:min-h-9",
+  compacto: "min-h-11 gap-1 px-2 py-1 text-nota sm:min-h-7",
+};
+
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
-  tono?: Tono;
+  tono?: TonoBoton;
+  tamano?: keyof typeof TAMANOS;
   cargando?: boolean;
   icono?: ReactNode;
 }
@@ -28,6 +44,7 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
 export default forwardRef(function Boton(
   {
     tono = "primario",
+    tamano = "normal",
     cargando = false,
     icono,
     children,
@@ -39,12 +56,14 @@ export default forwardRef(function Boton(
 ) {
   return (
     <button
+      type="button"
       {...resto}
       ref={ref}
       disabled={disabled || cargando}
-      className={`pulsable inline-flex min-h-11 items-center sm:min-h-9 justify-center gap-1.5 rounded-(--radius-control) px-4 py-2 text-sm font-medium disabled:cursor-not-allowed ${TONOS[tono]} ${className}`}
+      aria-busy={cargando || undefined}
+      className={`pulsable inline-flex items-center justify-center rounded-control font-medium disabled:cursor-not-allowed ${TAMANOS[tamano]} ${TONOS[tono]} ${className}`}
     >
-      {cargando ? <Loader2 size={15} className="animate-spin" /> : icono}
+      {cargando ? <Loader2 size={15} aria-hidden className="shrink-0 animate-spin" /> : icono}
       {children}
     </button>
   );

@@ -1,11 +1,13 @@
-import { ArrowRight, Loader2, RotateCw, Trash2 } from "lucide-react";
+import { ArrowRight, RotateCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import Alerta from "../componentes/Alerta";
+import Boton from "../componentes/Boton";
 import { CargarConfiguracion, GuardarConfiguracion, MarcaColumna } from "../componentes/Configuracion";
 import ControlSegmentado from "../componentes/ControlSegmentado";
 import Dialogo from "../componentes/Dialogo";
 import Tarjeta from "../componentes/Tarjeta";
+import { Cargando } from "../componentes/estados";
 import {
   AVISO_DESCARTAR,
   type Accion,
@@ -60,12 +62,7 @@ export default function PasoColumnasLimpiar({
   const { calculando, errorPrevia, reintentar } = vistaPrevia;
 
   if (!estado.archivo || !estado.columnas) {
-    return (
-      <p className="flex items-center gap-2 text-sm text-tenue">
-        <Loader2 size={15} className="animate-spin" />
-        Leyendo las columnas del archivo…
-      </p>
-    );
+    return <Cargando>Leyendo las columnas del archivo…</Cargando>;
   }
 
   /** Con un archivo limpio sin descargar, cualquier cambio lo tira: se pregunta. */
@@ -128,14 +125,15 @@ export default function PasoColumnasLimpiar({
         <Alerta tono="error" titulo="No se pudo calcular qué cambiaría">
           <span className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
             <span>{errorPrevia}</span>
-            <button
-              type="button"
+            <Boton
+              tono="sutil"
+              tamano="compacto"
+              className="shrink-0"
               onClick={reintentar}
-              className="pulsable inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 font-medium text-acento hover:bg-relleno"
+              icono={<RotateCw size={14} aria-hidden />}
             >
-              <RotateCw size={14} aria-hidden />
               Volver a intentarlo
-            </button>
+            </Boton>
           </span>
         </Alerta>
       )}
@@ -149,16 +147,16 @@ export default function PasoColumnasLimpiar({
                 llenas ? ` · como máximo ${MAX_COLUMNAS} a la vez` : ""
               }`
         }
-        accion={<Total estado={estado} calculando={calculando} />}
+        accion={<Total estado={estado} />}
         className="overflow-hidden"
       >
-        <ul className="-mx-5 -my-5 divide-y divide-borde">
+        <ul className="-mx-5 -mt-1 -mb-5 divide-y divide-borde">
           {estado.columnas.map((columna) => (
             <FilaColumna
               key={columna.nombre}
               columna={columna}
               elegida={elegidas.get(columna.nombre)}
-              resumen={vigente ? porNombre.get(columna.nombre) : undefined}
+              resumen={vigente || calculando ? porNombre.get(columna.nombre) : undefined}
               calculando={calculando}
               bloqueada={llenas && !elegidas.has(columna.nombre)}
               estado={estado}
@@ -186,16 +184,9 @@ export default function PasoColumnasLimpiar({
 }
 
 /** Lo que cambiaría en total, en la cabecera de la lista. */
-function Total({ estado, calculando }: { estado: EstadoLimpiar; calculando: boolean }) {
-  if (peticion(estado).length === 0) return null;
-  if (!previaVigente(estado) || !estado.previa) {
-    return calculando ? (
-      <p className="pie flex items-center gap-1.5">
-        <Loader2 size={13} className="animate-spin" aria-hidden />
-        Calculando…
-      </p>
-    ) : null;
-  }
+function Total({ estado }: { estado: EstadoLimpiar }) {
+  // Mientras se calcula ya lo dicen la columna y la pista de la barra.
+  if (peticion(estado).length === 0 || !previaVigente(estado) || !estado.previa) return null;
   const total = estado.previa.total_cambian;
   return (
     <p className={`text-sm font-semibold ${total === 0 ? "text-tenue" : "text-tinta"}`}>
@@ -323,12 +314,11 @@ function FilaColumna({
                 Elija al menos una limpieza o desmarque la columna.
               </p>
             ) : resumen ? (
-              <ResumenColumna resumen={resumen} />
+              <div className={calculando ? "recargando" : undefined}>
+                <ResumenColumna resumen={resumen} />
+              </div>
             ) : calculando ? (
-              <p className="pie flex items-center gap-1.5">
-                <Loader2 size={13} className="animate-spin" aria-hidden />
-                Calculando qué cambia…
-              </p>
+              <Cargando>Calculando qué cambia…</Cargando>
             ) : null}
           </div>
         </div>
@@ -362,7 +352,7 @@ function ResumenColumna({ resumen }: { resumen: ResumenColumnaSalida }) {
         {resumen.ejemplos.map((ejemplo, indice) => (
           <li
             key={`${ejemplo.antes}-${indice}`}
-            className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem]"
+            className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-nota"
           >
             <Valor texto={ejemplo.antes} tachado />
             <ArrowRight size={13} aria-label="queda" className="shrink-0 text-tenue" />
@@ -380,14 +370,14 @@ function ResumenColumna({ resumen }: { resumen: ResumenColumnaSalida }) {
 function Valor({ texto, tachado = false }: { texto: string | null; tachado?: boolean }) {
   if (texto === null || texto === "") {
     return (
-      <span className="rounded-md bg-relleno px-1.5 py-0.5 text-tenue italic">
+      <span className="rounded-control bg-relleno px-1.5 py-0.5 text-tenue italic">
         {texto === null ? "(vacía)" : "(en blanco)"}
       </span>
     );
   }
   return (
     <span
-      className={`max-w-full rounded-md px-1.5 py-0.5 break-words whitespace-pre-wrap ${
+      className={`max-w-full rounded-control px-1.5 py-0.5 break-words whitespace-pre-wrap ${
         tachado ? "bg-relleno text-tenue" : "bg-elevada font-medium text-tinta ring-1 ring-borde"
       }`}
     >

@@ -1,18 +1,4 @@
-import {
-  ChevronRight,
-  ClipboardCheck,
-  Combine,
-  CopyCheck,
-  GitCompare,
-  GitCompareArrows,
-  LayoutGrid,
-  Layers,
-  ListChecks,
-  LogOut,
-  Split,
-  Trash2,
-  WandSparkles,
-} from "lucide-react";
+import { ChevronRight, LayoutGrid, LogOut, Trash2 } from "lucide-react";
 import { lazy, useCallback, useEffect, useId, useRef, useState } from "react";
 
 import CambiarContrasena from "./acceso/CambiarContrasena";
@@ -29,6 +15,7 @@ import Boton from "./componentes/Boton";
 import CargaDiferida from "./componentes/CargaDiferida";
 import Dialogo from "./componentes/Dialogo";
 import Etiqueta from "./componentes/Etiqueta";
+import IconoTarea from "./componentes/IconoTarea";
 import SelectorTema from "./componentes/SelectorTema";
 import { esperarGeneracion } from "./componentes/useGeneracion";
 import {
@@ -657,6 +644,7 @@ function Aplicacion({
   onRecomprobar?: () => void;
 }) {
   const [modo, setModo] = useState<Modo>("inicio");
+  useIgnorarArchivosSueltos();
   const [pantallaCuenta, setPantallaCuenta] = useState<PantallaCuenta | null>(null);
   const [confirmandoSalida, setConfirmandoSalida] = useState<ConfirmarSalida | null>(null);
   const [saliendo, setSaliendo] = useState(false);
@@ -978,9 +966,9 @@ function Aplicacion({
         className="material borde-desplazamiento sticky top-0 z-30"
       >
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-5 sm:gap-3">
-          <IconoApp modo={modo} />
+          <IconoTarea tarea={modo === "inicio" ? "cruce" : modo} />
           <div className="mr-auto min-w-0">
-            <h1 className="truncate text-[0.9375rem] leading-tight font-semibold tracking-[-0.01em]">
+            <h1 className="truncate text-cuerpo leading-tight font-semibold tracking-[-0.01em]">
               CruceFuzzy
             </h1>
             <p className="truncate text-xs leading-tight text-tenue" title={subtitulo}>
@@ -1003,7 +991,7 @@ function Aplicacion({
                 <span className="max-sm:hidden">Otra tarea</span>
               </Boton>
               <Boton
-                tono="sutil"
+                tono="peligro-sutil"
                 onClick={pedirTerminar}
                 disabled={descargaEnMarcha}
                 icono={<Trash2 size={15} />}
@@ -1012,7 +1000,7 @@ function Aplicacion({
                     ? "Espere a que termine de prepararse la descarga"
                     : "Borrar los archivos de esta tarea del servidor"
                 }
-                className={`shrink-0 whitespace-nowrap ${descargaEnMarcha ? "" : "text-fallo!"} ${BOTON_BARRA_MOVIL}`}
+                className={`shrink-0 whitespace-nowrap ${BOTON_BARRA_MOVIL}`}
               >
                 <span className="md:hidden">Borrar</span>
                 <span className="max-md:hidden">Terminar y borrar</span>
@@ -1095,7 +1083,8 @@ function Aplicacion({
             key={filtrosActividad ? "filtrada" : "entera"}
             persona={persona}
             filtrosIniciales={filtrosActividad}
-            onVolver={() => setPantallaCuenta(null)}
+            // Se vuelve a donde se estaba: los filtros sólo llegan desde el estado.
+            onVolver={() => setPantallaCuenta(filtrosActividad ? "estado" : null)}
             onPapelPerdido={() => {
               setPantallaCuenta(null);
               setPapelPerdido(true);
@@ -1324,7 +1313,7 @@ function Aplicacion({
 
 /** Botones de la cabecera en el celular: icono encima, palabra debajo. */
 const BOTON_BARRA_MOVIL =
-  "max-sm:min-h-11 max-sm:min-w-12 max-sm:flex-col max-sm:gap-0.5 max-sm:px-2 max-sm:py-1 max-sm:text-[0.6875rem]";
+  "max-sm:min-h-11 max-sm:min-w-12 max-sm:flex-col max-sm:gap-0.5 max-sm:px-2 max-sm:py-1 max-sm:text-mini";
 
 const SUBTITULOS: Record<Modo, string> = {
   inicio: "Procesamiento local, sin salir de este servidor",
@@ -1339,32 +1328,20 @@ const SUBTITULOS: Record<Modo, string> = {
   reglas: "Poner reglas de captura",
 };
 
-/** Cada trabajo con su color y su símbolo, los mismos en la cabecera y en la
- *  tarjeta de inicio: así se reconoce dónde se está. */
-const ASPECTO: Record<Modo, { color: string; icono: (tamano: number) => React.ReactNode }> = {
-  inicio: { color: "bg-acento", icono: (tamano) => <GitCompareArrows size={tamano} /> },
-  cruce: { color: "bg-acento", icono: (tamano) => <GitCompareArrows size={tamano} /> },
-  consolidar: { color: "bg-indigo", icono: (tamano) => <Layers size={tamano} /> },
-  separar: { color: "bg-verde", icono: (tamano) => <Split size={tamano} /> },
-  duplicados: { color: "bg-verdeazulado", icono: (tamano) => <CopyCheck size={tamano} /> },
-  comparar: { color: "bg-violeta", icono: (tamano) => <GitCompare size={tamano} /> },
-  unir: { color: "bg-frambuesa", icono: (tamano) => <Combine size={tamano} /> },
-  limpiar: { color: "bg-ambar", icono: (tamano) => <WandSparkles size={tamano} /> },
-  revisar: { color: "bg-pizarra", icono: (tamano) => <ClipboardCheck size={tamano} /> },
-  reglas: { color: "bg-oliva", icono: (tamano) => <ListChecks size={tamano} /> },
-};
-
-/** Icono de la aplicación: un cuadrado redondeado con el símbolo en blanco,
- *  del color del trabajo en curso. */
-function IconoApp({ modo }: { modo: Modo }) {
-  return (
-    <span
-      aria-hidden
-      className={`flex size-8 shrink-0 items-center justify-center rounded-[0.5625rem] text-sobre-acento shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.08)] transition-colors duration-300 ${ASPECTO[modo].color}`}
-    >
-      {ASPECTO[modo].icono(17)}
-    </span>
-  );
+/** Un archivo soltado fuera de la zona de carga: sin esto, el navegador lo abre y se
+ *  lleva por delante lo que había en pantalla. */
+function useIgnorarArchivosSueltos() {
+  useEffect(() => {
+    const ignorar = (evento: DragEvent) => {
+      if (evento.dataTransfer?.types.includes("Files")) evento.preventDefault();
+    };
+    window.addEventListener("dragover", ignorar);
+    window.addEventListener("drop", ignorar);
+    return () => {
+      window.removeEventListener("dragover", ignorar);
+      window.removeEventListener("drop", ignorar);
+    };
+  }, []);
 }
 
 /** Lleva el foco al elemento en cuanto aparece, un ciclo después por lo mismo
@@ -1397,20 +1374,18 @@ function Inicio({
         ¿Qué quiere hacer?
       </h2>
       <p
-        className="revelar mt-2 max-w-2xl text-[0.9375rem] leading-relaxed text-tenue"
+        className="revelar mt-2 max-w-2xl text-cuerpo leading-relaxed text-tenue"
         style={{ "--orden": 1 } as React.CSSProperties}
       >
         Todas admiten Excel o CSV, salvo separar, que necesita un libro .xlsx. Todo se procesa
         en este servidor.
       </p>
 
-      {/* Siete tareas: cuatro y tres en pantalla ancha, dos columnas en tableta
-          y una en el celular. */}
-      <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      {/* Nueve tareas: tres por tres en pantalla ancha, dos columnas en tableta y una
+          en el celular. */}
+      <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <Opcion
           tarea="cruce"
-          color={ASPECTO.cruce.color}
-          icono={ASPECTO.cruce.icono(20)}
           titulo="Cruzar dos archivos"
           descripcion="Encuentra qué filas de un archivo se corresponden con las de otro aunque estén escritas de forma distinta, y genera un archivo nuevo con las columnas de ambos."
           ejemplo="Por ejemplo, un padrón contra un listado de expedientes, emparejando por nombre."
@@ -1420,8 +1395,6 @@ function Inicio({
         />
         <Opcion
           tarea="consolidar"
-          color={ASPECTO.consolidar.color}
-          icono={ASPECTO.consolidar.icono(20)}
           titulo="Consolidar un archivo base"
           descripcion="Integra en un archivo base lo que llenaron varias personas. Muestra cambio por cambio antes de tocar nada y conserva el formato del libro original."
           ejemplo="Por ejemplo, un formato que se repartió por áreas y se lo devuelven lleno."
@@ -1431,8 +1404,6 @@ function Inicio({
         />
         <Opcion
           tarea="separar"
-          color={ASPECTO.separar.color}
-          icono={ASPECTO.separar.icono(20)}
           titulo="Separar un archivo"
           descripcion="Reparte un libro de Excel en varios archivos según el valor de una o dos columnas, conservando el formato del original. Se descarga todo en un .zip."
           ejemplo="Por ejemplo, un listado general que hay que enviar a cada área con sólo sus filas."
@@ -1442,8 +1413,6 @@ function Inicio({
         />
         <Opcion
           tarea="duplicados"
-          color={ASPECTO.duplicados.color}
-          icono={ASPECTO.duplicados.icono(20)}
           titulo="Encontrar duplicados"
           descripcion="Busca dentro de un archivo las filas que parecen la misma aunque estén escritas de forma distinta, y las devuelve agrupadas y marcadas para revisarlas en Excel."
           ejemplo="Por ejemplo, un padrón donde la misma persona se capturó dos veces con el nombre escrito distinto."
@@ -1453,8 +1422,6 @@ function Inicio({
         />
         <Opcion
           tarea="comparar"
-          color={ASPECTO.comparar.color}
-          icono={ASPECTO.comparar.icono(20)}
           titulo="Comparar dos versiones"
           descripcion="Compara la versión original de un archivo con la que le devuelven: qué filas se añadieron o quitaron y qué celdas cambiaron, con un informe y una copia marcada en color."
           ejemplo="Por ejemplo, un archivo que repartió y le devuelven: qué filas añadieron o quitaron y qué celdas tocaron."
@@ -1464,8 +1431,6 @@ function Inicio({
         />
         <Opcion
           tarea="unir"
-          color={ASPECTO.unir.color}
-          icono={ASPECTO.unir.icono(20)}
           titulo="Unir varios archivos"
           descripcion="Junta en un solo archivo las filas de varios con casi las mismas columnas, emparejadas por su nombre. Puede conservar el formato del primero."
           ejemplo="Por ejemplo, el listado que separó por áreas y le devuelven en varias partes: se juntan en uno solo."
@@ -1475,8 +1440,6 @@ function Inicio({
         />
         <Opcion
           tarea="limpiar"
-          color={ASPECTO.limpiar.color}
-          icono={ASPECTO.limpiar.icono(20)}
           titulo="Limpiar columnas"
           descripcion="Quitar espacios de más, unificar mayúsculas y acentos en una o varias columnas, y descargar el mismo archivo corregido."
           ejemplo="Por ejemplo, un padrón con nombres en mayúsculas y minúsculas, con espacios dobles o al final."
@@ -1486,8 +1449,6 @@ function Inicio({
         />
         <Opcion
           tarea="revisar"
-          color={ASPECTO.revisar.color}
-          icono={ASPECTO.revisar.icono(20)}
           titulo="Revisar un archivo"
           descripcion="Señala las celdas mal capturadas (CURP, RFC, fechas, correos, teléfonos, códigos postales, vacías y repetidas) y comprueba que la CURP cuadre con el resto de la fila. No corrige nada."
           ejemplo="Por ejemplo, un padrón que acaba de recibir: qué está mal, en qué fila y por qué, antes de usarlo o devolverlo."
@@ -1497,8 +1458,6 @@ function Inicio({
         />
         <Opcion
           tarea="reglas"
-          color={ASPECTO.reglas.color}
-          icono={ASPECTO.reglas.icono(20)}
           titulo="Poner reglas de captura"
           descripcion="Escribe en una copia de su archivo las reglas de Excel con las que se capturarán los datos: listas desplegables, rangos y columnas que dependen de otras. Puede proteger la hoja con una contraseña."
           ejemplo="Por ejemplo, un formato que repartirá a varias áreas: que «Estatus» sólo admita tres opciones y que «Motivo» sólo se llene si «Estatus» es «Rechazado»."
@@ -1513,8 +1472,6 @@ function Inicio({
 
 function Opcion({
   tarea,
-  color,
-  icono,
   titulo,
   descripcion,
   ejemplo,
@@ -1523,8 +1480,6 @@ function Opcion({
   orden,
 }: {
   tarea: Tarea;
-  color: string;
-  icono: React.ReactNode;
   titulo: string;
   descripcion: string;
   ejemplo: string;
@@ -1543,36 +1498,31 @@ function Opcion({
       data-tarea={tarea}
       aria-labelledby={`${id}-titulo`}
       style={{ "--orden": orden } as React.CSSProperties}
-      className="revelar group relative flex flex-col rounded-(--radius-tarjeta) bg-superficie p-6 transition-[box-shadow,transform] duration-300 ease-resorte hover:shadow-[0_8px_30px_rgb(0_0_0/0.08)] has-[button:active]:scale-[0.985] has-[button:focus-visible]:outline-3 has-[button:focus-visible]:outline-acento/45"
+      className="revelar group relative flex flex-col rounded-tarjeta bg-superficie p-6 transition-[box-shadow,scale] duration-200 ease-salida hover:shadow-alzada has-[button:active]:duration-100 motion-safe:has-[button:active]:scale-[0.985] has-[button:focus-visible]:outline-2 has-[button:focus-visible]:outline-acento"
     >
       <div className="flex items-center gap-3">
-        <span
-          aria-hidden
-          className={`flex size-10 shrink-0 items-center justify-center rounded-[0.625rem] text-sobre-acento ${color}`}
-        >
-          {icono}
-        </span>
-        <h3 id={`${id}-titulo`} className="titulo-1 text-[1.3125rem] text-balance">
+        <IconoTarea tarea={tarea} tamano="grande" />
+        <h3 id={`${id}-titulo`} className="text-xl leading-tight font-semibold tracking-tight text-balance">
           {titulo}
         </h3>
       </div>
-      <p className="mt-3 max-w-md text-[0.9375rem] leading-relaxed text-tenue">{descripcion}</p>
+      <p className="mt-3 max-w-md text-cuerpo leading-relaxed text-tenue">{descripcion}</p>
       <p className="pie mt-3 max-w-md">{ejemplo}</p>
 
       <div className="mt-auto flex items-center justify-between gap-3 pt-6">
         <button
           type="button"
           onClick={onElegir}
-          // Siete botones «Empezar» seguidos suenan iguales en la lista de
+          // Nueve botones «Empezar» seguidos suenan iguales en la lista de
           // botones del lector de pantalla: el nombre lleva la tarea.
           aria-label={`${enCurso ? "Continuar" : "Empezar"}: ${titulo}`}
-          className="flex items-center gap-0.5 text-[0.9375rem] font-medium text-acento outline-none after:absolute after:inset-0 after:rounded-(--radius-tarjeta)"
+          className="flex items-center gap-0.5 text-cuerpo font-medium text-acento outline-none after:absolute after:inset-0 after:rounded-tarjeta"
         >
           {enCurso ? "Continuar" : "Empezar"}
           <ChevronRight
             size={17}
             aria-hidden
-            className="transition-transform duration-300 ease-resorte group-hover:translate-x-0.5"
+            className="transition-[translate] duration-150 ease-salida motion-safe:group-hover:translate-x-0.5"
           />
         </button>
         {enCurso && <Etiqueta tono="acento">En curso</Etiqueta>}

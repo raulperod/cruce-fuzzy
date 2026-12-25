@@ -6,17 +6,18 @@ import Boton from "../componentes/Boton";
 import { GuardarConfiguracion } from "../componentes/Configuracion";
 import EsperaGeneracion from "../componentes/EsperaGeneracion";
 import Interruptor from "../componentes/Interruptor";
-import { AccionPrincipal } from "../componentes/Pantalla";
+import { AccionPrincipal, PistaAccion } from "../componentes/Pantalla";
 import Tarjeta from "../componentes/Tarjeta";
 import { useGeneracion } from "../componentes/useGeneracion";
 import { useAvisarEnMarcha } from "../componentes/useSondeo";
-import { CLASE_CAMPO, Campo } from "../componentes/reglas/campos";
+import Campo, { CLASE_CAMPO } from "../componentes/Campo";
 import {
   type Accion,
   type EstadoReglas,
   construirConfiguracion,
   revisionVigente,
 } from "../estado/reglas";
+import { describirColumnas } from "./describirReglas";
 import { apiReglas } from "../servicios/api";
 import { plural } from "../servicios/formato";
 
@@ -100,7 +101,12 @@ export default function PasoResultadoReglas({ estado, despachar, onEnMarcha }: P
       {revision ? (
         <Alerta
           tono="info"
-          titulo={`${plural(revision.columnas_con_reglas, "columna con reglas", "columnas con reglas")}, ${plural(dependencias, "dependencia", "dependencias")}`}
+          titulo={[
+            plural(revision.columnas_con_reglas, "columna con reglas", "columnas con reglas"),
+            dependencias > 0 && plural(dependencias, "dependencia", "dependencias"),
+          ]
+            .filter(Boolean)
+            .join(", ")}
         >
           {revision.sustituidas > 0
             ? `${plural(revision.sustituidas, "validación del original se sustituye", "validaciones del original se sustituyen")} por las nuevas. `
@@ -124,6 +130,20 @@ export default function PasoResultadoReglas({ estado, despachar, onEnMarcha }: P
         </Alerta>
       )}
 
+      {revision && (
+        <Tarjeta titulo="Qué reglas se ponen">
+          <ul className="-my-2 divide-y divide-borde text-sm">
+            {describirColumnas(estado.columnas ?? [], estado.reglas, estado.columnasCaptura).map(
+              ({ columna, lleva }) => (
+                <li key={columna} className="py-2 [overflow-wrap:anywhere]">
+                  <span className="font-medium">{columna}:</span> {lleva.join("; ")}
+                </li>
+              ),
+            )}
+          </ul>
+        </Tarjeta>
+      )}
+
       <Tarjeta titulo="Proteger la hoja">
         <Interruptor
           etiqueta="Proteger la hoja con una contraseña"
@@ -142,7 +162,7 @@ export default function PasoResultadoReglas({ estado, despachar, onEnMarcha }: P
                   value={contrasena}
                   disabled={generando}
                   onChange={(evento) => setContrasena(evento.target.value)}
-                  className={CLASE_CAMPO}
+                  className={`${CLASE_CAMPO} w-full`}
                 />
               </Campo>
               <Campo etiqueta="Escríbala otra vez">
@@ -152,7 +172,7 @@ export default function PasoResultadoReglas({ estado, despachar, onEnMarcha }: P
                   value={repeticion}
                   disabled={generando}
                   onChange={(evento) => setRepeticion(evento.target.value)}
-                  className={CLASE_CAMPO}
+                  className={`${CLASE_CAMPO} w-full`}
                 />
               </Campo>
             </div>
@@ -161,11 +181,12 @@ export default function PasoResultadoReglas({ estado, despachar, onEnMarcha }: P
                 {problema}
               </p>
             )}
+            <p className="pie">
+              La contraseña sólo evita cambios por descuido; los datos se pueden leer. Anótela: aquí
+              no se guarda.
+            </p>
           </div>
         )}
-        <div className="mt-2">
-          <Alerta tono="aviso">La protección evita errores, no guarda secretos.</Alerta>
-        </div>
       </Tarjeta>
 
       {estado.descargado && (
@@ -176,7 +197,7 @@ export default function PasoResultadoReglas({ estado, despachar, onEnMarcha }: P
       )}
 
       {revision && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-(--radius-tarjeta) bg-superficie p-5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-tarjeta bg-superficie p-5">
           <p className="pie mr-auto">¿Pondrá las mismas reglas en otros archivos?</p>
           <GuardarConfiguracion
             nombreSugerido="Reglas de captura"
@@ -188,6 +209,8 @@ export default function PasoResultadoReglas({ estado, despachar, onEnMarcha }: P
       <EsperaGeneracion generacion={generacion} />
 
       <AccionPrincipal>
+        {/* Si ya se escribió algo, el motivo se ve junto a los campos. */}
+        {problema !== null && !mostrarProblema && <PistaAccion>{problema}</PistaAccion>}
         <Boton
           onClick={descargar}
           cargando={generando}

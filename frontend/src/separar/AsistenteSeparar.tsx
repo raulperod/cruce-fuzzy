@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import AvisoError from "../componentes/AvisoError";
 import Boton from "../componentes/Boton";
+import { CLASE_CAMPO_COMPACTO, CLASE_ETIQUETA } from "../componentes/Campo";
 import IndicadorPasos from "../componentes/IndicadorPasos";
 import {
   BarraAcciones,
@@ -249,7 +250,7 @@ export default function AsistenteSeparar({ asegurarSesion, onInicio }: Props) {
         {paso === 1 && !archivo && (
           <div className="flex flex-col gap-5">
             <ZonaCarga
-              etiqueta="archivo a separar"
+              objeto="el archivo a separar"
               cargando={cargando}
               onArchivo={cargar}
               soloXlsx
@@ -267,43 +268,44 @@ export default function AsistenteSeparar({ asegurarSesion, onInicio }: Props) {
         )}
 
         {paso === 1 && archivo && (
-          <div className="rounded-(--radius-tarjeta) bg-superficie p-5">
+          <div className="rounded-tarjeta bg-superficie p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-3">
-                <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-acento-suave text-acento">
+                <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-control bg-acento-suave text-acento">
                   <FileSpreadsheet size={18} />
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate font-medium" title={archivo.nombre_mostrado}>
+                  <h3 className="titular truncate" title={archivo.nombre_mostrado}>
                     {archivo.nombre_mostrado}
-                  </p>
+                  </h3>
                   <p className="pie mt-0.5">
                     {numero(archivo.filas)} filas · {archivo.columnas.length} columnas ·{" "}
                     {bytes(archivo.tamano_bytes)}
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
+              <Boton
+                tono="sutil"
+                tamano="compacto"
+                icono={<RefreshCw size={13} />}
+                className="shrink-0"
                 onClick={() => {
                   setArchivo(null);
                   setError(null);
                 }}
-                className="pulsable flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno"
               >
-                <RefreshCw size={13} />
                 Cambiar archivo
-              </button>
+              </Boton>
             </div>
 
             {archivo.hojas.length > 1 && (
               <label className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-                <span className="text-tenue">Hoja</span>
+                <span className={CLASE_ETIQUETA}>Hoja</span>
                 <select
                   value={archivo.hoja_activa ?? ""}
                   disabled={cargando}
                   onChange={(evento) => cambiarHoja({ hoja: evento.target.value })}
-                  className="rounded-(--radius-control) border border-borde bg-elevada px-3 py-1.5 text-sm font-medium"
+                  className={`${CLASE_CAMPO_COMPACTO} font-medium`}
                 >
                   {archivo.hojas.map((hoja) => (
                     <option key={hoja} value={hoja}>

@@ -2,6 +2,8 @@ import { FileSpreadsheet, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import Alerta from "../componentes/Alerta";
+import Boton from "../componentes/Boton";
+import { CLASE_CAMPO_COMPACTO } from "../componentes/Campo";
 import Dialogo from "../componentes/Dialogo";
 import TablaVistaPrevia from "../componentes/TablaVistaPrevia";
 import FilaNombres from "../componentes/FilaNombres";
@@ -41,10 +43,9 @@ export default function Paso1Carga({ estado, despachar, asegurarSesion, descarta
       const info = await api.subirArchivo(sesion, ranura, archivo, "cruzar");
       despachar({ tipo: "archivo", ranura, valor: info });
     } catch (error) {
-      despachar({
-        tipo: "error",
-        valor: error instanceof ErrorApi ? error.message : "No se pudo cargar el archivo.",
-      });
+      const motivo = error instanceof ErrorApi ? error.message : "No se pudo cargar el archivo.";
+      // Con dos archivos, el aviso tiene que decir cuál.
+      despachar({ tipo: "error", valor: `${ETIQUETAS[ranura]} («${archivo.name}»): ${motivo}` });
     } finally {
       setCargando(null);
     }
@@ -56,10 +57,10 @@ export default function Paso1Carga({ estado, despachar, asegurarSesion, descarta
       const info = await api.cambiarHoja(estado.sesion!, ranura, cambio);
       despachar({ tipo: "archivo", ranura, valor: info });
     } catch (error) {
-      despachar({
-        tipo: "error",
-        valor: error instanceof ErrorApi ? error.message : "No se pudo volver a leer el archivo.",
-      });
+      const motivo =
+        error instanceof ErrorApi ? error.message : "No se pudo volver a leer el archivo.";
+      const nombre = estado.archivos[ranura]?.nombre_mostrado;
+      despachar({ tipo: "error", valor: `${ETIQUETAS[ranura]} («${nombre}»): ${motivo}` });
     } finally {
       setCargando(null);
     }
@@ -97,7 +98,7 @@ export default function Paso1Carga({ estado, despachar, asegurarSesion, descarta
               />
             ) : (
               <ZonaCarga
-                etiqueta={ETIQUETAS[ranura]}
+                objeto={`el ${ETIQUETAS[ranura]}`}
                 cargando={cargando === ranura}
                 onArchivo={(archivo) => subir(ranura, archivo)}
               />
@@ -120,14 +121,14 @@ interface PropsResumen {
 
 export function ResumenArchivo({ info, cargando, pedirFilas, onCambiarHoja, onQuitar }: PropsResumen) {
   return (
-    <div className="flex flex-col gap-4 rounded-(--radius-tarjeta) bg-superficie p-5">
+    <div className="flex flex-col gap-4 rounded-tarjeta bg-superficie p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-acento-suave text-acento">
+          <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-control bg-acento-suave text-acento">
             <FileSpreadsheet size={18} />
           </span>
           <div className="min-w-0">
-            <p className="truncate font-medium" title={info.nombre_mostrado}>
+            <p className="line-clamp-2 font-medium break-all" title={info.nombre_mostrado}>
               {info.nombre_mostrado}
             </p>
             <p className="pie mt-0.5">
@@ -137,14 +138,16 @@ export function ResumenArchivo({ info, cargando, pedirFilas, onCambiarHoja, onQu
             </p>
           </div>
         </div>
-        <button
-          type="button"
+        <Boton
+          tono="sutil"
+          tamano="compacto"
           onClick={onQuitar}
-          className="pulsable flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno"
+          icono={<RefreshCw size={13} aria-hidden />}
+          aria-label={`Cambiar «${info.nombre_mostrado}»`}
+          className="shrink-0"
         >
-          <RefreshCw size={13} />
           Cambiar
-        </button>
+        </Boton>
       </div>
 
       {info.hojas.length > 1 && (
@@ -153,8 +156,9 @@ export function ResumenArchivo({ info, cargando, pedirFilas, onCambiarHoja, onQu
           <select
             value={info.hoja_activa ?? ""}
             disabled={cargando}
+            aria-label={`Hoja de «${info.nombre_mostrado}»`}
             onChange={(evento) => onCambiarHoja({ hoja: evento.target.value })}
-            className="rounded-(--radius-control) border border-borde bg-elevada px-3 py-1.5 text-sm font-medium disabled:text-tenue"
+            className={`${CLASE_CAMPO_COMPACTO} max-w-full font-medium`}
           >
             {info.hojas.map((hoja) => (
               <option key={hoja} value={hoja}>

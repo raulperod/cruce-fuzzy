@@ -17,6 +17,8 @@ test("con otra contraseña no se entra", async ({ page }) => {
   await entrar(page, "nadie", `${CONTRASENA}-otra`);
   await expect(page.getByRole("alert")).toContainText("No se pudo entrar");
   await expect(page.getByLabel("Contraseña", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Contraseña", { exact: true })).toBeFocused();
+  await expect(page.getByLabel("Contraseña", { exact: true })).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByRole("heading", { name: "¿Qué quiere hacer?" })).toHaveCount(0);
 });
 

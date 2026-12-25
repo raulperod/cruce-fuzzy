@@ -93,6 +93,8 @@ export interface EstadoRevisar {
   columnas: ColumnaElegida[];
   comparacion: Comparacion;
   comparacionPropuesta: boolean;
+  /** Se cambió a mano algo de lo que se revisa: cambiar de archivo lo tira. */
+  aMano: boolean;
   idTarea: string | null;
   progreso: Progreso | null;
   resumen: ResumenRevision | null;
@@ -116,6 +118,7 @@ export const estadoInicial: EstadoRevisar = {
   columnas: [],
   comparacion: SIN_COMPARAR,
   comparacionPropuesta: false,
+  aMano: false,
   idTarea: null,
   progreso: null,
   resumen: null,
@@ -227,6 +230,15 @@ export function puedeAvanzar(estado: EstadoRevisar, paso: Paso): boolean {
   }
 }
 
+/** Hay algo que cambiar de archivo, hoja o fila de los nombres tiraría. */
+export function sePerderiaAlgo(estado: EstadoRevisar): boolean {
+  return estado.aMano || estado.resumen !== null;
+}
+
+/** Lo que dice la confirmación antes de tirarlo. */
+export const AVISO_DESCARTAR_REVISION =
+  "Se descartará lo que eligió para revisar y el resultado de la revisión. Si lo va a repetir con otro archivo, guárdelo antes como configuración.";
+
 /** La revisión sigue en el servidor y alguien tiene que esperarla. */
 export function enMarcha(estado: EstadoRevisar): boolean {
   return Boolean(estado.idTarea) && !estado.resumen && estado.progreso?.estado !== "error";
@@ -277,6 +289,7 @@ function enBlanco(propuestas: RespuestaColumnasRevision): Partial<EstadoRevisar>
     columnas: propuestas.columnas.map(({ nombre }) => ({ nombre, ...NADA, propuesta: false })),
     comparacion: SIN_COMPARAR,
     comparacionPropuesta: false,
+    aMano: false,
   };
 }
 
@@ -288,6 +301,7 @@ function conPropuesta(propuestas: RespuestaColumnasRevision): Partial<EstadoRevi
     })),
     comparacion: propuestas.comparacion ?? SIN_COMPARAR,
     comparacionPropuesta: propuestas.comparacion !== null,
+    aMano: false,
   };
 }
 
@@ -305,6 +319,7 @@ export function reductor(estado: EstadoRevisar, accion: Accion): EstadoRevisar {
         columnas: [],
         comparacion: SIN_COMPARAR,
         comparacionPropuesta: false,
+        aMano: false,
         salida: null,
         descartadas: [],
         configuracion: olvidarArchivo(estado.configuracion),
@@ -324,6 +339,7 @@ export function reductor(estado: EstadoRevisar, accion: Accion): EstadoRevisar {
       return {
         ...estado,
         ...sinResultado(),
+        aMano: true,
         columnas: estado.columnas.map((columna) => {
           if (columna.nombre !== accion.nombre) return columna;
           const cambiada = { ...columna, ...accion.cambio, propuesta: false };
@@ -353,6 +369,7 @@ export function reductor(estado: EstadoRevisar, accion: Accion): EstadoRevisar {
         ...sinResultado(),
         comparacion,
         comparacionPropuesta: false,
+        aMano: true,
         configuracion: confirmarCampo(estado.configuracion, (c) => {
           const dato = DATOS.find((d) => c.campo === `comparacion.${d}`);
           // También las que esta elección dejó sin efecto.
@@ -525,6 +542,7 @@ function aplicarResolucion(estado: EstadoRevisar, nuevas: ColumnaResuelta[]): Es
     })),
     comparacion,
     comparacionPropuesta: false,
+    aMano: false,
     descartadas: [...descartadas.values()],
   };
 }

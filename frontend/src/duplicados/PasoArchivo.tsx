@@ -81,7 +81,7 @@ export default function PasoArchivo({ estado, despachar, asegurarSesion, descart
           }
         />
       ) : (
-        <ZonaCarga etiqueta="Archivo" cargando={cargando} onArchivo={subir} />
+        <ZonaCarga objeto="el archivo" cargando={cargando} onArchivo={subir} />
       )}
     </div>
   );

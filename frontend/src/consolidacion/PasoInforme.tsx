@@ -5,14 +5,15 @@ import {
   ChevronDown,
   Download,
   GitMerge,
-  Loader2,
   Split,
   Undo2,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import Alerta from "../componentes/Alerta";
 import Boton from "../componentes/Boton";
+import { CLASE_CAMPO_COMPACTO } from "../componentes/Campo";
+import Cifra from "../componentes/Cifra";
 import ControlSegmentado from "../componentes/ControlSegmentado";
 import Dialogo from "../componentes/Dialogo";
 import Etiqueta from "../componentes/Etiqueta";
@@ -20,6 +21,9 @@ import EsperaGeneracion from "../componentes/EsperaGeneracion";
 import { AccionPrincipal, PistaAccion } from "../componentes/Pantalla";
 import SepararPorColumnas from "../componentes/SepararPorColumnas";
 import Tarjeta from "../componentes/Tarjeta";
+import TarjetaOpcion from "../componentes/TarjetaOpcion";
+import { Cargando, Vacio } from "../componentes/estados";
+import { CABECERA_TABLA, CELDA_TABLA, MARCO_TABLA, TABLA } from "../componentes/tabla";
 import { useGeneracion } from "../componentes/useGeneracion";
 import { useAvisarEnMarcha } from "../componentes/useSondeo";
 import type { AccionConsolidar, EstadoConsolidar } from "../estado/consolidacion";
@@ -52,7 +56,7 @@ const LOTE_MAXIMO = 500;
 const TOPE_DETALLE_INCIDENCIA = 500;
 
 const NOMBRE_TIPO: Record<TipoCambio, string> = {
-  RELLENO: "Relleno",
+  RELLENO: "Se llena",
   MODIFICACION: "Modificación",
   BORRADO: "Borrado",
   CONFLICTO: "Conflicto",
@@ -131,6 +135,14 @@ export default function PasoInforme({
     (mensaje: string | null) => despachar({ tipo: "error", valor: mensaje }),
     [despachar],
   );
+
+  // Aplicar o deshacer cambia la vista entera sin cambiar de paso, y lo que pasó se
+  // dice arriba: el botón está abajo.
+  const vista = useRef(estado.ultimaAplicacion);
+  useEffect(() => {
+    if (vista.current !== estado.ultimaAplicacion) window.scrollTo({ top: 0 });
+    vista.current = estado.ultimaAplicacion;
+  }, [estado.ultimaAplicacion]);
 
   const resumen = estado.resumen;
   const hayInforme = Boolean(resumen);
@@ -289,11 +301,7 @@ export default function PasoInforme({
     const pendientes = hecho.conflictos_sin_resolver;
     return (
       <div className="flex flex-col gap-5">
-        <Alerta tono="exito" titulo={
-          hecho.version === 1
-            ? "Su base, actualizada"
-            : `Su base, actualizada (versión ${hecho.version})`
-        }>
+        <Alerta tono="exito" titulo="Su base, actualizada">
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
             <p className="max-w-2xl">
               Se {hecho.aplicados === 1 ? "actualizó" : "actualizaron"}{" "}
@@ -375,7 +383,7 @@ export default function PasoInforme({
 
         <section
           aria-labelledby="titulo-y-ahora"
-          className="rounded-(--radius-tarjeta) bg-superficie px-5 py-4"
+          className="rounded-tarjeta bg-superficie px-5 py-4"
         >
           <h3 id="titulo-y-ahora" className="titular">
             ¿Y ahora?
@@ -383,7 +391,8 @@ export default function PasoInforme({
           <ul className="mt-2 divide-y divide-borde">
             <li className="flex flex-wrap items-center justify-between gap-3 py-3">
               <p className="text-sm text-tenue">
-                ¿Le devolvieron más archivos? Cárguelos sobre esta misma base.
+                ¿Le devolvieron más archivos? Cárguelos sobre esta misma base. Al hacerlo ya no
+                podrá deshacer esta actualización.
               </p>
               <Boton
                 tono="secundario"
@@ -463,16 +472,36 @@ export default function PasoInforme({
     resumen.total_cambios - estado.exclusiones.size - pendientesMarcados,
     0,
   );
-  const identificadoresPagina = cambios.map((cambio) => cambio.identificador);
+  const porDecidir = (cambio: Cambio) =>
+    cambio.tipo === "CONFLICTO" && !estado.conflictos[cambio.identificador];
+  // Un conflicto sin decidir no se puede marcar: no cuenta para «todos».
+  const identificadoresPagina = cambios
+    .filter((cambio) => !porDecidir(cambio))
+    .map((cambio) => cambio.identificador);
   const todosMarcados =
     identificadoresPagina.length > 0 &&
     identificadoresPagina.every((identificador) => !estado.exclusiones.has(identificador));
+  const paginaConPendientes = cambios.some(porDecidir);
+
+  // Cuántas celdas que ya tienen dato se pisan. El resumen no dice de qué tipo es lo
+  // desmarcado: si hay algo fuera de los conflictos, las cifras son un máximo.
+  const idsConflicto = new Set(conflictos.map((cambio) => cambio.identificador));
+  const esMaximo = [...estado.exclusiones].some((id) => !idsConflicto.has(id));
+  const valoresElegidos = conflictos
+    .filter((cambio) => cambio.valor_actual && !estado.exclusiones.has(cambio.identificador))
+    .flatMap((cambio) =>
+      cambio.alternativas
+        .filter((a) => a.origen === estado.conflictos[cambio.identificador])
+        .map((a) => a.valor),
+    );
+  const reemplazadas = resumen.modificaciones + valoresElegidos.filter(Boolean).length;
+  const vaciadas = resumen.borrados + valoresElegidos.filter((valor) => !valor).length;
 
   // Sólo se ofrecen los filtros que tienen algo: uno con 0 es un callejón.
   const filtros: { valor: FiltroTipo; etiqueta: string; cuenta?: number }[] = [
     { valor: "TODOS", etiqueta: "Todos", cuenta: resumen.total_cambios },
     ...(resumen.rellenos > 0
-      ? [{ valor: "RELLENO" as FiltroTipo, etiqueta: "Rellenos", cuenta: resumen.rellenos }]
+      ? [{ valor: "RELLENO" as FiltroTipo, etiqueta: "Se llenan", cuenta: resumen.rellenos }]
       : []),
     ...(resumen.modificaciones > 0
       ? [
@@ -495,7 +524,7 @@ export default function PasoInforme({
     <div className="flex flex-col gap-5">
       {versionDeshecha !== null && (
         <div className="desplegar">
-          <Alerta tono="info" titulo={`Se deshizo la versión ${versionDeshecha}`}>
+          <Alerta tono="info" titulo="Se deshizo la última actualización">
             Su base vuelve a estar como antes y los archivos devueltos siguen
             cargados. Sus exclusiones y los conflictos que ya había decidido se conservaron.
           </Alerta>
@@ -507,7 +536,7 @@ export default function PasoInforme({
           tono="aviso"
           titulo={`${plural(resumen.ya_decididos.length, "cambio toca una celda", "cambios tocan celdas")} que ya decidió antes`}
         >
-          En una ronda anterior usted ya aplicó o descartó un valor en{" "}
+          En una actualización anterior usted ya aplicó o descartó un valor en{" "}
           {resumen.ya_decididos.length === 1 ? "esa celda" : "esas celdas"}. Para no pasar por
           encima de esa decisión, {resumen.ya_decididos.length === 1 ? "aparece" : "aparecen"}{" "}
           desmarcado{resumen.ya_decididos.length === 1 ? "" : "s"}: márquelo sólo si quiere
@@ -565,40 +594,41 @@ export default function PasoInforme({
             <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
               <p>{incidencia.detalle}</p>
               {incidencia.detalles.length > 0 && (
-                <button
-                  type="button"
+                <Boton
+                  tono="sutil"
+                  tamano="compacto"
                   onClick={() => alternarIncidencia(clave)}
                   aria-expanded={abierta}
-                  className="pulsable -my-0.5 flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 font-medium text-acento hover:bg-relleno"
+                  className="shrink-0"
                 >
                   {abierta ? "Ocultar filas" : `Ver filas (${numero(incidencia.detalles.length)})`}
                   <ChevronDown
                     size={15}
                     aria-hidden
-                    className={`transition-transform duration-500 ease-resorte ${abierta ? "rotate-180" : ""}`}
+                    className={`transition-transform duration-200 ease-salida ${abierta ? "rotate-180" : ""}`}
                   />
-                </button>
+                </Boton>
               )}
             </div>
 
             {abierta && (
-              <div className="desplegar mt-3 max-h-56 overflow-y-auto rounded-lg bg-superficie text-tinta">
-                <table className="w-full border-collapse text-left text-xs">
+              <div className={`desplegar mt-3 max-h-56 bg-superficie text-tinta ${MARCO_TABLA}`}>
+                <table className={TABLA}>
                   <thead>
                     <tr>
-                      <th className="sticky top-0 border-b border-borde bg-superficie px-3 py-1.5 font-semibold text-tenue">
+                      <th className={`sticky top-0 ${CABECERA_TABLA}`}>
                         Fila
                       </th>
-                      <th className="sticky top-0 border-b border-borde bg-superficie px-3 py-1.5 font-semibold text-tenue">
+                      <th className={`sticky top-0 ${CABECERA_TABLA}`}>
                         Clave
                       </th>
                     </tr>
                   </thead>
                   <tbody>
                     {incidencia.detalles.map((detalle) => (
-                      <tr key={detalle.fila_excel} className="border-b border-borde last:border-0">
-                        <td className="px-3 py-1 text-tenue">{detalle.fila_excel}</td>
-                        <td className="px-3 py-1">
+                      <tr key={detalle.fila_excel}>
+                        <td className={`${CELDA_TABLA} text-tenue`}>{detalle.fila_excel}</td>
+                        <td className={CELDA_TABLA}>
                           {detalle.clave || <span className="text-tenue italic">vacía</span>}
                         </td>
                       </tr>
@@ -620,6 +650,7 @@ export default function PasoInforme({
       {hayConflictos && (
         <TarjetaConflictos
           conflictos={conflictos}
+          total={resumen.conflictos}
           elegidos={estado.conflictos}
           onElegir={(identificador, origen) =>
             despachar({ tipo: "resolverConflicto", identificador, origen })
@@ -627,6 +658,13 @@ export default function PasoInforme({
         />
       )}
 
+      {resumen.total_cambios === 0 ? (
+        <Tarjeta>
+          <Vacio>
+            No hay nada que cambiar: la base ya tiene esos datos o ninguna fila coincidió.
+          </Vacio>
+        </Tarjeta>
+      ) : (
       <Tarjeta
         titulo="Revise los cambios"
         descripcion={`${plural(total, "cambio", "cambios")} con este filtro. Desmarque los que no quiera aplicar.`}
@@ -637,7 +675,7 @@ export default function PasoInforme({
                 aria-label="Filtrar por columna"
                 value={columna}
                 onChange={(evento) => setColumna(evento.target.value)}
-                className="rounded-(--radius-control) border border-borde bg-elevada px-2.5 py-1 text-[0.8125rem]"
+                className={CLASE_CAMPO_COMPACTO}
               >
                 <option value="">Todas las columnas</option>
                 {estado.parejas.map((pareja) => (
@@ -656,22 +694,21 @@ export default function PasoInforme({
           </div>
         }
       >
-        {cargando ? (
-          <p className="flex items-center justify-center gap-2 py-8 text-sm text-tenue">
-            <Loader2 size={16} className="animate-spin" />
-            Cargando…
-          </p>
+        {cargando && cambios.length === 0 ? (
+          <Cargando className="justify-center py-8">Cargando…</Cargando>
         ) : cambios.length === 0 ? (
-          <p className="py-8 text-center text-sm text-tenue">
-            No hay cambios con este filtro.
-          </p>
+          <Vacio>No hay cambios con este filtro.</Vacio>
         ) : (
-          <>
+          <div aria-busy={cargando} className={cargando ? "recargando" : undefined}>
             <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
               <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
-                  checked={todosMarcados}
+                  checked={todosMarcados && !paginaConPendientes}
+                  ref={(casilla) => {
+                    if (casilla) casilla.indeterminate = todosMarcados && paginaConPendientes;
+                  }}
+                  disabled={identificadoresPagina.length === 0}
                   onChange={() =>
                     despachar({
                       tipo: "excluirVarios",
@@ -679,22 +716,20 @@ export default function PasoInforme({
                       excluir: todosMarcados,
                     })
                   }
-                  className="size-4"
                 />
                 <span className="text-tenue">
                   Todos los de esta página
                 </span>
               </label>
               {total > cambios.length && (
-                <button
-                  type="button"
-                  disabled={marcandoTodo}
+                <Boton
+                  tono="sutil"
+                  tamano="compacto"
+                  cargando={marcandoTodo}
                   onClick={() => marcarTodoElFiltro(todosMarcados)}
-                  className="pulsable flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno disabled:text-tenue"
                 >
-                  {marcandoTodo && <Loader2 size={13} className="animate-spin" />}
                   {todosMarcados ? "Desmarcar" : "Marcar"} los {numero(total)} de este filtro
-                </button>
+                </Boton>
               )}
               {estado.exclusiones.size > 0 && (
                 <span className="pie ml-auto tabular-nums">
@@ -716,7 +751,7 @@ export default function PasoInforme({
                 return (
                   <li key={cambio.identificador}>
                     <label
-                      className={`flex cursor-pointer gap-3 rounded-xl border border-borde px-3 py-2.5 ${excluido ? "opacity-45" : ""}`}
+                      className={`flex cursor-pointer gap-3 rounded-panel border border-borde px-3 py-2.5 ${excluido ? "bg-relleno/40" : ""}`}
                     >
                       <input
                         type="checkbox"
@@ -726,10 +761,10 @@ export default function PasoInforme({
                         onChange={() =>
                           despachar({ tipo: "alternarExclusion", identificador: cambio.identificador })
                         }
-                        className="mt-0.5 size-4 shrink-0 disabled:cursor-not-allowed"
+                        className="mt-0.5 shrink-0 disabled:cursor-not-allowed"
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem]">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-nota">
                           <span className="font-medium">{cambio.clave}</span>
                           <span className="text-tenue">· fila {cambio.fila_excel} · {cambio.columna}</span>
                           <Etiqueta tono={TONO_TIPO[cambio.tipo]}>{NOMBRE_TIPO[cambio.tipo]}</Etiqueta>
@@ -738,7 +773,7 @@ export default function PasoInforme({
                         <span className="mt-1 block text-sm">
                           <span className="text-tenue">{cambio.valor_actual || "vacía"}</span>
                           {" → "}
-                          <span className="font-medium">
+                          <span className={`font-medium ${excluido ? "line-through" : ""}`}>
                             {cambio.tipo === "CONFLICTO" && !elegido ? (
                               <span className="font-normal text-alerta">por decidir, arriba</span>
                             ) : (
@@ -746,6 +781,7 @@ export default function PasoInforme({
                             )}
                           </span>
                         </span>
+                        {excluido && <span className="pie mt-0.5 block">No se aplicará</span>}
                         {cambio.tipo !== "CONFLICTO" && (
                           <span className="pie mt-0.5 block truncate">de {cambio.origen}</span>
                         )}
@@ -756,23 +792,19 @@ export default function PasoInforme({
               })}
             </ul>
 
-            <div className="relative hidden overflow-x-auto rounded-xl border border-borde sm:block">
-              <table className="w-full border-collapse text-left text-[0.8125rem]">
+            <div className={`relative hidden sm:block ${MARCO_TABLA}`}>
+              <table className={TABLA}>
                 <thead>
-                  <tr className="bg-fondo/60">
-                    <th className="w-10 border-b border-borde px-3 py-2">
+                  <tr>
+                    <th className={`w-10 ${CABECERA_TABLA}`}>
                       <span className="sr-only">Aplicar</span>
                     </th>
-                    <th className="border-b border-borde px-3 py-2 text-xs font-semibold text-tenue">Fila</th>
-                    <th className="border-b border-borde px-3 py-2 text-xs font-semibold text-tenue">Clave</th>
-                    <th className="border-b border-borde px-3 py-2 text-xs font-semibold text-tenue">Columna</th>
-                    <th className="border-b border-borde px-3 py-2 text-xs font-semibold text-tenue">
-                      Valor actual
-                    </th>
-                    <th className="border-b border-borde px-3 py-2 text-xs font-semibold text-tenue">
-                      Valor nuevo
-                    </th>
-                    <th className="border-b border-borde px-3 py-2 text-xs font-semibold text-tenue">Origen</th>
+                    <th className={CABECERA_TABLA}>Fila</th>
+                    <th className={CABECERA_TABLA}>Clave</th>
+                    <th className={CABECERA_TABLA}>Columna</th>
+                    <th className={CABECERA_TABLA}>Valor actual</th>
+                    <th className={CABECERA_TABLA}>Valor nuevo</th>
+                    <th className={CABECERA_TABLA}>Origen</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -786,11 +818,9 @@ export default function PasoInforme({
                     return (
                       <tr
                         key={cambio.identificador}
-                        className={`border-b border-borde last:border-0 ${
-                          excluido ? "opacity-45" : "hover:bg-relleno/60"
-                        }`}
+                        className={excluido ? "bg-relleno/40" : "hover:bg-relleno/60"}
                       >
-                        <td className="px-3 py-2">
+                        <td className={CELDA_TABLA}>
                           <input
                             type="checkbox"
                             // Un conflicto sin decidir no se aplica aunque se
@@ -813,17 +843,17 @@ export default function PasoInforme({
                                 identificador: cambio.identificador,
                               })
                             }
-                            className="size-4 disabled:cursor-not-allowed"
+                            className="disabled:cursor-not-allowed"
                           />
                         </td>
-                        <td className="px-3 py-2 text-tenue">{cambio.fila_excel}</td>
+                        <td className={`${CELDA_TABLA} text-tenue`}>{cambio.fila_excel}</td>
                         <td
-                          className="max-w-[16rem] truncate px-3 py-2 font-medium"
+                          className={`max-w-[16rem] truncate font-medium ${CELDA_TABLA}`}
                           title={cambio.clave}
                         >
                           {cambio.clave}
                         </td>
-                        <td className="px-3 py-2">
+                        <td className={CELDA_TABLA}>
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <span className="font-medium">{cambio.columna}</span>
                             <Etiqueta tono={TONO_TIPO[cambio.tipo]}>{NOMBRE_TIPO[cambio.tipo]}</Etiqueta>
@@ -831,12 +861,13 @@ export default function PasoInforme({
                           </span>
                         </td>
                         <td
-                          className="max-w-[14rem] truncate px-3 py-2 text-tenue"
+                          className={`max-w-[14rem] truncate text-tenue ${CELDA_TABLA}`}
                           title={cambio.valor_actual}
                         >
                           {cambio.valor_actual || <span className="italic">vacía</span>}
                         </td>
-                        <td className="max-w-[18rem] px-3 py-2">
+                        <td className={`max-w-[18rem] ${CELDA_TABLA}`}>
+                          <span className={`block ${excluido ? "line-through" : ""}`}>
                           {esConflicto ? (
                             alternativaElegida ? (
                               <span className="block truncate font-medium" title={alternativaElegida.valor}>
@@ -850,9 +881,11 @@ export default function PasoInforme({
                               {cambio.valor_nuevo || <span className="font-normal text-tenue italic">vacía</span>}
                             </span>
                           )}
+                          </span>
+                          {excluido && <span className="pie block">No se aplicará</span>}
                         </td>
                         <td
-                          className="max-w-[12rem] truncate px-3 py-2 text-xs text-tenue"
+                          className={`max-w-[12rem] truncate text-xs text-tenue ${CELDA_TABLA}`}
                           title={esConflicto ? elegido : cambio.origen}
                         >
                           {esConflicto ? (elegido ?? "varios archivos") : cambio.origen}
@@ -886,10 +919,12 @@ export default function PasoInforme({
                 </Boton>
               </div>
             )}
-          </>
+          </div>
         )}
       </Tarjeta>
+      )}
 
+      {resumen.total_cambios > 0 && (
       <AccionPrincipal>
         <PistaAccion>
           {conflictosSinResolver > 0
@@ -904,9 +939,10 @@ export default function PasoInforme({
           className="shrink-0 whitespace-nowrap"
           icono={<Check size={15} />}
         >
-          Aplicar {plural(aplicables, "cambio", "cambios")}
+          {aplicables === 0 ? "Aplicar cambios" : `Aplicar ${plural(aplicables, "cambio", "cambios")}`}
         </Boton>
       </AccionPrincipal>
+      )}
 
       <Dialogo
         abierto={confirmarAplicar}
@@ -918,9 +954,22 @@ export default function PasoInforme({
         onCancelar={() => setConfirmarAplicar(false)}
       >
         <p>
-          Se escribirán en la copia de su base que hay en este servidor, que pasará a la versión{" "}
-          {estado.version + 1}. El archivo que tiene en su equipo no se modifica.
+          Se escribirán en la copia de su base que hay en este servidor. El archivo que tiene
+          en su equipo no se modifica.
         </p>
+        {reemplazadas > 0 && (
+          <p className="mt-2 font-medium text-tinta">
+            {esMaximo ? "Hasta " : ""}
+            {plural(reemplazadas, "celda que ya tiene dato", "celdas que ya tienen dato")}{" "}
+            {reemplazadas === 1 ? "se reemplaza" : "se reemplazan"}.
+          </p>
+        )}
+        {vaciadas > 0 && (
+          <p className="mt-2 font-medium text-fallo">
+            {esMaximo ? "Hasta " : ""}
+            {plural(vaciadas, "celda con dato se vaciaría", "celdas con dato se vaciarían")}.
+          </p>
+        )}
         {conflictosSinResolver > 0 && (
           <p className="mt-2 font-medium text-alerta">
             {plural(
@@ -941,12 +990,12 @@ function MarcaDecidido({ cambio }: { cambio: Cambio }) {
   if (cambio.decidido_en_version == null) return null;
   const texto =
     cambio.decision_anterior === "rechazado"
-      ? `Descartado en la v${cambio.decidido_en_version}`
-      : `Aplicado en la v${cambio.decidido_en_version}`;
+      ? `Descartado en la actualización ${cambio.decidido_en_version}`
+      : `Aplicado en la actualización ${cambio.decidido_en_version}`;
   return (
     <Etiqueta
       tono="acento"
-      titulo="Ya lo decidió en una ronda anterior; por eso aparece desmarcado"
+      titulo="Ya lo decidió en una actualización anterior"
     >
       {texto}
     </Etiqueta>
@@ -958,15 +1007,18 @@ function MarcaDecidido({ cambio }: { cambio: Cambio }) {
  *  un botón diminuto dentro de una celda. */
 function TarjetaConflictos({
   conflictos,
+  total,
   elegidos,
   onElegir,
 }: {
   conflictos: Cambio[];
+  /** Los que hay en el informe; aquí llegan como mucho `LOTE_MAXIMO`. */
+  total: number;
   elegidos: Record<string, string>;
   onElegir: (identificador: string, origen: string) => void;
 }) {
   const resueltos = conflictos.filter((cambio) => elegidos[cambio.identificador]).length;
-  const terminado = conflictos.length > 0 && resueltos === conflictos.length;
+  const terminado = conflictos.length > 0 && resueltos === total;
   // Lo habitual es fiarse más de un área que de otra: se ofrece elegir todo de
   // un archivo de una vez, y después corregir alguno suelto si hace falta.
   const origenes = [
@@ -983,7 +1035,7 @@ function TarjetaConflictos({
   return (
     <section
       aria-labelledby="titulo-conflictos"
-      className="rounded-(--radius-tarjeta) bg-superficie p-5"
+      className="rounded-tarjeta bg-superficie p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
@@ -998,7 +1050,7 @@ function TarjetaConflictos({
             <h3 id="titulo-conflictos" className="titular">
               {terminado
                 ? "Conflictos resueltos"
-                : `Decida ${conflictos.length === 1 ? "el conflicto" : `los ${numero(conflictos.length)} conflictos`}`}
+                : `Decida ${total === 1 ? "el conflicto" : `los ${numero(total)} conflictos`}`}
             </h3>
             <p className="pie mt-0.5 max-w-xl">
               Dos archivos devueltos proponen valores distintos para la misma celda. Mientras
@@ -1007,14 +1059,22 @@ function TarjetaConflictos({
           </div>
         </div>
         <p className="cifra text-sm font-medium text-tenue" aria-live="polite">
-          {numero(resueltos)} de {numero(conflictos.length)}
+          {numero(resueltos)} de {numero(total)}
         </p>
       </div>
 
+      {conflictos.length > 0 && total > conflictos.length && (
+        <div className="mt-4">
+          <Alerta tono="aviso">
+            Se muestran {numero(conflictos.length)} de {numero(total)} conflictos; los demás no
+            se aplicarán. Para decidirlos, aplique estos cambios, cargue otra vez los mismos
+            archivos devueltos y calcule de nuevo.
+          </Alerta>
+        </div>
+      )}
+
       {conflictos.length === 0 ? (
-        <p className="mt-4 flex items-center gap-2 text-sm text-tenue">
-          <Loader2 size={15} className="animate-spin" /> Cargando conflictos…
-        </p>
+        <Cargando className="mt-4">Cargando conflictos…</Cargando>
       ) : (
         <>
         {conflictos.length > 1 && origenes.length > 1 && (
@@ -1037,44 +1097,24 @@ function TarjetaConflictos({
           {conflictos.map((cambio) => (
             <li key={cambio.identificador}>
               <fieldset>
-                <legend className="text-[0.8125rem] text-tenue">
+                <legend className="text-nota text-tenue">
                   Fila {cambio.fila_excel} · <span className="font-medium text-tinta">{cambio.clave}</span> ·{" "}
                   {cambio.columna}
-                  {cambio.valor_actual ? ` · ahora «${cambio.valor_actual}»` : " · ahora vacía"}
+                  {cambio.valor_actual ? ` · ahora «${cambio.valor_actual}»` : " · ahora vacía"}{" "}
+                  <MarcaDecidido cambio={cambio} />
                 </legend>
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  {cambio.alternativas.map((alternativa) => {
-                    const elegida = elegidos[cambio.identificador] === alternativa.origen;
-                    return (
-                      <label
-                        key={alternativa.origen}
-                        className={`pulsable pulsable-suave relative flex cursor-pointer flex-col rounded-xl px-3.5 py-3 pr-10 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-acento/45 ${
-                          elegida
-                            ? "bg-acento-suave shadow-[inset_0_0_0_2px_var(--color-acento)]"
-                            : "bg-relleno/50 hover:bg-relleno"
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name={`conflicto-${cambio.identificador}`}
-                          checked={elegida}
-                          onChange={() => onElegir(cambio.identificador, alternativa.origen)}
-                          className="sr-only"
-                        />
-                        <span className="truncate text-sm font-semibold" title={alternativa.valor}>
-                          {alternativa.valor || "vacía"}
-                        </span>
-                        <span className="pie mt-0.5 truncate">de {alternativa.origen}</span>
-                        {elegida && (
-                          <CheckCircle2
-                            size={18}
-                            aria-hidden
-                            className="desplegar absolute top-3 right-3 text-acento"
-                          />
-                        )}
-                      </label>
-                    );
-                  })}
+                  {cambio.alternativas.map((alternativa) => (
+                    <TarjetaOpcion
+                      key={alternativa.origen}
+                      grupo={`conflicto-${cambio.identificador}`}
+                      elegida={elegidos[cambio.identificador] === alternativa.origen}
+                      onElegir={() => onElegir(cambio.identificador, alternativa.origen)}
+                      titulo={alternativa.valor || "vacía"}
+                    >
+                      de {alternativa.origen}
+                    </TarjetaOpcion>
+                  ))}
                 </div>
               </fieldset>
             </li>
@@ -1083,28 +1123,5 @@ function TarjetaConflictos({
         </>
       )}
     </section>
-  );
-}
-
-function Cifra({
-  etiqueta,
-  valor,
-  tono = "neutro",
-}: {
-  etiqueta: string;
-  valor: string;
-  tono?: "neutro" | "alerta" | "fallo";
-}) {
-  return (
-    <div className="rounded-(--radius-tarjeta) bg-superficie px-4 py-3.5">
-      <p className="pie">{etiqueta}</p>
-      <p
-        className={`mt-1 cifra text-[1.75rem] leading-tight font-semibold ${
-          tono === "alerta" ? "text-alerta" : tono === "fallo" ? "text-fallo" : "text-tinta"
-        }`}
-      >
-        {valor}
-      </p>
-    </div>
   );
 }

@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import Alerta from "../componentes/Alerta";
 import Boton from "../componentes/Boton";
+import Cifra from "../componentes/Cifra";
 import { GuardarConfiguracion } from "../componentes/Configuracion";
 import ControlSegmentado from "../componentes/ControlSegmentado";
 import EsperaGeneracion from "../componentes/EsperaGeneracion";
@@ -154,14 +155,15 @@ export default function PasoResultado({ estado, despachar, onEnMarcha }: Props) 
   if (!resumen) return null;
 
   const ajustarUmbral = (
-    <button
-      type="button"
+    <Boton
+      tono="sutil"
+      tamano="compacto"
       onClick={() => despachar({ tipo: "paso", valor: 3 })}
       disabled={generando}
-      className="pulsable shrink-0 rounded-md px-2 py-1 font-medium text-acento hover:bg-relleno disabled:cursor-not-allowed disabled:text-tenue disabled:hover:bg-transparent"
+      className="shrink-0"
     >
       Ajustar el umbral
-    </button>
+    </Boton>
   );
   const encontrados = `Se encontraron ${plural(resumen.grupos, "grupo", "grupos")} con ${plural(resumen.filas_en_grupos, "fila", "filas")}`;
 
@@ -190,14 +192,15 @@ export default function PasoResultado({ estado, despachar, onEnMarcha }: Props) 
               Mientras no decida, el archivo depurado conserva todas sus filas.
             </span>
             {cifras?.siguiente != null && (
-              <button
-                type="button"
+              <Boton
+                tono="sutil"
+                tamano="compacto"
                 onClick={() => setGrupo(cifras.siguiente)}
                 disabled={!sePuedeRevisar}
-                className="pulsable shrink-0 rounded-md px-2 py-1 font-medium text-acento hover:bg-relleno disabled:cursor-not-allowed disabled:text-tenue"
+                className="shrink-0"
               >
-                Revisar los grupos pendientes
-              </button>
+                {pendientes === 1 ? "Revisar el grupo pendiente" : "Revisar los grupos pendientes"}
+              </Boton>
             )}
           </span>
         </Alerta>
@@ -218,26 +221,25 @@ export default function PasoResultado({ estado, despachar, onEnMarcha }: Props) 
 
       {/* Cifras sueltas, sin signos ni totales: no se suman entre sí (una fila
           sin dato no está en ningún grupo, y un grupo cuenta varias filas). */}
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Cifra etiqueta="Filas del archivo" valor={numero(resumen.filas)} />
         <Cifra etiqueta="Grupos" valor={numero(resumen.grupos)} />
         <Cifra etiqueta="Filas en grupos" valor={numero(resumen.filas_en_grupos)} />
         <Cifra
           etiqueta="Filas sin dato"
           valor={numero(resumen.filas_sin_dato)}
-          alerta={resumen.filas_sin_dato > 0}
+          tono={resumen.filas_sin_dato > 0 ? "alerta" : "neutro"}
         />
-      </dl>
+      </div>
       <p className="pie -mt-2">
-        {numero(resumen.comparaciones)} comparaciones en {duracion(resumen.segundos_total)} ·{" "}
-        {numero(resumen.unicos)} valores distintos
+        Búsqueda en {duracion(resumen.segundos_total)} · {numero(resumen.unicos)} valores distintos
         {resumen.filas_sin_dato > 0 && " · las filas sin dato no se comparan"}
       </p>
 
       {resumen.grupos > 0 && (
         <Tarjeta
           titulo="Qué fila se conserva"
-          descripcion="De cada grupo queda una fila; las demás se quitan del archivo depurado. Puede cambiarlo grupo por grupo con «Revisar»."
+          descripcion="De cada grupo queda una fila; las demás se quitan del archivo depurado. Puede cambiarlo grupo por grupo con «Ver grupo»."
         >
           {estado.avisoRegla && (
             <div className="mb-3">
@@ -300,7 +302,7 @@ export default function PasoResultado({ estado, despachar, onEnMarcha }: Props) 
                 const primera = previa!.detalles[posicion - 1]?.grupo !== detalle.grupo;
                 const sinDecidir = !detalle.decidido && Boolean(previa!.filas[posicion][2]);
                 return (
-                  <span className="flex items-center gap-1.5">
+                  <span className="flex items-center gap-1.5 max-sm:flex-col max-sm:items-start">
                     {vista.alDia && (
                       <Etiqueta
                         tono={sinDecidir ? "alerta" : detalle.conserva ? "exito" : "neutro"}
@@ -317,15 +319,16 @@ export default function PasoResultado({ estado, despachar, onEnMarcha }: Props) 
                       </Etiqueta>
                     )}
                     {primera && (
-                      <button
-                        type="button"
+                      <Boton
+                        tono="sutil"
+                        tamano="compacto"
                         onClick={() => setGrupo(detalle.grupo)}
                         disabled={!sePuedeRevisar}
-                        className="pulsable ml-auto rounded-md px-2 py-0.5 font-medium text-acento hover:bg-relleno disabled:cursor-not-allowed disabled:text-tenue"
+                        className="ml-auto max-sm:ml-0"
                       >
-                        Revisar
-                        <span className="sr-only"> el grupo {detalle.grupo}</span>
-                      </button>
+                        Ver grupo
+                        <span className="sr-only"> {detalle.grupo}</span>
+                      </Boton>
                     )}
                   </span>
                 );
@@ -343,14 +346,15 @@ export default function PasoResultado({ estado, despachar, onEnMarcha }: Props) 
                 Se muestran las primeras {numero(previa.filas.length)} de {numero(previa.total)}{" "}
                 filas. El archivo descargado las incluye todas.
               </p>
-              <button
-                type="button"
+              <Boton
+                tono="sutil"
+                tamano="compacto"
                 onClick={vista.verMas}
                 disabled={!vista.puedeVerMas}
-                className="pulsable shrink-0 rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno disabled:hidden"
+                className="shrink-0 disabled:hidden"
               >
                 Ver más
-              </button>
+              </Boton>
             </div>
           )}
         </Tarjeta>
@@ -387,6 +391,7 @@ export default function PasoResultado({ estado, despachar, onEnMarcha }: Props) 
         <div className="flex flex-col gap-4">
           <ControlSegmentado
             etiqueta="Formato"
+            rotulo="Formato"
             opciones={[
               { valor: "xlsx", etiqueta: "Excel" },
               { valor: "csv", etiqueta: "CSV" },
@@ -397,6 +402,7 @@ export default function PasoResultado({ estado, despachar, onEnMarcha }: Props) 
           />
           <ControlSegmentado
             etiqueta="Qué descargar"
+            rotulo="Qué descargar"
             opciones={[
               { valor: "duplicados", etiqueta: "Sólo las filas con duplicados" },
               { valor: "todas", etiqueta: "Todas las filas" },
@@ -414,7 +420,9 @@ export default function PasoResultado({ estado, despachar, onEnMarcha }: Props) 
           {EXPLICACIONES[filas]}{" "}
           {(filas === "depurado" || filas === "quitadas") &&
             pendientes > 0 &&
-            `Faltan ${plural(pendientes, "grupo", "grupos")} por revisar: de ellos no se quita nada. `}
+            (pendientes === 1
+              ? "Falta 1 grupo por revisar: de él no se quita nada. "
+              : `Faltan ${numero(pendientes)} grupos por revisar: de ellos no se quita nada. `)}
           Cada descarga se genera en el momento y el archivo se borra del servidor al
           entregarlo.
         </p>
@@ -447,6 +455,13 @@ export default function PasoResultado({ estado, despachar, onEnMarcha }: Props) 
         </div>
       </Tarjeta>
 
+      {/* Siempre en el DOM, para que el lector de pantalla anuncie la descarga. */}
+      <p role="status" className="pie text-center text-balance empty:hidden">
+        {estado.descargado && !generando
+          ? "Archivo descargado. Búsquelo en su carpeta de Descargas."
+          : null}
+      </p>
+
       <AccionPrincipal>
         <Boton
           onClick={descargar}
@@ -461,27 +476,6 @@ export default function PasoResultado({ estado, despachar, onEnMarcha }: Props) 
           Descargar .{formato}
         </Boton>
       </AccionPrincipal>
-    </div>
-  );
-}
-
-function Cifra({
-  etiqueta,
-  valor,
-  alerta = false,
-}: {
-  etiqueta: string;
-  valor: string;
-  alerta?: boolean;
-}) {
-  return (
-    <div className="rounded-(--radius-tarjeta) bg-superficie px-4 py-3.5">
-      <dt className="pie">{etiqueta}</dt>
-      <dd
-        className={`cifra mt-1 text-[1.75rem] leading-tight font-semibold ${alerta ? "text-alerta" : "text-tinta"}`}
-      >
-        {valor}
-      </dd>
     </div>
   );
 }

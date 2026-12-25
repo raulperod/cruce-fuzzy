@@ -142,7 +142,7 @@ def test_extension_no_coincide_con_contenido(carpeta: Path) -> None:
 
     with pytest.raises(FormatoNoSoportado) as error:
         lectura.leer_archivo(disfrazado)
-    assert "no corresponde a su extensión" in error.value.mensaje
+    assert "pero por dentro es" in error.value.mensaje
 
 
 def test_extension_no_admitida(carpeta: Path) -> None:

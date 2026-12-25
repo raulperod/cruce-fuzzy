@@ -4,7 +4,7 @@ import {
   type Presentacion,
   type Trama,
 } from "../../tipos/reglas";
-import { CLASE_CAMPO, Campo } from "./campos";
+import Campo, { CLASE_CAMPO } from "../Campo";
 import ElegirRelleno from "./ElegirRelleno";
 
 interface Props {
@@ -44,7 +44,7 @@ export default function EditorPresentacion({
             maxLength={limite}
             value={valor}
             onChange={(evento) => alCambiar(evento.target.value)}
-            className={CLASE_CAMPO}
+            className={`${CLASE_CAMPO} w-full`}
           />
         ) : (
           <input
@@ -52,7 +52,7 @@ export default function EditorPresentacion({
             maxLength={limite}
             value={valor}
             onChange={(evento) => alCambiar(evento.target.value)}
-            className={CLASE_CAMPO}
+            className={`${CLASE_CAMPO} w-full`}
           />
         )}
       </Campo>
@@ -60,8 +60,8 @@ export default function EditorPresentacion({
   }
 
   return (
-    <details className="rounded-lg border border-borde px-3 py-2">
-      <summary className="cursor-pointer text-[0.8125rem] font-medium text-acento">
+    <details className="rounded-control border border-borde px-3 py-2">
+      <summary className="cursor-pointer text-nota font-medium text-acento-oscuro">
         Mensajes, colores y tramas
       </summary>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">

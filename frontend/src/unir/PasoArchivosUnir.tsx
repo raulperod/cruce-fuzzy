@@ -2,6 +2,8 @@ import { ArrowDown, ArrowUp, FileSpreadsheet, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 
 import Alerta from "../componentes/Alerta";
+import BotonIcono from "../componentes/BotonIcono";
+import { CLASE_CAMPO_COMPACTO } from "../componentes/Campo";
 import Dialogo from "../componentes/Dialogo";
 import FilaNombres from "../componentes/FilaNombres";
 import ZonaCarga from "../componentes/ZonaCarga";
@@ -17,10 +19,16 @@ interface Props {
 }
 
 /** Algo que tiraría el archivo unido: si lo hay, se pregunta antes. */
-type Pendiente = { tipo: "quitar"; info: InfoArchivo } | { tipo: "mover"; info: InfoArchivo; direccion: -1 | 1 };
+type Pendiente =
+  | { tipo: "quitar"; info: InfoArchivo }
+  | { tipo: "mover"; info: InfoArchivo; direccion: -1 | 1 }
+  | { tipo: "releer"; info: InfoArchivo; cambio: CambioHoja };
 
-const BOTON =
-  "pulsable flex size-9 items-center justify-center rounded-md text-tenue hover:bg-relleno hover:text-tinta disabled:pointer-events-none disabled:opacity-35";
+const TITULOS = {
+  quitar: "¿Quitar el archivo?",
+  mover: "¿Cambiar el orden?",
+  releer: "¿Volver a leer el archivo?",
+};
 
 export default function PasoArchivosUnir({ estado, despachar, asegurarSesion }: Props) {
   const [subiendo, setSubiendo] = useState(0);
@@ -100,14 +108,17 @@ export default function PasoArchivosUnir({ estado, despachar, asegurarSesion }: 
     }
   }
 
-  /** Quitar o mover tira el archivo unido: si lo hay, se pregunta. */
-  function pedir(accion: Pendiente) {
-    if (estado.resumen) {
-      setPendiente(accion);
-      return;
-    }
+  function hacer(accion: Pendiente) {
     if (accion.tipo === "quitar") quitar(accion.info);
-    else mover(accion.info, accion.direccion);
+    else if (accion.tipo === "mover") mover(accion.info, accion.direccion);
+    else cambiarHoja(accion.info, accion.cambio);
+  }
+
+  /** Quitar, mover o releer (otra hoja u otra fila de nombres) tira el archivo unido:
+   *  si lo hay, se pregunta. */
+  function pedir(accion: Pendiente) {
+    if (estado.resumen) setPendiente(accion);
+    else hacer(accion);
   }
 
   const primero = estado.archivos[0];
@@ -119,12 +130,11 @@ export default function PasoArchivosUnir({ estado, despachar, asegurarSesion }: 
         abierto={pendiente !== null}
         destructivo
         icono={<Trash2 size={20} className="text-fallo" />}
-        titulo={pendiente?.tipo === "quitar" ? "¿Quitar el archivo?" : "¿Cambiar el orden?"}
+        titulo={TITULOS[pendiente?.tipo ?? "mover"]}
         textoConfirmar={pendiente?.tipo === "quitar" ? "Quitar" : "Cambiar"}
         onCancelar={() => setPendiente(null)}
         onConfirmar={() => {
-          if (pendiente?.tipo === "quitar") quitar(pendiente.info);
-          else if (pendiente) mover(pendiente.info, pendiente.direccion);
+          if (pendiente) hacer(pendiente);
           setPendiente(null);
         }}
       >
@@ -132,7 +142,7 @@ export default function PasoArchivosUnir({ estado, despachar, asegurarSesion }: 
       </Dialogo>
 
       <ZonaCarga
-        etiqueta="Archivos a unir"
+        objeto="los archivos a unir"
         cargando={subiendo > 0}
         onArchivo={subir}
         multiple
@@ -149,15 +159,15 @@ export default function PasoArchivosUnir({ estado, despachar, asegurarSesion }: 
             {estado.archivos.map((info, indice) => (
               <li
                 key={info.ranura}
-                className="flex flex-col gap-2 rounded-(--radius-tarjeta) bg-superficie px-4 py-3"
+                className="flex flex-col gap-2 rounded-tarjeta bg-superficie px-4 py-3"
               >
-                <div className="flex items-center gap-3">
-                  <span className="cifra flex size-7 shrink-0 items-center justify-center rounded-full bg-acento-suave text-[0.8125rem] font-semibold text-acento-oscuro">
+                <div className="flex items-center gap-3 max-sm:flex-wrap">
+                  <span className="cifra flex size-7 shrink-0 items-center justify-center rounded-full bg-acento-suave text-nota font-semibold text-acento-oscuro">
                     {indice + 1}
                   </span>
                   <FileSpreadsheet size={18} aria-hidden className="shrink-0 text-tenue" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium" title={info.nombre_mostrado}>
+                    <p className="line-clamp-2 font-medium break-all" title={info.nombre_mostrado}>
                       {info.nombre_mostrado}
                     </p>
                     <p className="pie">
@@ -165,37 +175,29 @@ export default function PasoArchivosUnir({ estado, despachar, asegurarSesion }: 
                       {plural(info.columnas.length, "columna", "columnas")}
                     </p>
                   </div>
-                  <div className="flex shrink-0 items-center">
-                    <button
-                      type="button"
-                      className={BOTON}
-                      aria-label={`Subir ${info.nombre_mostrado}`}
+                  <div className="flex shrink-0 items-center max-sm:w-full max-sm:justify-end">
+                    <BotonIcono
+                      etiqueta={`Subir ${info.nombre_mostrado}`}
                       title="Subir"
+                      icono={<ArrowUp size={16} />}
                       disabled={indice === 0 || ocupado !== null}
                       onClick={() => pedir({ tipo: "mover", info, direccion: -1 })}
-                    >
-                      <ArrowUp size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      className={BOTON}
-                      aria-label={`Bajar ${info.nombre_mostrado}`}
+                    />
+                    <BotonIcono
+                      etiqueta={`Bajar ${info.nombre_mostrado}`}
                       title="Bajar"
+                      icono={<ArrowDown size={16} />}
                       disabled={indice === estado.archivos.length - 1 || ocupado !== null}
                       onClick={() => pedir({ tipo: "mover", info, direccion: 1 })}
-                    >
-                      <ArrowDown size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      className={`${BOTON} hover:text-fallo`}
-                      aria-label={`Quitar ${info.nombre_mostrado}`}
+                    />
+                    <BotonIcono
+                      tono="peligro"
+                      etiqueta={`Quitar ${info.nombre_mostrado}`}
                       title="Quitar"
+                      icono={<Trash2 size={16} />}
                       disabled={ocupado !== null}
                       onClick={() => pedir({ tipo: "quitar", info })}
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    />
                   </div>
                 </div>
                 {info.hojas.length > 1 && (
@@ -204,8 +206,10 @@ export default function PasoArchivosUnir({ estado, despachar, asegurarSesion }: 
                     <select
                       value={info.hoja_activa ?? ""}
                       disabled={ocupado !== null}
-                      onChange={(evento) => cambiarHoja(info, { hoja: evento.target.value })}
-                      className="rounded-(--radius-control) border border-borde bg-elevada px-3 py-1.5 text-sm font-medium"
+                      onChange={(evento) =>
+                        pedir({ tipo: "releer", info, cambio: { hoja: evento.target.value } })
+                      }
+                      className={`${CLASE_CAMPO_COMPACTO} max-w-full font-medium`}
                     >
                       {info.hojas.map((hoja) => (
                         <option key={hoja} value={hoja}>
@@ -220,7 +224,9 @@ export default function PasoArchivosUnir({ estado, despachar, asegurarSesion }: 
                     info={info}
                     cargando={ocupado !== null}
                     pedir={() => apiUnion.primerasFilas(estado.sesion!, info.ranura)}
-                    onUsar={(fila) => cambiarHoja(info, { fila_cabecera: fila })}
+                    onUsar={(fila) =>
+                      pedir({ tipo: "releer", info, cambio: { fila_cabecera: fila } })
+                    }
                   />
                 </div>
                 {info.avisos.map((aviso) => (

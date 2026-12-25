@@ -2,6 +2,9 @@ import { ArrowLeft, ListChecks } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 
 import Alerta from "../componentes/Alerta";
+import Boton from "../componentes/Boton";
+import Campo, { CLASE_CAMPO, CLASE_CAMPO_COMPACTO } from "../componentes/Campo";
+import { Vacio } from "../componentes/estados";
 import Interruptor from "../componentes/Interruptor";
 import Tarjeta from "../componentes/Tarjeta";
 import type { AccionConsolidar, EstadoConsolidar } from "../estado/consolidacion";
@@ -241,16 +244,13 @@ export default function PasoColumnas({ estado, despachar }: Props) {
         descripcion="Es la que empareja una fila del archivo base con la del archivo devuelto. El emparejamiento es exacto."
       >
         <div className="grid items-end gap-4 md:grid-cols-[1fr_auto_1fr]">
-          <label className="block">
-            <span className="text-[0.8125rem] font-medium text-tenue">
-              En el archivo base
-            </span>
+          <Campo etiqueta="En el archivo base">
             <select
               value={estado.claveBase ?? ""}
               onChange={(evento) =>
                 despachar({ tipo: "claveBase", valor: evento.target.value || null })
               }
-              className="mt-1.5 w-full rounded-(--radius-control) border border-borde bg-elevada px-3 py-2.5 text-sm font-medium"
+              className={`${CLASE_CAMPO} w-full font-medium`}
             >
               <option value="">Seleccione una columna…</option>
               {columnasBase.map((nombre) => (
@@ -265,22 +265,19 @@ export default function PasoColumnas({ estado, despachar }: Props) {
               valor={estado.claveBase}
               onConfirmar={confirmarSugerencia}
             />
-          </label>
+          </Campo>
 
           <span className="hidden pb-3 text-tenue md:block">
             <ArrowLeft size={16} className="rotate-180" />
           </span>
 
-          <label className="block">
-            <span className="text-[0.8125rem] font-medium text-tenue">
-              En los archivos devueltos
-            </span>
+          <Campo etiqueta="En los archivos devueltos">
             <select
               value={estado.claveAportacion ?? ""}
               onChange={(evento) =>
                 despachar({ tipo: "claveAportacion", valor: evento.target.value || null })
               }
-              className="mt-1.5 w-full rounded-(--radius-control) border border-borde bg-elevada px-3 py-2.5 text-sm font-medium"
+              className={`${CLASE_CAMPO} w-full font-medium`}
             >
               <option value="">Seleccione una columna…</option>
               {columnasDevueltas.map((nombre) => (
@@ -295,7 +292,7 @@ export default function PasoColumnas({ estado, despachar }: Props) {
               valor={estado.claveAportacion}
               onConfirmar={confirmarSugerencia}
             />
-          </label>
+          </Campo>
         </div>
 
         {avisoClave && (
@@ -304,7 +301,7 @@ export default function PasoColumnas({ estado, despachar }: Props) {
               {avisoClave.texto}
             </Alerta>
             {avisoClave.permiteAplicarATodas && (
-              <div className="desplegar mt-2 rounded-xl bg-relleno/50 px-4">
+              <div className="desplegar mt-2 rounded-panel bg-relleno/50 px-4">
                 <Interruptor
                   etiqueta="Escribir igual en todas las filas con esta clave repetida"
                   ayuda="En vez de dejarlas fuera, el dato devuelto se aplicará a cada fila que comparta la clave. Actívelo sólo si sabe que son el mismo registro capturado más de una vez: si en realidad son expedientes distintos, esto escribiría en el que no es."
@@ -317,7 +314,7 @@ export default function PasoColumnas({ estado, despachar }: Props) {
         )}
 
         <div className="mt-6">
-          <p className="text-[0.8125rem] font-medium text-tenue">
+          <p className="text-nota font-medium text-tenue">
             Al comparar la clave, tolerar estas diferencias
           </p>
           <OpcionesClave
@@ -331,21 +328,19 @@ export default function PasoColumnas({ estado, despachar }: Props) {
         titulo="Columnas que se van a actualizar"
         descripcion="El valor del archivo devuelto reemplaza al del archivo base. Marque las columnas que quiere actualizar."
         accion={
-          <button
-            type="button"
+          <Boton
+            tono="sutil"
+            tamano="compacto"
+            icono={<ListChecks size={14} />}
             onClick={marcarCoincidencias}
             disabled={coincidencias.length === 0}
-            className="pulsable flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno disabled:cursor-not-allowed disabled:text-tenue disabled:hover:bg-transparent"
           >
-            <ListChecks size={14} />
             Marcar coincidencias
-          </button>
+          </Boton>
         }
       >
         {columnasActualizables.length === 0 ? (
-          <p className="py-4 text-center text-sm text-tenue">
-            El archivo base no tiene más columnas aparte de la clave.
-          </p>
+          <Vacio>El archivo base no tiene más columnas aparte de la clave.</Vacio>
         ) : (
           <>
             <p className="pie mb-2 tabular-nums">
@@ -361,7 +356,7 @@ export default function PasoColumnas({ estado, despachar }: Props) {
                 return (
                   <li
                     key={nombre}
-                    className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-2.5 py-2 transition-colors ${
+                    className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-control px-2.5 py-2 ${
                       marcada ? "bg-acento-suave" : "hover:bg-relleno/70"
                     }`}
                   >
@@ -370,7 +365,7 @@ export default function PasoColumnas({ estado, despachar }: Props) {
                         type="checkbox"
                         checked={marcada}
                         onChange={() => alternarColumna(nombre)}
-                        className="size-4 shrink-0"
+                        className="shrink-0"
                       />
                       <span className="min-w-0 flex-1 truncate text-sm">
                         {nombre}
@@ -388,10 +383,8 @@ export default function PasoColumnas({ estado, despachar }: Props) {
                           }
                         }}
                         aria-label={`Columna de origen para ${nombre}`}
-                        className={`w-full shrink-0 rounded-(--radius-control) border px-2.5 py-1.5 text-[0.8125rem] sm:w-56 ${
-                          origenActual
-                            ? "border-borde bg-elevada"
-                            : "border-alerta bg-alerta-suave text-alerta"
+                        className={`${CLASE_CAMPO_COMPACTO} w-full shrink-0 sm:w-56 ${
+                          origenActual ? "" : "border-alerta! bg-alerta-suave! text-alerta!"
                         }`}
                       >
                         <option value="">Elegir columna del archivo devuelto…</option>
@@ -407,7 +400,7 @@ export default function PasoColumnas({ estado, despachar }: Props) {
                     ) : (
                       !coincide && (
                         <span className="pie shrink-0">
-                          sin coincidencia
+                          no está en los devueltos
                         </span>
                       )
                     )}

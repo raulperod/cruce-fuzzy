@@ -22,7 +22,10 @@ const AYUDAS: Record<Ranura, string> = {
 
 export default function PasoArchivos({ estado, despachar, asegurarSesion }: Props) {
   const [cargando, setCargando] = useState<Ranura | null>(null);
-  const [aCambiar, setACambiar] = useState<Ranura | null>(null);
+  /** Lo que tiraría la comparación y espera confirmación: quitar la versión o releerla. */
+  const [aCambiar, setACambiar] = useState<{ ranura: Ranura; hacer: () => void } | null>(null);
+  const siDescarta = (ranura: Ranura, hacer: () => void) =>
+    estado.resumen ? setACambiar({ ranura, hacer }) : hacer();
 
   async function subir(ranura: Ranura, archivo: File) {
     setCargando(ranura);
@@ -66,11 +69,11 @@ export default function PasoArchivos({ estado, despachar, asegurarSesion }: Prop
         abierto={aCambiar !== null}
         destructivo
         icono={<Trash2 size={20} className="text-fallo" />}
-        titulo={`¿Cambiar la ${aCambiar ? ETIQUETAS[aCambiar].toLowerCase() : "versión"}?`}
+        titulo={`¿Cambiar la ${aCambiar ? ETIQUETAS[aCambiar.ranura].toLowerCase() : "versión"}?`}
         textoConfirmar="Cambiar"
         onCancelar={() => setACambiar(null)}
         onConfirmar={() => {
-          if (aCambiar) despachar({ tipo: "archivo", ranura: aCambiar, valor: null });
+          aCambiar?.hacer();
           setACambiar(null);
         }}
       >
@@ -89,17 +92,18 @@ export default function PasoArchivos({ estado, despachar, asegurarSesion }: Prop
                 info={info}
                 cargando={cargando === ranura}
                 pedirFilas={() => api.primerasFilas(estado.sesion!, ranura)}
-                onCambiarHoja={(cambio) => cambiarHoja(ranura, cambio)}
+                // Cambiar la versión, su hoja o la fila de nombres tira la comparación:
+                // si la hay, se pregunta.
+                onCambiarHoja={(cambio) =>
+                  siDescarta(ranura, () => void cambiarHoja(ranura, cambio))
+                }
                 onQuitar={() =>
-                  // Cambiar una versión tira la comparación: si la hay, se pregunta.
-                  estado.resumen
-                    ? setACambiar(ranura)
-                    : despachar({ tipo: "archivo", ranura, valor: null })
+                  siDescarta(ranura, () => despachar({ tipo: "archivo", ranura, valor: null }))
                 }
               />
             ) : (
               <ZonaCarga
-                etiqueta={ETIQUETAS[ranura]}
+                objeto={`la ${ETIQUETAS[ranura].toLowerCase()}`}
                 cargando={cargando === ranura}
                 onArchivo={(archivo) => subir(ranura, archivo)}
               />

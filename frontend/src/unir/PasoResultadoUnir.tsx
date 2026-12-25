@@ -127,7 +127,14 @@ export default function PasoResultadoUnir({ estado, despachar, onEnMarcha }: Pro
     ...resumen.faltan.map(
       (f) => `${f.columna} falta en ${f.faltan_en.join(", ")}: sus celdas quedan vacías.`,
     ),
-    ...resumen.convertidas.map((c) => `${c.columna} se unió como texto (${c.motivo}).`),
+    ...resumen.convertidas.map(
+      (c) =>
+        `${c.columna} se unió como texto (${c.motivo}). ` +
+        // El motivo del servidor termina así cuando lo que no casa son fechas.
+        (c.motivo.endsWith(" es fecha")
+          ? "Las fechas pueden quedar escritas de formas distintas y Excel no las ordenará como fechas."
+          : "Excel la tratará como texto: no la sumará ni la ordenará como número o fecha."),
+    ),
     ...resumen.chocan.map(
       (c) => `En ${c.archivo}, ${c.columnas.join(" y ")} se unieron como columnas distintas.`,
     ),
@@ -162,7 +169,7 @@ export default function PasoResultadoUnir({ estado, despachar, onEnMarcha }: Pro
         <ol className="flex flex-col divide-y divide-borde text-sm">
           {resumen.archivos.map((archivo, indice) => (
             <li key={`${archivo.nombre}-${indice}`} className="flex items-baseline justify-between gap-4 py-2">
-              <span className="min-w-0 truncate" title={archivo.nombre}>
+              <span className="line-clamp-2 min-w-0 break-all" title={archivo.nombre}>
                 <span className="cifra mr-2 text-tenue">{indice + 1}.</span>
                 {archivo.nombre}
               </span>
@@ -185,14 +192,15 @@ export default function PasoResultadoUnir({ estado, despachar, onEnMarcha }: Pro
               Se muestran las primeras {numero(previa.filas.length)} de {numero(previa.total)}{" "}
               filas. El archivo descargado las incluye todas.
             </p>
-            <button
-              type="button"
+            <Boton
+              tono="sutil"
+              tamano="compacto"
               onClick={vista.verMas}
               disabled={!vista.puedeVerMas}
-              className="pulsable shrink-0 rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno disabled:hidden"
+              className="shrink-0 disabled:hidden"
             >
               Ver más
-            </button>
+            </Boton>
           </div>
         )}
       </Tarjeta>
@@ -203,6 +211,7 @@ export default function PasoResultadoUnir({ estado, despachar, onEnMarcha }: Pro
       >
         <ControlSegmentado
           etiqueta="Cómo descargarlo"
+          rotulo="Formato"
           opciones={[
             {
               valor: "formato",
@@ -242,6 +251,13 @@ export default function PasoResultadoUnir({ estado, despachar, onEnMarcha }: Pro
       <p className="pie text-center text-balance">
         ¿Puede haber filas repetidas entre archivos? Use «Encontrar duplicados» con el archivo
         unido.
+      </p>
+
+      {/* Siempre en el DOM, para que el lector de pantalla anuncie la descarga. */}
+      <p role="status" className="pie text-center text-balance empty:hidden">
+        {estado.descargado && !ocupado
+          ? "Archivo descargado. Búsquelo en su carpeta de Descargas."
+          : null}
       </p>
 
       <AccionPrincipal>

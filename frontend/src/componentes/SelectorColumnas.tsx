@@ -1,5 +1,7 @@
 import { tipoLegible } from "../servicios/formato";
 import type { InfoColumna } from "../tipos/api";
+import Boton from "./Boton";
+import Tarjeta from "./Tarjeta";
 
 interface Props {
   titulo: string;
@@ -31,30 +33,26 @@ export default function SelectorColumnas({
   }
 
   return (
-    <div className="rounded-(--radius-tarjeta) bg-superficie">
-      <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-2">
-        <div>
-          <h3 className="titular">{titulo}</h3>
-          <p className="pie tabular-nums">
-            {seleccionadas.length} de {columnas.length} seleccionadas
-          </p>
-        </div>
-        <button
-          type="button"
+    <Tarjeta
+      titulo={titulo}
+      descripcion={`${seleccionadas.length} de ${columnas.length} seleccionadas`}
+      accion={
+        <Boton
+          tono="sutil"
+          tamano="compacto"
           onClick={() => onCambio(todas ? [] : columnas.map((columna) => columna.nombre))}
           disabled={desactivado}
-          className="pulsable rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno"
         >
           {todas ? "Ninguna" : "Todas"}
-        </button>
-      </header>
-
-      <ul className="max-h-72 overflow-y-auto px-2 pb-2">
+        </Boton>
+      }
+    >
+      <ul className="-mx-3 -mt-3 -mb-3 max-h-72 overflow-y-auto">
         {columnas.map((columna) => {
           const marcada = seleccionadas.includes(columna.nombre);
           return (
             <li key={columna.nombre}>
-              <label className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-relleno/70">
+              <label className="flex cursor-pointer items-center gap-3 rounded-control px-3 py-2 text-sm hover:bg-relleno/70">
                 <input
                   type="checkbox"
                   checked={marcada}
@@ -68,6 +66,6 @@ export default function SelectorColumnas({
           );
         })}
       </ul>
-    </div>
+    </Tarjeta>
   );
 }

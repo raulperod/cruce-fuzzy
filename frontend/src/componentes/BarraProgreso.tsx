@@ -40,7 +40,7 @@ export default function BarraProgreso({
   const conCuenta = progreso !== null && !SIN_CUENTA.has(progreso.fase);
 
   return (
-    <div className="rounded-(--radius-tarjeta) bg-superficie p-5">
+    <div className="rounded-tarjeta bg-superficie p-5">
       <div className="flex items-center justify-between gap-4">
         {/* Se anuncia cada cambio de fase («Comparando», «Resolviendo»…), no
             cada punto porcentual: eso sería ruido. */}

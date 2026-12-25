@@ -1,5 +1,5 @@
-import { Plus } from "lucide-react";
-import { useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import {
   PRESENTACION_INICIAL,
@@ -9,10 +9,12 @@ import {
 } from "../tipos/reglas";
 import Alerta from "./Alerta";
 import Boton from "./Boton";
+import BotonIcono from "./BotonIcono";
+import { CLASE_CAMPO, CLASE_ETIQUETA } from "./Campo";
 import Etiqueta from "./Etiqueta";
 import EditorDependencia from "./reglas/EditorDependencia";
 import EditorReglaValores from "./reglas/EditorReglaValores";
-import { CLASE_CAMPO } from "./reglas/campos";
+import { Vacio } from "./estados";
 
 interface Props {
   /** Las columnas del archivo, en su orden. */
@@ -63,6 +65,25 @@ export default function EditorReglas({
   desactivado = false,
 }: Props) {
   const [abiertas, setAbiertas] = useState<string[]>([]);
+  const [elegida, setElegida] = useState("");
+  // A dónde llevar el foco cuando ya se haya dibujado: la tarjeta recién agregada
+  // o, al quitar una, el desplegable.
+  const [porEnfocar, setPorEnfocar] = useState<{ columna: string | null } | null>(null);
+  const lista = useRef<HTMLUListElement>(null);
+  const desplegable = useRef<HTMLSelectElement>(null);
+  const idSelect = useId();
+  const idCaptura = useId();
+
+  useEffect(() => {
+    if (!porEnfocar) return;
+    if (porEnfocar.columna === null) desplegable.current?.focus();
+    else {
+      lista.current
+        ?.querySelector<HTMLElement>(`[data-columna="${CSS.escape(porEnfocar.columna)}"]`)
+        ?.focus();
+    }
+    setPorEnfocar(null);
+  }, [porEnfocar]);
 
   const visibles = columnas.filter(
     (columna) =>
@@ -71,6 +92,20 @@ export default function EditorReglas({
       reglas.some((regla) => regla.columna === columna),
   );
   const sinMostrar = columnas.filter((columna) => !visibles.includes(columna));
+  const porAgregar = sinMostrar.includes(elegida) ? elegida : "";
+
+  function agregarColumna() {
+    if (!porAgregar) return;
+    setAbiertas([...abiertas, porAgregar]);
+    setPorEnfocar({ columna: porAgregar });
+    setElegida("");
+  }
+
+  function quitarColumna(columna: string) {
+    setAbiertas(abiertas.filter((c) => c !== columna));
+    if (columnasCaptura.includes(columna)) alternarCaptura(columna, false);
+    setPorEnfocar({ columna: null });
+  }
 
   function cambiarRegla(indice: number, nueva: Regla) {
     onCambiar(
@@ -135,12 +170,10 @@ export default function EditorReglas({
       )}
 
       {visibles.length === 0 && (
-        <p className="pie">
-          Todavía no hay reglas. Elija una columna para empezar a ponerle reglas.
-        </p>
+        <Vacio>Todavía no hay reglas. Elija una columna para empezar a ponerle reglas.</Vacio>
       )}
 
-      <ul className="space-y-4">
+      <ul ref={lista} className="space-y-4">
         {visibles.map((columna) => {
           const orden = ordenDeColumna(reglas, columna);
           const tieneValores = orden.some((i) => reglas[i].clase === "valores");
@@ -148,21 +181,47 @@ export default function EditorReglas({
           const esCaptura = columnasCaptura.includes(columna);
           let numeroDependencia = 0;
           return (
-            <li key={columna} className="space-y-3 rounded-(--radius-tarjeta) bg-superficie p-4">
+            <li
+              key={columna}
+              className="space-y-3 rounded-tarjeta border border-borde bg-superficie p-4"
+            >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2">
-                  <h3 className="titular [overflow-wrap:anywhere]">{columna}</h3>
+                  <h3
+                    tabIndex={-1}
+                    data-columna={columna}
+                    className="titular outline-none [overflow-wrap:anywhere]"
+                  >
+                    {columna}
+                  </h3>
                   {esCaptura && <Etiqueta tono="acento">Captura</Etiqueta>}
                 </div>
-                <label className="flex cursor-pointer items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={esCaptura}
-                    disabled={desactivado}
-                    onChange={(evento) => alternarCaptura(columna, evento.target.checked)}
-                  />
-                  Columna de captura
-                </label>
+                <div className="flex items-start gap-2">
+                  <div>
+                    <label className="flex cursor-pointer items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={esCaptura}
+                        disabled={desactivado}
+                        aria-describedby={`${idCaptura}-${columnas.indexOf(columna)}`}
+                        onChange={(evento) => alternarCaptura(columna, evento.target.checked)}
+                      />
+                      Columna de captura
+                    </label>
+                    <p id={`${idCaptura}-${columnas.indexOf(columna)}`} className="pie">
+                      Se podrá escribir en ella aunque proteja la hoja.
+                    </p>
+                  </div>
+                  {orden.length === 0 && (
+                    <BotonIcono
+                      tono="peligro"
+                      etiqueta={`Quitar la columna ${columna}`}
+                      icono={<Trash2 size={15} aria-hidden />}
+                      disabled={desactivado}
+                      onClick={() => quitarColumna(columna)}
+                    />
+                  )}
+                </div>
               </div>
 
               <fieldset disabled={desactivado} className="space-y-3">
@@ -222,24 +281,39 @@ export default function EditorReglas({
       </ul>
 
       {sinMostrar.length > 0 && (
-        <label className="block text-[0.8125rem]">
-          <span className="font-medium text-tenue">Agregar reglas a otra columna</span>
-          <select
-            value=""
-            disabled={desactivado}
-            onChange={(evento) => {
-              if (evento.target.value) setAbiertas([...abiertas, evento.target.value]);
-            }}
-            className={`${CLASE_CAMPO} mt-1`}
-          >
-            <option value="">Elija una columna…</option>
-            {sinMostrar.map((columna) => (
-              <option key={columna} value={columna}>
-                {columna}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div>
+          <label htmlFor={idSelect} className={`block ${CLASE_ETIQUETA}`}>
+            {reglas.length === 0
+              ? "Columna a la que quiere poner reglas"
+              : "Agregar reglas a otra columna"}
+          </label>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <select
+              ref={desplegable}
+              id={idSelect}
+              aria-label="Agregar reglas a otra columna"
+              value={porAgregar}
+              disabled={desactivado}
+              onChange={(evento) => setElegida(evento.target.value)}
+              className={`${CLASE_CAMPO} min-w-0 flex-1`}
+            >
+              <option value="">Elija una columna…</option>
+              {sinMostrar.map((columna) => (
+                <option key={columna} value={columna}>
+                  {columna}
+                </option>
+              ))}
+            </select>
+            <Boton
+              tono="secundario"
+              icono={<Plus size={14} />}
+              disabled={desactivado || !porAgregar}
+              onClick={agregarColumna}
+            >
+              Agregar columna
+            </Boton>
+          </div>
+        </div>
       )}
     </div>
   );

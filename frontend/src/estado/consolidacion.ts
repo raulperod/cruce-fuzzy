@@ -51,6 +51,9 @@ export interface EstadoConsolidar {
   /** La configuración guardada que se está usando, si hay una. */
   configuracion: ConfiguracionEnUso | null;
   error: string | null;
+  /** Devueltos que no se pudieron cargar: nombre del archivo -> por qué. Aparte
+   *  de `error` para que otra subida que sí termina no los borre. */
+  fallasCarga: Record<string, string>;
 }
 
 export const estadoInicialConsolidar: EstadoConsolidar = {
@@ -78,6 +81,7 @@ export const estadoInicialConsolidar: EstadoConsolidar = {
   versionDescargada: null,
   configuracion: null,
   error: null,
+  fallasCarga: {},
 };
 
 export type AccionConsolidar =
@@ -113,6 +117,8 @@ export type AccionConsolidar =
   | { tipo: "siguienteTanda" }
   | { tipo: "paso"; valor: PasoConsolidacion }
   | { tipo: "error"; valor: string | null }
+  /** Con `mensaje` nulo, se quita el aviso de ese archivo. */
+  | { tipo: "fallaCarga"; archivo: string; mensaje: string | null }
   | { tipo: "reiniciar" };
 
 /** Cambiar los datos de entrada invalida cualquier informe ya calculado. */
@@ -140,6 +146,7 @@ export function reductorConsolidar(
         parejas: [],
         version: 0,
         bitacora: [],
+        fallasCarga: {},
       };
 
     case "aportaciones":
@@ -286,11 +293,24 @@ export function reductorConsolidar(
       return { ...estado, exclusiones };
     }
 
-    case "resolverConflicto":
+    case "resolverConflicto": {
+      // Elegir un valor es pedir que se aplique: si la celda estaba desmarcada
+      // (a mano o por una decisión anterior), deja de estarlo.
+      const exclusiones = new Set(estado.exclusiones);
+      exclusiones.delete(accion.identificador);
       return {
         ...estado,
+        exclusiones,
         conflictos: { ...estado.conflictos, [accion.identificador]: accion.origen },
       };
+    }
+
+    case "fallaCarga": {
+      const fallasCarga = { ...estado.fallasCarga };
+      if (accion.mensaje === null) delete fallasCarga[accion.archivo];
+      else fallasCarga[accion.archivo] = accion.mensaje;
+      return { ...estado, fallasCarga };
+    }
 
     case "aplicado":
       // La base queda actualizada y el informe deja de valer, pero se sigue en
@@ -345,6 +365,7 @@ export function reductorConsolidar(
         conflictos: {},
         paso: 2,
         error: null,
+        fallasCarga: {},
       };
 
     case "paso":
@@ -368,7 +389,13 @@ export function puedeAvanzarConsolidar(
     case 2:
       return estado.aportaciones.length > 0;
     case 3:
-      return Boolean(estado.claveBase && estado.claveAportacion && estado.parejas.length > 0);
+      // Una columna marcada sin origen se quedaría fuera sin avisar.
+      return Boolean(
+        estado.claveBase &&
+          estado.claveAportacion &&
+          estado.parejas.length > 0 &&
+          estado.parejas.every((pareja) => pareja.destino && pareja.origen),
+      );
     case 4:
       return false;
   }

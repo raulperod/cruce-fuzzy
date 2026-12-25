@@ -1,15 +1,19 @@
-import { ChevronDown, Loader2, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
 import Alerta from "../componentes/Alerta";
 import AvisoSinRespuesta from "../componentes/AvisoSinRespuesta";
 import BarraProgreso from "../componentes/BarraProgreso";
 import Boton from "../componentes/Boton";
+import Campo, { CLASE_CAMPO } from "../componentes/Campo";
+import { CifraCompacta, GrupoCifras } from "../componentes/Cifra";
 import { MarcaColumna } from "../componentes/Configuracion";
 import OpcionesClave from "../componentes/OpcionesClave";
 import { AccionPrincipal } from "../componentes/Pantalla";
+import Plegable from "../componentes/Plegable";
 import Tarjeta from "../componentes/Tarjeta";
 import { useSondeo } from "../componentes/useSondeo";
+import { Cargando } from "../componentes/estados";
 import {
   type Accion,
   CAMPOS_COMPARAR,
@@ -27,9 +31,6 @@ interface Props {
   estado: EstadoComparar;
   despachar: (accion: Accion) => void;
 }
-
-const SELECTOR =
-  "mt-1.5 w-full rounded-(--radius-control) border border-borde bg-elevada px-3 py-2.5 text-sm font-medium";
 
 export default function PasoClave({ estado, despachar }: Props) {
   const [lanzando, setLanzando] = useState(false);
@@ -123,12 +124,7 @@ export default function PasoClave({ estado, despachar }: Props) {
   }
 
   if (!estado.columnas) {
-    return (
-      <p className="flex items-center gap-2 text-sm text-tenue">
-        <Loader2 size={15} className="animate-spin" />
-        Buscando las columnas comunes…
-      </p>
-    );
+    return <Cargando>Buscando las columnas comunes…</Cargando>;
   }
 
   const columnas = estado.columnas;
@@ -144,49 +140,32 @@ export default function PasoClave({ estado, despachar }: Props) {
         <PanelClave estado={estado} despachar={despachar} ranura="b" />
       </div>
 
-      <div className="rounded-(--radius-tarjeta) bg-superficie">
-        <button
-          type="button"
-          aria-expanded={opcionesAbiertas}
-          onClick={() => setOpcionesAbiertas((abierto) => !abierto)}
-          className="pulsable pulsable-suave flex w-full items-center justify-between gap-4 rounded-(--radius-tarjeta) px-5 py-4 text-left"
-        >
-          <span className="min-w-0">
-            <span className="titular block">Opciones de la clave</span>
-            <span className="pie mt-0.5 block">
-              Qué diferencias se toleran al emparejar las filas por la clave.
-            </span>
-          </span>
-          <ChevronDown
-            size={18}
-            aria-hidden
-            className={`shrink-0 text-tenue transition-transform duration-500 ease-resorte ${opcionesAbiertas ? "rotate-180" : ""}`}
-          />
-        </button>
-        {opcionesAbiertas && (
-          <div className="desplegar px-5 pb-4">
-            <OpcionesClave
-              valores={estado.opcionesClave}
-              onCambio={(clave, valor) => despachar({ tipo: "opcionClave", clave, valor })}
-            />
-          </div>
-        )}
-      </div>
+      <Plegable
+        titulo="Opciones de la clave"
+        resumen="Qué diferencias se toleran al emparejar las filas por la clave."
+        abierto={opcionesAbiertas}
+        onCambio={setOpcionesAbiertas}
+      >
+        <OpcionesClave
+          valores={estado.opcionesClave}
+          onCambio={(clave, valor) => despachar({ tipo: "opcionClave", clave, valor })}
+        />
+      </Plegable>
 
       <Tarjeta
         titulo="Columnas que se comparan"
         descripcion={`${plural(marcadas.length, "columna marcada", "columnas marcadas")} de ${numero(lista.length)} comunes a las dos versiones.`}
         accion={
           lista.length > 0 ? (
-            <button
-              type="button"
+            <Boton
+              tono="sutil"
+              tamano="compacto"
               onClick={() =>
                 despachar({ tipo: marcadas.length > 0 ? "excluirTodas" : "incluirTodas" })
               }
-              className="pulsable rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno"
             >
               {marcadas.length > 0 ? "Desmarcar todas" : "Marcar todas"}
-            </button>
+            </Boton>
           ) : undefined
         }
       >
@@ -205,7 +184,7 @@ export default function PasoClave({ estado, despachar }: Props) {
                       type="checkbox"
                       checked={!estado.excluidas.includes(nombre)}
                       onChange={() => despachar({ tipo: "alternarExcluida", columna: nombre })}
-                      className="size-4 shrink-0 accent-(--color-acento)"
+                      className="shrink-0"
                     />
                     <span className="min-w-0 truncate" title={nombre}>
                       {enNueva === nombre ? nombre : `${nombre} → ${enNueva}`}
@@ -270,6 +249,7 @@ function PanelClave({ estado, despachar, ranura }: Props & { ranura: Ranura }) {
   const campo = ranura === "a" ? "columna_clave_original" : "columna_clave_nueva";
   const id = useId();
   const [perfil, setPerfil] = useState<PerfilColumna | null>(null);
+  const [cargando, setCargando] = useState(false);
 
   useEffect(() => {
     if (!estado.sesion || !valor) {
@@ -277,6 +257,7 @@ function PanelClave({ estado, despachar, ranura }: Props & { ranura: Ranura }) {
       return;
     }
     let vigente = true;
+    setCargando(true);
     api
       .perfilColumna(estado.sesion, ranura, valor)
       .then((datos) => {
@@ -284,6 +265,9 @@ function PanelClave({ estado, despachar, ranura }: Props & { ranura: Ranura }) {
       })
       .catch(() => {
         if (vigente) setPerfil(null);
+      })
+      .finally(() => {
+        if (vigente) setCargando(false);
       });
     return () => {
       vigente = false;
@@ -294,44 +278,66 @@ function PanelClave({ estado, despachar, ranura }: Props & { ranura: Ranura }) {
   const repite = perfil !== null && perfil.unicos < perfil.no_nulos;
 
   return (
-    <div className="rounded-(--radius-tarjeta) bg-superficie p-5">
-      <p className="text-[0.8125rem] font-medium text-tenue">
+    <div className="rounded-tarjeta bg-superficie p-5">
+      <p className="text-nota font-medium text-tenue">
         {ranura === "a" ? "Versión original" : "Versión nueva"}
       </p>
-      <p className="titular mt-0.5 truncate" title={archivo.nombre_mostrado}>
+      <h3 className="titular mt-0.5 truncate" title={archivo.nombre_mostrado}>
         {archivo.nombre_mostrado}
-      </p>
-      <label htmlFor={id} className="mt-4 block text-[0.8125rem] font-medium text-tenue">
-        Columna clave
-      </label>
-      <select
+      </h3>
+      <Campo
+        className="mt-4"
         id={id}
-        value={valor ?? ""}
-        onChange={(evento) =>
-          despachar({ tipo: "clave", ranura, valor: evento.target.value || null })
+        etiqueta={
+          <>
+            Columna clave
+            {/* Para distinguir los dos desplegables sin ver a qué lado están. */}
+            <span className="sr-only">
+              {ranura === "a" ? " de la versión original" : " de la versión nueva"}
+            </span>
+          </>
         }
-        className={SELECTOR}
+        ayuda="La que no se repite, p. ej. folio o CURP."
       >
-        <option value="">Seleccione una columna…</option>
-        {archivo.columnas.map((columna) => (
-          <option key={columna.nombre} value={columna.nombre}>
-            {columna.nombre}
-          </option>
-        ))}
-      </select>
+        <select
+          id={id}
+          aria-describedby={`${id}-ayuda`}
+          value={valor ?? ""}
+          onChange={(evento) =>
+            despachar({ tipo: "clave", ranura, valor: evento.target.value || null })
+          }
+          className={`w-full ${CLASE_CAMPO}`}
+        >
+          <option value="">Seleccione una columna…</option>
+          {archivo.columnas.map((columna) => (
+            <option key={columna.nombre} value={columna.nombre}>
+              {columna.nombre}
+            </option>
+          ))}
+        </select>
+      </Campo>
       <MarcaColumna
         columna={buscarCampo(estado.configuracion, campo)}
         enUso={estado.configuracion}
         valor={valor}
         onConfirmar={(clave) => despachar({ tipo: "confirmarSugerencia", clave })}
       />
-      {perfil && (
+      {cargando && <Cargando className="mt-4">Analizando la columna…</Cargando>}
+      {!cargando && perfil && (
         <>
-          <dl className="mt-4 grid grid-cols-3 gap-3 rounded-xl bg-relleno/60 px-4 py-3">
-            <Cifra etiqueta="Con dato" valor={numero(perfil.no_nulos)} />
-            <Cifra etiqueta="Distintos" valor={numero(perfil.unicos)} alerta={repite} />
-            <Cifra etiqueta="Vacíos" valor={numero(perfil.vacios)} alerta={perfil.vacios > 0} />
-          </dl>
+          <GrupoCifras>
+            <CifraCompacta etiqueta="Con dato" valor={numero(perfil.no_nulos)} />
+            <CifraCompacta
+              etiqueta="Distintos"
+              valor={numero(perfil.unicos)}
+              tono={repite ? "alerta" : "neutro"}
+            />
+            <CifraCompacta
+              etiqueta="Vacíos"
+              valor={numero(perfil.vacios)}
+              tono={perfil.vacios > 0 ? "alerta" : "neutro"}
+            />
+          </GrupoCifras>
           {(repite || perfil.vacios > 0) && (
             <p className="mt-3 text-sm text-alerta">
               {repite
@@ -341,25 +347,6 @@ function PanelClave({ estado, despachar, ranura }: Props & { ranura: Ranura }) {
           )}
         </>
       )}
-    </div>
-  );
-}
-
-function Cifra({
-  etiqueta,
-  valor,
-  alerta = false,
-}: {
-  etiqueta: string;
-  valor: string;
-  alerta?: boolean;
-}) {
-  return (
-    <div>
-      <dt className="pie">{etiqueta}</dt>
-      <dd className={`cifra text-xl font-semibold ${alerta ? "text-alerta" : "text-tinta"}`}>
-        {valor}
-      </dd>
     </div>
   );
 }

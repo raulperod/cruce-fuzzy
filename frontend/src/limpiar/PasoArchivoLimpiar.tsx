@@ -103,7 +103,7 @@ export default function PasoArchivoLimpiar({ estado, despachar, asegurarSesion }
           onQuitar={() => pedir({ tipo: "quitar" })}
         />
       ) : (
-        <ZonaCarga etiqueta="Archivo" cargando={cargando} onArchivo={subir} />
+        <ZonaCarga objeto="el archivo" cargando={cargando} onArchivo={subir} />
       )}
       {estado.archivo && estado.saleSinFormato && (
         <Alerta tono="aviso">

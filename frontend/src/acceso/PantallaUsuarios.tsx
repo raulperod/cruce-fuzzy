@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Copy, KeyRound, RefreshCw, UserPlus, Users } from "lucide-react";
+import { Check, Copy, KeyRound, RefreshCw, UserPlus, Users } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -10,8 +10,13 @@ import {
 } from "react";
 
 import Alerta from "../componentes/Alerta";
+import AvisoError from "../componentes/AvisoError";
 import Boton from "../componentes/Boton";
-import Dialogo from "../componentes/Dialogo";
+import Campo, { CLASE_CAMPO } from "../componentes/Campo";
+import EncabezadoPantalla from "../componentes/EncabezadoPantalla";
+import { Cargando } from "../componentes/estados";
+import { CABECERA_TABLA, CELDA_TABLA, MARCO_TABLA, TABLA } from "../componentes/tabla";
+import Dialogo, { CLASE_DIALOGO } from "../componentes/Dialogo";
 import Etiqueta from "../componentes/Etiqueta";
 import Tarjeta from "../componentes/Tarjeta";
 import { ErrorApi, apiUsuarios } from "../servicios/api";
@@ -22,7 +27,6 @@ import {
   type Persona,
   type UsuarioListado,
 } from "../tipos/acceso";
-import { CAJA_TEXTO, Campo } from "./MarcoAcceso";
 
 type TipoAccion =
   | "restablecer"
@@ -66,7 +70,10 @@ function esAdministradorActivo(fila: UsuarioListado): boolean {
  *  motivo escrito al lado, en vez de dejar que el servidor lo rechace. */
 export default function PantallaUsuarios({ persona, onVolver, onCambioPropio }: Props) {
   const [filas, setFilas] = useState<UsuarioListado[] | null>(null);
+  // Aparte: volver a cargar la lista no debe borrar el aviso de una acción que falló.
+  const [errorLista, setErrorLista] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [hecho, setHecho] = useState<string | null>(null);
   const [accion, setAccion] = useState<Accion | null>(null);
   const [aplicando, setAplicando] = useState(false);
   const [temporal, setTemporal] = useState<
@@ -90,11 +97,11 @@ export default function PantallaUsuarios({ persona, onVolver, onCambioPropio }: 
   const cargar = useCallback(async () => {
     try {
       setFilas(await apiUsuarios.listar());
-      setError(null);
+      setErrorLista(null);
     } catch (fallo) {
       if (!(fallo instanceof ErrorApi)) throw fallo;
       if (papelPerdido(fallo)) return;
-      setError(fallo.message);
+      setErrorLista(fallo.message);
     }
   }, [papelPerdido]);
 
@@ -110,6 +117,8 @@ export default function PantallaUsuarios({ persona, onVolver, onCambioPropio }: 
     if (!accion) return;
     const { tipo, fila } = accion;
     setAplicando(true);
+    setError(null);
+    setHecho(null);
     try {
       if (tipo === "restablecer") {
         const respuesta = await apiUsuarios.restablecer(fila.usuario);
@@ -126,12 +135,12 @@ export default function PantallaUsuarios({ persona, onVolver, onCambioPropio }: 
         await apiUsuarios.modificar(fila.usuario, cambios);
       }
       setAccion(null);
-      setError(null);
       if (fila.usuario === persona.usuario) {
         // Se quitó a sí misma el papel: esta pantalla ya no es suya.
         onCambioPropio(false);
         return;
       }
+      if (tipo !== "restablecer") setHecho(textoHecho(tipo, fila.nombre));
       await cargar();
     } catch (fallo) {
       if (!(fallo instanceof ErrorApi)) throw fallo;
@@ -146,49 +155,58 @@ export default function PantallaUsuarios({ persona, onVolver, onCambioPropio }: 
 
   return (
     <div>
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h2 ref={encabezado} tabIndex={-1} className="titulo-grande revelar outline-none">
-            Usuarios
-          </h2>
-          <p className="mt-1.5 max-w-2xl text-[0.9375rem] leading-relaxed text-tenue">
-            Quién puede entrar en la aplicación. Cada persona ve sólo su propio trabajo. Dar de
-            baja a alguien no borra su cuenta: la desactiva, y se puede reactivar.
-          </p>
-        </div>
-        <Boton tono="secundario" onClick={onVolver} icono={<ArrowLeft size={15} />}>
-          Volver
-        </Boton>
-      </header>
+      <EncabezadoPantalla
+        titulo="Usuarios"
+        descripcion="Quién puede entrar en la aplicación. Cada persona ve sólo su propio trabajo. Dar de baja a alguien no borra su cuenta: la desactiva, y se puede reactivar."
+        onVolver={onVolver}
+        referencia={encabezado}
+        acciones={
+          <Boton
+            tono="secundario"
+            onClick={() => {
+              setError(null);
+              setHecho(null);
+              void cargar();
+            }}
+            icono={<RefreshCw size={14} />}
+          >
+            Actualizar
+          </Boton>
+        }
+      />
 
-      {error && (
+      {(error ?? errorLista) && (
+        <AvisoError titulo="No se pudo completar" mensaje={(error ?? errorLista) as string} />
+      )}
+      {hecho && (
         <div className="desplegar mb-5">
-          <Alerta tono="error" titulo="No se pudo completar">
-            {error}
+          <Alerta tono="exito" anunciar>
+            {hecho}
           </Alerta>
         </div>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
+      <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_20rem] 2xl:items-start">
         <Tarjeta
           titulo="Personas"
           descripcion={filas ? `${filas.length} en total` : undefined}
-          accion={
-            <Boton tono="sutil" onClick={() => void cargar()} icono={<RefreshCw size={14} />}>
-              Actualizar
-            </Boton>
-          }
         >
           {filas === null ? (
-            <p className="pie" aria-busy="true">
-              {error ? "No se pudo cargar la lista." : "Cargando…"}
-            </p>
+            errorLista ? (
+              <p className="pie">No se pudo cargar la lista.</p>
+            ) : (
+              <Cargando>Cargando…</Cargando>
+            )
           ) : (
             <ListaUsuarios
               filas={filas}
               persona={persona}
               administradoresActivos={administradoresActivos}
-              onAccion={(tipo, fila) => setAccion({ tipo, fila })}
+              onAccion={(tipo, fila) => {
+                setError(null);
+                setHecho(null);
+                setAccion({ tipo, fila });
+              }}
             />
           )}
         </Tarjeta>
@@ -196,6 +214,8 @@ export default function PantallaUsuarios({ persona, onVolver, onCambioPropio }: 
         <FormularioAlta
           onPapelPerdido={papelPerdido}
           onCreada={(respuesta) => {
+            setError(null);
+            setHecho(null);
             setTemporal({ ...respuesta, motivo: "alta" });
             void cargar();
           }}
@@ -277,6 +297,22 @@ function explicacionAccion({ tipo }: Accion, esUsted: boolean): string {
   }
 }
 
+/** Lo que se anuncia al terminar. Restablecer no: ya abre su propio diálogo. */
+function textoHecho(tipo: Exclude<TipoAccion, "restablecer">, nombre: string): string {
+  switch (tipo) {
+    case "desbloquear":
+      return `Se desbloqueó la cuenta de ${nombre}.`;
+    case "desactivar":
+      return `Se desactivó a ${nombre}.`;
+    case "reactivar":
+      return `Se reactivó a ${nombre}.`;
+    case "hacer-administrador":
+      return `Se hizo administrador a ${nombre}.`;
+    case "quitar-administrador":
+      return `Se quitó el papel de administrador a ${nombre}.`;
+  }
+}
+
 function estadoDe(fila: UsuarioListado): { texto: string; tono: "exito" | "alerta" | "neutro" } {
   if (!fila.activo) return { texto: "Desactivado", tono: "neutro" };
   if (fila.bloqueado_hasta) {
@@ -302,22 +338,23 @@ function ListaUsuarios({
   return (
     // Una tabla de verdad para el lector de pantalla; en el celular cada fila se
     // apila como una ficha en vez de obligar a desplazar de lado.
-    <table className="w-full border-collapse text-left text-sm max-md:block">
+    <div className={MARCO_TABLA}>
+    <table className={`${TABLA} max-md:block`}>
       <thead className="max-md:sr-only">
-        <tr className="pie border-b border-borde">
-          <th scope="col" className="py-2 pr-4 font-medium">
+        <tr>
+          <th scope="col" className={CABECERA_TABLA}>
             Persona
           </th>
-          <th scope="col" className="py-2 pr-4 font-medium">
-            Papel
+          <th scope="col" className={CABECERA_TABLA}>
+            Tipo de cuenta
           </th>
-          <th scope="col" className="py-2 pr-4 font-medium">
+          <th scope="col" className={CABECERA_TABLA}>
             Estado
           </th>
-          <th scope="col" className="py-2 pr-4 font-medium">
+          <th scope="col" className={CABECERA_TABLA}>
             Último acceso
           </th>
-          <th scope="col" className="py-2 font-medium">
+          <th scope="col" className={CABECERA_TABLA}>
             <span className="sr-only">Acciones</span>
           </th>
         </tr>
@@ -330,9 +367,9 @@ function ListaUsuarios({
           return (
             <tr
               key={fila.usuario}
-              className="border-b border-borde align-top last:border-b-0 max-md:block max-md:py-3"
+              className="max-md:block max-md:border-t max-md:border-borde max-md:py-3 max-md:first:border-t-0"
             >
-              <td className="py-3 pr-4 max-md:block max-md:py-0">
+              <td className={`${CELDA_TABLA} max-md:block max-md:py-0 max-md:border-0`}>
                 <span className="font-medium">{fila.nombre}</span>
                 {esUsted && (
                   <span className="ml-2">
@@ -341,17 +378,17 @@ function ListaUsuarios({
                 )}
                 <span className="pie block font-mono">{fila.usuario}</span>
               </td>
-              <td className="py-3 pr-4 max-md:inline-block max-md:py-1">
+              <td className={`${CELDA_TABLA} max-md:inline-block max-md:py-1 max-md:border-0`}>
                 {fila.papel === "administrador" ? "Administrador" : "Usuario"}
               </td>
-              <td className="py-3 pr-4 max-md:inline-block max-md:py-1">
+              <td className={`${CELDA_TABLA} max-md:inline-block max-md:py-1 max-md:border-0`}>
                 <Etiqueta tono={estado.tono}>{estado.texto}</Etiqueta>
               </td>
-              <td className="pie py-3 pr-4 max-md:block max-md:py-0">
+              <td className={`${CELDA_TABLA} pie max-md:block max-md:py-0 max-md:border-0`}>
                 <span className="md:hidden">Último acceso: </span>
                 {fila.ultimo_acceso ? FECHA_Y_HORA.format(new Date(fila.ultimo_acceso)) : "Nunca"}
               </td>
-              <td className="py-2 max-md:block max-md:pt-2">
+              <td className={`${CELDA_TABLA} max-md:block max-md:pt-2 max-md:border-0`}>
                 <AccionesFila
                   fila={fila}
                   esUsted={esUsted}
@@ -364,6 +401,7 @@ function ListaUsuarios({
         })}
       </tbody>
     </table>
+    </div>
   );
 }
 
@@ -382,7 +420,7 @@ function AccionesFila({
   const motivos: string[] = [];
   if (unicoAdministrador) {
     motivos.push(
-      "Es el único administrador activo: no se puede desactivar ni quitarle el papel. Nombre antes a otra persona administradora.",
+      "Es la única cuenta de administrador activa. Antes de desactivarla o quitarle el papel, haga administradora a otra persona.",
     );
   }
   // Restablecer la propia contraseña cerraría esta entrada antes de poder
@@ -393,19 +431,18 @@ function AccionesFila({
     );
   }
   const descrita = motivos.length > 0 ? `${id}-motivo` : undefined;
-  const clase = "min-h-9! px-2.5! py-1! text-[0.8125rem]!";
 
   return (
-    <div className="flex flex-col items-start gap-1.5 md:items-end">
-      <div className="flex flex-wrap gap-1.5 md:justify-end">
+    <div className="flex flex-col items-start gap-1.5">
+      <div className="flex flex-wrap gap-1.5">
         {fila.bloqueado_hasta && (
-          <Boton tono="secundario" className={clase} onClick={() => onAccion("desbloquear", fila)}>
+          <Boton tono="secundario" tamano="compacto" onClick={() => onAccion("desbloquear", fila)}>
             Desbloquear
           </Boton>
         )}
         <Boton
           tono="secundario"
-          className={clase}
+          tamano="compacto"
           disabled={esUsted}
           aria-describedby={esUsted ? descrita : undefined}
           onClick={() => onAccion("restablecer", fila)}
@@ -415,7 +452,7 @@ function AccionesFila({
         {fila.papel === "administrador" ? (
           <Boton
             tono="secundario"
-            className={clase}
+            tamano="compacto"
             disabled={unicoAdministrador}
             aria-describedby={unicoAdministrador ? descrita : undefined}
             onClick={() => onAccion("quitar-administrador", fila)}
@@ -425,7 +462,7 @@ function AccionesFila({
         ) : (
           <Boton
             tono="secundario"
-            className={clase}
+            tamano="compacto"
             onClick={() => onAccion("hacer-administrador", fila)}
           >
             Hacer administrador
@@ -434,7 +471,7 @@ function AccionesFila({
         {fila.activo ? (
           <Boton
             tono="peligro"
-            className={clase}
+            tamano="compacto"
             disabled={unicoAdministrador || esUsted}
             aria-describedby={unicoAdministrador || esUsted ? descrita : undefined}
             onClick={() => onAccion("desactivar", fila)}
@@ -442,13 +479,13 @@ function AccionesFila({
             Desactivar
           </Boton>
         ) : (
-          <Boton tono="secundario" className={clase} onClick={() => onAccion("reactivar", fila)}>
+          <Boton tono="secundario" tamano="compacto" onClick={() => onAccion("reactivar", fila)}>
             Reactivar
           </Boton>
         )}
       </div>
       {motivos.length > 0 && (
-        <p id={descrita} className="pie max-w-[26rem] text-xs text-pretty md:text-right">
+        <p id={descrita} className="pie max-w-[26rem] text-pretty">
           {motivos.join(" ")}
         </p>
       )}
@@ -521,7 +558,7 @@ function FormularioAlta({
             maxLength={40}
             value={usuario}
             onChange={(evento) => setUsuario(evento.target.value)}
-            className={CAJA_TEXTO}
+            className={`block w-full ${CLASE_CAMPO}`}
           />
         </Campo>
         <Campo id={`${id}-nombre`} etiqueta="Nombre para mostrar">
@@ -531,15 +568,15 @@ function FormularioAlta({
             maxLength={80}
             value={nombre}
             onChange={(evento) => setNombre(evento.target.value)}
-            className={CAJA_TEXTO}
+            className={`block w-full ${CLASE_CAMPO}`}
           />
         </Campo>
-        <Campo id={`${id}-papel`} etiqueta="Papel">
+        <Campo id={`${id}-papel`} etiqueta="Tipo de cuenta">
           <select
             id={`${id}-papel`}
             value={papel}
             onChange={(evento) => setPapel(evento.target.value as Papel)}
-            className={CAJA_TEXTO}
+            className={`block w-full ${CLASE_CAMPO}`}
           >
             <option value="usuario">Usuario: usa la aplicación</option>
             <option value="administrador">Administrador: además, administra usuarios</option>
@@ -623,21 +660,21 @@ function DialogoTemporal({
         const elemento = dialogo.current;
         if (vigente.current && elemento && !elemento.open) elemento.showModal();
       }}
-      className="dialogo m-auto w-[min(24rem,calc(100vw-2rem))] rounded-2xl bg-elevada p-0 text-tinta shadow-[0_0_0_0.5px_rgb(0_0_0/0.1),0_24px_60px_rgb(0_0_0/0.28)]"
+      className={`${CLASE_DIALOGO} not-open:transition-none w-[min(24rem,calc(100vw-2rem))]`}
     >
       {temporal && (
         <div className="px-5 pt-5 pb-4 text-center">
           <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-full bg-relleno">
             <KeyRound size={20} className="text-acento" />
           </div>
-          <h2 id={idTitulo} className="text-[1.0625rem] leading-snug font-semibold text-balance">
+          <h2 id={idTitulo} className="titular text-balance">
             {temporal.motivo === "alta"
               ? "Cuenta creada"
               : "Contraseña restablecida"}
           </h2>
           <div
             id={idMensaje}
-            className="mt-1.5 text-[0.8125rem] leading-relaxed text-pretty text-tenue"
+            className="mt-1.5 text-nota leading-relaxed text-pretty text-tenue"
           >
             Contraseña temporal de <span className="font-mono text-tinta">{temporal.usuario}</span>.
             Désela en persona o por un medio seguro.{" "}
@@ -652,7 +689,7 @@ function DialogoTemporal({
             aria-label="Contraseña temporal"
             value={temporal.contrasena_temporal}
             onFocus={(evento) => evento.target.select()}
-            className="mt-4 block w-full rounded-(--radius-control) border border-borde bg-superficie px-3 py-2.5 text-center font-mono text-lg tracking-wider"
+            className="mt-4 block w-full rounded-control border border-borde bg-superficie px-3 py-2.5 text-center font-mono text-lg tracking-wider"
           />
           <p role="status" className="pie mt-2 min-h-[1.25em]">
             {copiada === "si" && "Copiada al portapapeles."}

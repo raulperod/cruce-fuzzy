@@ -1,7 +1,9 @@
-import { Loader2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
+import { CLASE_CAMPO } from "../componentes/Campo";
+import { CifraCompacta, GrupoCifras } from "../componentes/Cifra";
 import { MarcaColumna } from "../componentes/Configuracion";
+import { Cargando } from "../componentes/estados";
 import type { Accion, EstadoDuplicados } from "../estado/duplicados";
 import { ErrorApi, api } from "../servicios/api";
 import { buscarCampo } from "../servicios/configuracion";
@@ -13,9 +15,6 @@ interface Props {
   despachar: (accion: Accion) => void;
 }
 
-const SELECTOR =
-  "mt-1.5 w-full rounded-(--radius-control) border border-borde bg-elevada px-3 py-2.5 text-sm font-medium";
-
 export default function PasoColumnas({ estado, despachar }: Props) {
   const archivo = estado.archivo;
   const idComparar = useId();
@@ -24,16 +23,16 @@ export default function PasoColumnas({ estado, despachar }: Props) {
 
   return (
     <div className="grid items-start gap-5 lg:grid-cols-2">
-      <div className="rounded-(--radius-tarjeta) bg-superficie p-5">
-        <label htmlFor={idComparar} className="titular block">
-          Columna a comparar
-        </label>
+      <div className="rounded-tarjeta bg-superficie p-5">
+        <h3 className="titular">
+          <label htmlFor={idComparar}>Columna a comparar</label>
+        </h3>
         <p className="pie mt-0.5">Se compara por parecido: por ejemplo, el nombre.</p>
         <select
           id={idComparar}
           value={estado.columna ?? ""}
           onChange={(evento) => despachar({ tipo: "columna", valor: evento.target.value || null })}
-          className={SELECTOR}
+          className={`mt-1.5 w-full ${CLASE_CAMPO}`}
         >
           <option value="">Seleccione una columna…</option>
           {archivo.columnas.map((columna) => (
@@ -51,10 +50,12 @@ export default function PasoColumnas({ estado, despachar }: Props) {
         <Perfil estado={estado} columna={estado.columna} despachar={despachar} />
       </div>
 
-      <div className="rounded-(--radius-tarjeta) bg-superficie p-5">
-        <label htmlFor={idExacta} className="titular block">
-          Además, que coincida exacta <span className="font-normal text-tenue">(opcional)</span>
-        </label>
+      <div className="rounded-tarjeta bg-superficie p-5">
+        <h3 className="titular">
+          <label htmlFor={idExacta}>
+            Además, que coincida exacta <span className="font-normal text-tenue">(opcional)</span>
+          </label>
+        </h3>
         <p className="pie mt-0.5">
           Así no se juntan dos personas distintas con el mismo nombre. Las filas sin dato en esta
           columna (vacías, «S/D», «N/A», «00/00/0000»…) no se comparan.
@@ -65,7 +66,7 @@ export default function PasoColumnas({ estado, despachar }: Props) {
           onChange={(evento) =>
             despachar({ tipo: "columnaExacta", valor: evento.target.value || null })
           }
-          className={SELECTOR}
+          className={`mt-1.5 w-full ${CLASE_CAMPO}`}
         >
           <option value="">Ninguna</option>
           {archivo.columnas
@@ -142,29 +143,26 @@ function Perfil({
       </p>
     );
   }
-  if (cargando) {
-    return (
-      <p className="mt-4 flex items-center gap-2 text-sm text-tenue">
-        <Loader2 size={15} className="animate-spin" />
-        Analizando la columna…
-      </p>
-    );
-  }
+  if (cargando && !perfil) return <Cargando className="mt-4">Analizando la columna…</Cargando>;
   if (!perfil) return null;
 
   return (
-    <div className="mt-4">
-      <dl className="grid grid-cols-3 gap-3 rounded-xl bg-relleno/60 px-4 py-3">
-        <Cifra etiqueta="Con dato" valor={numero(perfil.no_nulos)} />
-        <Cifra etiqueta="Distintos" valor={numero(perfil.unicos)} />
-        <Cifra etiqueta="Vacíos" valor={numero(perfil.vacios)} alerta={perfil.vacios > 0} />
-      </dl>
+    <div aria-busy={cargando} className={`mt-4 ${cargando ? "recargando" : ""}`}>
+      <GrupoCifras>
+        <CifraCompacta etiqueta="Con dato" valor={numero(perfil.no_nulos)} />
+        <CifraCompacta etiqueta="Distintos" valor={numero(perfil.unicos)} />
+        <CifraCompacta
+          etiqueta="Vacíos"
+          valor={numero(perfil.vacios)}
+          tono={perfil.vacios > 0 ? "alerta" : "neutro"}
+        />
+      </GrupoCifras>
       <p className="pie mt-4 font-medium">Ejemplos</p>
       <ul className="mt-1.5 flex flex-wrap gap-1.5">
         {perfil.ejemplos.slice(0, 6).map((ejemplo, indice) => (
           <li
             key={`${ejemplo}-${indice}`}
-            className="max-w-full truncate rounded-md bg-relleno px-2 py-1 text-xs text-tinta"
+            className="max-w-full truncate rounded-control bg-relleno px-2 py-1 text-xs text-tinta"
             title={ejemplo}
           >
             {ejemplo}
@@ -176,25 +174,6 @@ function Perfil({
           Las filas vacías en esta columna no se comparan: se cuentan aparte, como «sin dato».
         </p>
       )}
-    </div>
-  );
-}
-
-function Cifra({
-  etiqueta,
-  valor,
-  alerta = false,
-}: {
-  etiqueta: string;
-  valor: string;
-  alerta?: boolean;
-}) {
-  return (
-    <div>
-      <dt className="pie">{etiqueta}</dt>
-      <dd className={`cifra text-xl font-semibold ${alerta ? "text-alerta" : "text-tinta"}`}>
-        {valor}
-      </dd>
     </div>
   );
 }

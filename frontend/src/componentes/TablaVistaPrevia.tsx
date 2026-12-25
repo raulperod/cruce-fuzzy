@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
 
 import type { DetalleFilaPrevia } from "../tipos/api";
+import Boton from "./Boton";
 import Etiqueta from "./Etiqueta";
 import Parecidos from "./Parecidos";
+import { Vacio } from "./estados";
+import { CABECERA_TABLA, CELDA_TABLA, MARCO_TABLA, TABLA } from "./tabla";
 
 interface Props {
   columnas: string[];
@@ -54,7 +57,7 @@ const CABECERAS: Record<string, string> = {
 
 // Las que añade «Encontrar duplicados», por posición: si el archivo ya tenía
 // una columna «GRUPO», la añadida se llama «GRUPO_DUP», pero va igual delante.
-const CABECERAS_GRUPO = ["Grupo", "Parecido", "Revisar", "Fila"];
+const CABECERAS_GRUPO = ["Grupo", "Parecido", "Aviso", "Fila"];
 
 const CABECERAS_CAMBIOS: Record<string, string> = {
   CLAVE: "Clave",
@@ -121,7 +124,7 @@ export default function TablaVistaPrevia({
   cambios = false,
 }: Props) {
   if (!columnas.length || !filas.length) {
-    return <p className="pie py-6 text-center">{vacio}</p>;
+    return <Vacio>{vacio}</Vacio>;
   }
 
   const columnaEstado = resaltarEstado ? columnas.indexOf("ESTADO") : -1;
@@ -140,6 +143,16 @@ export default function TablaVistaPrevia({
       .filter((indice) => !delanteras.includes(indice) && indice !== columnaDespues),
   ];
   const sombra = agrupar ? sombreadas(filas) : [];
+  // En el celular no caben todas: se ocultan las secundarias para que se vea sin
+  // desplazar qué fila se quita o qué cambió. En pantallas anchas salen todas.
+  const secundaria = (indice: number) =>
+    (agrupar && indice < CABECERAS_GRUPO.length) ||
+    (cambios && ["TIPO", "FILA_ORIGINAL", "FILA_NUEVA"].includes(columnas[indice]));
+  const oculta = (indice: number) => (secundaria(indice) ? "max-sm:hidden" : "");
+  // Los cambios parten línea en el celular, o «Antes → después» quedaba cortado.
+  const ajustada = cambios
+    ? "max-sm:px-2 max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere]"
+    : "";
   const cabecera = (indice: number) =>
     (cambios && CABECERAS_CAMBIOS[columnas[indice]]) ||
     (agrupar && CABECERAS_GRUPO[indice]) ||
@@ -150,15 +163,12 @@ export default function TablaVistaPrevia({
     // «relative»: las etiquetas «sr-only» de dentro van en posición absoluta y,
     // sin un ancestro posicionado aquí, escapaban del recorte y ensanchaban la
     // página entera (desplazamiento horizontal en el resultado del cruce).
-    <div className="relative overflow-x-auto rounded-xl border border-borde">
-      <table className="w-full border-collapse text-left text-[0.8125rem]">
+    <div className={`relative ${MARCO_TABLA}`}>
+      <table className={TABLA}>
         <thead>
           <tr>
             {delante && (
-              <th
-                scope="col"
-                className="border-b border-borde bg-fondo/60 px-3 py-2 text-xs font-semibold whitespace-nowrap text-tenue"
-              >
+              <th scope="col" className={CABECERA_TABLA}>
                 {delante.titulo}
               </th>
             )}
@@ -166,7 +176,7 @@ export default function TablaVistaPrevia({
               <th
                 key={columnas[indice]}
                 scope="col"
-                className="border-b border-borde bg-fondo/60 px-3 py-2 text-xs font-semibold whitespace-nowrap text-tenue"
+                className={`${CABECERA_TABLA} ${oculta(indice)}`}
                 title={cabecera(indice) ? `En el archivo: ${columnas[indice]}` : undefined}
               >
                 {cabecera(indice) ?? columnas[indice]}
@@ -191,9 +201,9 @@ export default function TablaVistaPrevia({
             return (
               <tr
                 key={indiceFila}
-                className={`border-b border-borde transition-colors last:border-0 hover:bg-relleno/60 ${sombra[indiceFila] ? "bg-relleno/40" : ""}`}
+                className={`hover:bg-relleno/60 ${sombra[indiceFila] ? "bg-relleno/40" : ""}`}
               >
-                {delante && <td className="px-3 py-2">{delante.celda(indiceFila)}</td>}
+                {delante && <td className={CELDA_TABLA}>{delante.celda(indiceFila)}</td>}
                 {orden.map((indiceColumna) => {
                   const valor = fila[indiceColumna];
                   let contenido: ReactNode;
@@ -221,13 +231,13 @@ export default function TablaVistaPrevia({
                         tono="alerta"
                         titulo="En este grupo no todos se parecen entre sí, o tiene demasiadas filas"
                       >
-                        Revisar
+                        Dudoso
                       </Etiqueta>
                     );
                   } else if (indiceColumna === columnaEstado && valor) {
                     const estado = ESTADOS[dudosa ? "DUDOSO" : valor];
                     contenido = (
-                      <span className="flex items-center gap-1.5">
+                      <span className="flex items-center gap-1.5 max-sm:flex-col max-sm:items-start">
                         <Etiqueta
                           tono={estado?.tono ?? "alerta"}
                           titulo={
@@ -255,14 +265,15 @@ export default function TablaVistaPrevia({
                           </Etiqueta>
                         )}
                         {onRevisar && (
-                          <button
-                            type="button"
+                          <Boton
+                            tono="sutil"
+                            tamano="compacto"
                             onClick={() => onRevisar(indiceFila)}
-                            className="pulsable ml-auto rounded-md px-2 py-0.5 font-medium text-acento hover:bg-relleno"
+                            className="ml-auto max-sm:ml-0"
                           >
                             Revisar
                             <span className="sr-only"> la fila {indiceFila + 1}</span>
-                          </button>
+                          </Boton>
                         )}
                       </span>
                     );
@@ -287,9 +298,9 @@ export default function TablaVistaPrevia({
                       <span className="text-tenue">
                         {detalle.puntuacion_candidato}
                         {/* Pudo llegar y no cruzar: por la columna exacta o por el uno a uno. */}
-                        {umbral !== undefined &&
-                          detalle.puntuacion_candidato < umbral &&
-                          `, no llegó a ${umbral}`}
+                        {umbral !== undefined && detalle.puntuacion_candidato < umbral && (
+                          <span className="max-sm:hidden">, no llegó a {umbral}</span>
+                        )}
                       </span>
                     );
                   } else if (valor === null || valor === "") {
@@ -315,7 +326,7 @@ export default function TablaVistaPrevia({
                   return (
                     <td
                       key={indiceColumna}
-                      className="max-w-[22rem] truncate px-3 py-2 text-tinta tabular-nums"
+                      className={`${CELDA_TABLA} max-w-[22rem] truncate text-tinta tabular-nums ${oculta(indiceColumna)} ${ajustada}`}
                       title={
                         indiceColumna === columnaComparado &&
                         sinCruce &&

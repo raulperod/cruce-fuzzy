@@ -1,14 +1,14 @@
 import { Download } from "lucide-react";
-import { useId } from "react";
-
 import Alerta from "../componentes/Alerta";
 import Boton from "../componentes/Boton";
+import Campo, { CLASE_CAMPO } from "../componentes/Campo";
 import { GuardarConfiguracion } from "../componentes/Configuracion";
 import ControlSegmentado from "../componentes/ControlSegmentado";
 import EsperaGeneracion from "../componentes/EsperaGeneracion";
 import Etiqueta from "../componentes/Etiqueta";
 import { AccionPrincipal } from "../componentes/Pantalla";
 import Tarjeta from "../componentes/Tarjeta";
+import { Vacio } from "../componentes/estados";
 import { useGeneracion } from "../componentes/useGeneracion";
 import { useAvisarEnMarcha } from "../componentes/useSondeo";
 import { useVistaPorPartes } from "../componentes/useVistaPorPartes";
@@ -31,9 +31,6 @@ interface Props {
   onEnMarcha?: (enMarcha: boolean) => void;
 }
 
-const SELECTOR =
-  "w-full rounded-(--radius-control) border border-borde bg-elevada px-3 py-2 text-sm font-medium";
-
 /** «312 errores y 40 por confirmar en 298 de 10 000 filas». */
 export function veredicto(resumen: ResumenRevision): string {
   const partes = [
@@ -45,8 +42,6 @@ export function veredicto(resumen: ResumenRevision): string {
 
 export default function PasoProblemas({ estado, despachar, onEnMarcha }: Props) {
   const { sesion, idTarea, resumen, filtro } = estado;
-  const idColumna = useId();
-  const idMotivo = useId();
   const salida = salidaDe(estado);
 
   const generacion = useGeneracion<"descarga">({
@@ -162,6 +157,7 @@ export default function PasoProblemas({ estado, despachar, onEnMarcha }: Props) 
         accion={
           <ControlSegmentado<Nivel | "todos">
             etiqueta="Qué problemas ver"
+            rotulo="Ver"
             opciones={[
               { valor: "todos", etiqueta: "Todos", cuenta: total },
               { valor: "error", etiqueta: "Errores", cuenta: resumen.errores },
@@ -175,17 +171,13 @@ export default function PasoProblemas({ estado, despachar, onEnMarcha }: Props) 
         }
       >
         <div className="mb-3 grid gap-3 sm:grid-cols-2">
-          <div>
-            <label htmlFor={idColumna} className="pie block">
-              Columna
-            </label>
+          <Campo etiqueta="Columna">
             <select
-              id={idColumna}
               value={filtro.columna ?? ""}
               onChange={(evento) =>
                 despachar({ tipo: "filtro", cambio: { columna: evento.target.value || null } })
               }
-              className={`mt-1 ${SELECTOR}`}
+              className={`${CLASE_CAMPO} w-full`}
             >
               <option value="">Todas</option>
               {resumen.columnas.map(({ nombre }) => (
@@ -194,18 +186,14 @@ export default function PasoProblemas({ estado, despachar, onEnMarcha }: Props) 
                 </option>
               ))}
             </select>
-          </div>
-          <div>
-            <label htmlFor={idMotivo} className="pie block">
-              Motivo
-            </label>
+          </Campo>
+          <Campo etiqueta="Motivo">
             <select
-              id={idMotivo}
               value={filtro.motivo ?? ""}
               onChange={(evento) =>
                 despachar({ tipo: "filtro", cambio: { motivo: evento.target.value || null } })
               }
-              className={`mt-1 ${SELECTOR}`}
+              className={`${CLASE_CAMPO} w-full`}
             >
               <option value="">Todos</option>
               {resumen.motivos.map(({ motivo, texto, cuantos }) => (
@@ -214,17 +202,15 @@ export default function PasoProblemas({ estado, despachar, onEnMarcha }: Props) 
                 </option>
               ))}
             </select>
-          </div>
+          </Campo>
         </div>
 
         {lista && lista.filas.length === 0 && (
-          <p className="py-4 text-center text-sm text-tenue">
-            No hay problemas con estos filtros.
-          </p>
+          <Vacio>No hay problemas con estos filtros.</Vacio>
         )}
         <ul
           aria-busy={!vista.alDia}
-          className={`divide-y divide-borde transition-opacity ${vista.alDia ? "" : "opacity-50"}`}
+          className={`divide-y divide-borde ${vista.alDia ? "" : "recargando"}`}
         >
           {lista?.filas.map((problema) => (
             <FilaProblema
@@ -239,14 +225,15 @@ export default function PasoProblemas({ estado, despachar, onEnMarcha }: Props) 
               Se muestran los primeros {numero(lista.filas.length)} de {numero(lista.total)}. El
               archivo descargado lleva los demás.
             </p>
-            <button
-              type="button"
+            <Boton
+              tono="sutil"
+              tamano="compacto"
+              className="shrink-0 disabled:hidden"
               onClick={vista.verMas}
               disabled={!vista.puedeVerMas}
-              className="pulsable shrink-0 rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno disabled:hidden"
             >
               Ver más
-            </button>
+            </Boton>
           </div>
         )}
       </Tarjeta>
@@ -261,6 +248,7 @@ export default function PasoProblemas({ estado, despachar, onEnMarcha }: Props) 
       >
         <ControlSegmentado
           etiqueta="Qué descargar"
+          rotulo="Formato"
           opciones={[
             {
               valor: "copia",
@@ -280,6 +268,12 @@ export default function PasoProblemas({ estado, despachar, onEnMarcha }: Props) 
         <EsperaGeneracion generacion={generacion} />
         <div className="mt-4 border-t border-borde pt-4">{guardar}</div>
       </Tarjeta>
+
+      {estado.descargado && (
+        <p className="pie text-center text-balance">
+          Ya se descargó. Revise su carpeta de Descargas.
+        </p>
+      )}
 
       <AccionPrincipal>
         <Boton

@@ -44,7 +44,7 @@ export default function Alerta({
   return (
     <div
       role={!anunciar ? undefined : tono === "error" ? "alert" : "status"}
-      className={`flex items-start gap-3 rounded-xl px-4 py-3 text-sm leading-relaxed text-tinta ${estilo.caja}`}
+      className={`flex items-start gap-3 rounded-panel px-4 py-3 text-sm leading-relaxed text-tinta ${estilo.caja}`}
     >
       <span className="mt-0.5">{estilo.icono}</span>
       <div className="min-w-0 flex-1">

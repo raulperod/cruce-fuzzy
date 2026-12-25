@@ -8,15 +8,21 @@ export type Direccion = "adelante" | "atras";
  *  retroceder desde la izquierda, así el contenido viene de donde está en la
  *  secuencia. Además vuelve arriba: una pantalla nueva empieza por su título. */
 export function useDireccionPaso(paso: number): Direccion {
-  const anterior = useRef(paso);
-  const direccion: Direccion = paso >= anterior.current ? "adelante" : "atras";
+  // La dirección se recuerda hasta el siguiente cambio de paso. Calculada en cada
+  // pintado, después de «Atrás» volvía a ser «adelante» y el paso entraba otra vez
+  // al teclear cualquier cosa.
+  const ultimo = useRef<{ paso: number; direccion: Direccion }>({ paso, direccion: "adelante" });
+  if (paso !== ultimo.current.paso) {
+    ultimo.current = { paso, direccion: paso > ultimo.current.paso ? "adelante" : "atras" };
+  }
 
+  const visto = useRef(paso);
   useEffect(() => {
-    if (paso !== anterior.current) window.scrollTo({ top: 0 });
-    anterior.current = paso;
+    if (paso !== visto.current) window.scrollTo({ top: 0 });
+    visto.current = paso;
   }, [paso]);
 
-  return direccion;
+  return ultimo.current.direccion;
 }
 
 interface PropsEncabezado {
@@ -51,19 +57,19 @@ export function EncabezadoPaso({
       <h2 ref={encabezado} tabIndex={-1} className="titulo-grande outline-none">
         {titulo}
       </h2>
-      <p className="mt-1.5 max-w-2xl text-[0.9375rem] leading-relaxed text-tenue">
+      <p className="mt-1.5 max-w-2xl text-cuerpo leading-relaxed text-tenue">
         {descripcion}
       </p>
       {naturaleza === "escritura" && (
         // Escribir sobre un registro oficial no puede parecerse a leerlo: lleva
         // el color de la tarea y lo dice con todas las letras.
-        <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-acento-suave py-1 pr-3 pl-2.5 text-[0.8125rem] font-semibold text-acento-oscuro">
+        <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-acento-suave py-1 pr-3 pl-2.5 text-nota font-semibold text-acento-oscuro">
           <PenLine size={14} aria-hidden />
           Este paso escribe en su base · se puede deshacer
         </p>
       )}
       {naturaleza === "lectura" && (
-        <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-relleno py-1 pr-3 pl-2.5 text-[0.8125rem] font-medium text-tinta">
+        <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-relleno py-1 pr-3 pl-2.5 text-nota font-medium text-tinta">
           <Eye size={14} aria-hidden />
           {textoLectura}
         </p>
@@ -93,7 +99,7 @@ export function BarraAcciones({
   return (
     <nav
       aria-label="Acciones del paso"
-      className="material sticky bottom-4 z-20 mt-8 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-2xl px-3 py-2.5 shadow-[0_0_0_0.5px_rgb(0_0_0/0.08),0_10px_32px_rgb(0_0_0/0.12)]"
+      className="material sticky bottom-4 z-20 mt-8 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-dialogo px-3 py-2.5 shadow-barra"
     >
       {atras}
       {/* En el teléfono este grupo se disuelve en la barra, para que la pista
@@ -101,7 +107,7 @@ export function BarraAcciones({
       <div className="contents sm:flex sm:min-w-0 sm:items-center sm:justify-end sm:gap-3">
         {/* Primero lo del paso (secundarias y pistas), después lo del asistente:
             así el botón principal queda siempre en el extremo derecho. */}
-        <div ref={ranura} className="contents" />
+        <div ref={ranura} className="contents max-sm:[&>button:last-child]:ml-auto" />
         {children}
       </div>
     </nav>
@@ -120,7 +126,7 @@ export function AccionPrincipal({ children }: { children: ReactNode }) {
  *  Un botón gris sin motivo obliga a adivinar. */
 export function PistaAccion({ children }: { children: ReactNode }) {
   return (
-    <p className="pie order-first basis-full px-1 text-center text-xs leading-snug text-balance sm:order-none sm:max-w-[22rem] sm:basis-auto sm:px-0 sm:text-right sm:text-[0.8125rem]">
+    <p className="pie order-first basis-full px-1 text-center text-xs leading-snug text-balance sm:order-none sm:max-w-[22rem] sm:basis-auto sm:px-0 sm:text-right sm:text-nota">
       {children}
     </p>
   );

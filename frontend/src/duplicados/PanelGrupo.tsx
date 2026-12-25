@@ -3,8 +3,12 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import Alerta from "../componentes/Alerta";
 import Boton from "../componentes/Boton";
+import BotonIcono from "../componentes/BotonIcono";
+import { CLASE_DIALOGO } from "../componentes/Dialogo";
 import Etiqueta from "../componentes/Etiqueta";
+import { CABECERA_TABLA, CELDA_TABLA, MARCO_TABLA, TABLA } from "../componentes/tabla";
 import { useClicFuera } from "../componentes/useClicFuera";
+import { useContenidoAlSalir } from "../componentes/useContenidoAlSalir";
 import { useVistaPorPartes } from "../componentes/useVistaPorPartes";
 import { ErrorApi } from "../servicios/api";
 import { numero, plural } from "../servicios/formato";
@@ -52,9 +56,26 @@ export default function PanelGrupo(props: Props) {
   useEffect(() => {
     const elemento = dialogo.current;
     if (!elemento) return;
+    // Mientras se desvanece no se puede usar, tampoco con el teclado.
+    elemento.inert = !abierto;
     if (abierto && !elemento.open) elemento.showModal();
     if (!abierto && elemento.open) elemento.close();
   }, [abierto]);
+
+  // Otro grupo, otro contenido: lo marcado en el anterior no se arrastra.
+  const contenido = useContenidoAlSalir(
+    abierto,
+    grupo !== null && (
+      <Contenido
+        key={grupo}
+        {...props}
+        grupo={grupo}
+        idTitulo={idTitulo}
+        aplicando={aplicando}
+        onAplicando={setAplicando}
+      />
+    ),
+  );
 
   return (
     <dialog
@@ -66,19 +87,9 @@ export default function PanelGrupo(props: Props) {
         cerrar();
       }}
       {...clicFuera}
-      className="dialogo m-auto max-h-[calc(100dvh-1.5rem)] w-[min(60rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl bg-elevada p-0 text-tinta shadow-[0_0_0_0.5px_rgb(0_0_0/0.1),0_24px_60px_rgb(0_0_0/0.28)]"
+      className={`${CLASE_DIALOGO} max-h-[calc(100dvh-1.5rem)] min-h-[min(30rem,calc(100dvh-1.5rem))] w-[min(60rem,calc(100vw-1.5rem))] overflow-y-auto`}
     >
-      {/* Otro grupo, otro contenido: lo marcado en el anterior no se arrastra. */}
-      {grupo !== null && (
-        <Contenido
-          key={grupo}
-          {...props}
-          grupo={grupo}
-          idTitulo={idTitulo}
-          aplicando={aplicando}
-          onAplicando={setAplicando}
-        />
-      )}
+      {contenido}
     </dialog>
   );
 }
@@ -152,7 +163,7 @@ function Contenido({
             id={idTitulo}
             ref={titulo}
             tabIndex={-1}
-            className="flex flex-wrap items-center gap-2 text-[1.0625rem] leading-snug font-semibold outline-none"
+            className="flex flex-wrap items-center gap-2 text-titular leading-snug font-semibold outline-none"
           >
             Grupo {numero(grupo)}
             {datos && ` · ${plural(total, "fila", "filas")}`}
@@ -170,15 +181,13 @@ function Contenido({
                 : "Marque las filas que quiere conservar. Está marcada la que propone la regla."}
           </p>
         </div>
-        <button
-          type="button"
+        <BotonIcono
+          tono="cerrar"
+          etiqueta="Cerrar"
+          icono={<X size={16} aria-hidden />}
           onClick={onCerrar}
           disabled={aplicando}
-          aria-label="Cerrar"
-          className="pulsable shrink-0 rounded-full bg-relleno p-1.5 text-tenue hover:bg-borde disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <X size={16} aria-hidden />
-        </button>
+        />
       </div>
 
       {/* Siempre en el DOM, para que el lector de pantalla anuncie el motivo. */}
@@ -191,16 +200,16 @@ function Contenido({
       </div>
 
       {datos && referencia && (
-        <div className="relative overflow-x-auto rounded-xl border border-borde">
-          <table className="w-full border-collapse text-left text-[0.8125rem]">
+        <div className={`relative ${MARCO_TABLA}`}>
+          <table className={TABLA}>
             <thead>
-              <tr className="text-xs text-tenue">
+              <tr>
                 {["Conservar", "Fila", "Parecido", ...datos.columnas.slice(ANADIDAS)].map(
                   (nombre, indice) => (
                     <th
                       key={indice}
                       scope="col"
-                      className="border-b border-borde bg-fondo/60 px-3 py-2 font-semibold whitespace-nowrap"
+                      className={CABECERA_TABLA}
                     >
                       {nombre}
                     </th>
@@ -213,19 +222,18 @@ function Contenido({
                 const { fila } = datos.detalles[indice];
                 const conserva = seConserva(fila);
                 return (
-                  <tr key={fila} className="border-b border-borde last:border-0">
-                    <td className="px-3 py-2">
+                  <tr key={fila}>
+                    <td className={CELDA_TABLA}>
                       <input
                         type="checkbox"
                         checked={conserva}
                         disabled={ocupado || decision !== undefined}
                         onChange={(evento) => marcar(fila, evento.target.checked)}
                         aria-label={`Conservar la fila ${celdas[FILA_ORIGINAL]}`}
-                        className="size-4"
                       />
                     </td>
-                    <td className="px-3 py-2 tabular-nums">{celdas[FILA_ORIGINAL]}</td>
-                    <td className="px-3 py-2 tabular-nums">{celdas[PARECIDO]}</td>
+                    <td className={`${CELDA_TABLA} tabular-nums`}>{celdas[FILA_ORIGINAL]}</td>
+                    <td className={`${CELDA_TABLA} tabular-nums`}>{celdas[PARECIDO]}</td>
                     {celdas.slice(ANADIDAS).map((valor, columna) => {
                       const distinta =
                         (valor ?? "") !== (referencia[columna + ANADIDAS] ?? "");
@@ -233,7 +241,7 @@ function Contenido({
                         <td
                           key={columna}
                           title={valor ?? ""}
-                          className={`max-w-[18rem] truncate px-3 py-2 ${distinta ? "bg-alerta-suave font-medium" : ""}`}
+                          className={`${CELDA_TABLA} max-w-[18rem] truncate ${distinta ? "bg-alerta-suave font-medium" : ""}`}
                         >
                           {valor || (
                             <span className="text-tenue">
@@ -258,14 +266,14 @@ function Contenido({
           {/* La fila 1 de Excel es la cabecera. */}
           La regla propone la fila {numero(datos.fila_propuesta ?? 0)}, que está más abajo
           {elegidas.has(propuesta) ? " y está marcada" : ""}.{" "}
-          <button
-            type="button"
+          <Boton
+            tono="sutil"
+            tamano="compacto"
             onClick={() => marcar(propuesta, !elegidas.has(propuesta))}
             disabled={ocupado}
-            className="pulsable rounded-md px-1 font-medium text-acento hover:bg-relleno disabled:cursor-not-allowed disabled:text-tenue"
           >
             {elegidas.has(propuesta) ? "Quitar la marca" : "Volver a marcarla"}
-          </button>
+          </Boton>
         </p>
       )}
       {datos && (
@@ -281,13 +289,9 @@ function Contenido({
         </p>
       )}
       {vista.puedeVerMas && (
-        <button
-          type="button"
-          onClick={vista.verMas}
-          className="pulsable self-start rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno"
-        >
+        <Boton tono="sutil" tamano="compacto" onClick={vista.verMas} className="self-start">
           Ver más
-        </button>
+        </Boton>
       )}
 
       <div className="flex flex-wrap gap-2 border-t border-borde pt-4">

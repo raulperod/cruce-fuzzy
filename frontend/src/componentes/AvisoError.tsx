@@ -5,7 +5,13 @@ import Alerta from "./Alerta";
 /** El error de un paso. Las acciones que fallan suelen estar abajo (en la
  *  barra o al final de la página) y el aviso sale arriba: sin llevarlo a la
  *  vista, quien dio clic no se entera de que algo salió mal. */
-export default function AvisoError({ mensaje }: { mensaje: string }) {
+export default function AvisoError({
+  mensaje,
+  titulo = "No se pudo continuar",
+}: {
+  mensaje: string;
+  titulo?: string;
+}) {
   const contenedor = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -18,7 +24,7 @@ export default function AvisoError({ mensaje }: { mensaje: string }) {
 
   return (
     <div ref={contenedor} className="desplegar mb-5 scroll-mt-20">
-      <Alerta tono="error" titulo="No se pudo continuar">
+      <Alerta tono="error" titulo={titulo}>
         {mensaje}
       </Alerta>
     </div>

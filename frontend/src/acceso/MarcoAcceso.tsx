@@ -1,6 +1,6 @@
-import { GitCompareArrows } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
+import IconoTarea from "../componentes/IconoTarea";
 import SelectorTema from "../componentes/SelectorTema";
 
 /** El marco de las pantallas de antes de entrar (entrar, el cambio obligado,
@@ -38,13 +38,8 @@ export default function MarcoAcceso({
     <div className="flex min-h-screen flex-col bg-fondo">
       <header className="material sticky top-0 z-30">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-5">
-          <span
-            aria-hidden
-            className="flex size-8 shrink-0 items-center justify-center rounded-[0.5625rem] bg-acento text-sobre-acento shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.08)]"
-          >
-            <GitCompareArrows size={17} />
-          </span>
-          <p className="mr-auto truncate text-[0.9375rem] leading-tight font-semibold tracking-[-0.01em]">
+          <IconoTarea tarea="cruce" />
+          <p className="mr-auto truncate text-cuerpo leading-tight font-semibold tracking-[-0.01em]">
             CruceFuzzy
           </p>
           {accionCabecera}
@@ -58,7 +53,7 @@ export default function MarcoAcceso({
             {titulo}
           </h1>
           {descripcion && (
-            <p className="mt-2 text-[0.9375rem] leading-relaxed text-pretty text-tenue">
+            <p className="mt-2 text-cuerpo leading-relaxed text-pretty text-tenue">
               {descripcion}
             </p>
           )}
@@ -68,36 +63,3 @@ export default function MarcoAcceso({
     </div>
   );
 }
-
-/** Un campo de texto con su etiqueta encima y, si hace falta, una explicación
- *  debajo ligada con `aria-describedby`. */
-export function Campo({
-  id,
-  etiqueta,
-  ayuda,
-  children,
-}: {
-  id: string;
-  etiqueta: string;
-  ayuda?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div>
-      <label htmlFor={id} className="block text-[0.8125rem] font-medium">
-        {etiqueta}
-      </label>
-      <div className="mt-1.5">{children}</div>
-      {ayuda && (
-        <p id={`${id}-ayuda`} className="pie mt-1.5">
-          {ayuda}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** Estilo de las cajas de texto de estas pantallas, el mismo que el de guardar
- *  una configuración. 44 px de alto en el celular, para el dedo. */
-export const CAJA_TEXTO =
-  "block min-h-11 w-full rounded-(--radius-control) border border-borde bg-elevada px-3 py-2 text-[0.9375rem] sm:min-h-9 sm:text-sm";

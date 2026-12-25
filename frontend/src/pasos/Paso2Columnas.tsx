@@ -1,7 +1,11 @@
-import { ArrowLeftRight, Loader2 } from "lucide-react";
+import { ArrowLeftRight } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import Alerta from "../componentes/Alerta";
+import Campo, { CLASE_CAMPO } from "../componentes/Campo";
+import { CifraCompacta, GrupoCifras } from "../componentes/Cifra";
+import { Cargando } from "../componentes/estados";
+import Tarjeta from "../componentes/Tarjeta";
 import type { Accion, EstadoAsistente } from "../estado/asistente";
 import { ErrorApi, api } from "../servicios/api";
 import { numero } from "../servicios/formato";
@@ -103,22 +107,21 @@ function PanelColumna({
   if (!archivo) return null;
 
   return (
-    <div className="rounded-(--radius-tarjeta) bg-superficie p-5">
-      <p className="text-[0.8125rem] font-medium text-tenue">
+    <div className="rounded-tarjeta bg-superficie p-5">
+      <p className="text-nota font-medium text-tenue">
         {ETIQUETAS[ranura]}
       </p>
-      <p className="titular mt-0.5 truncate" title={archivo.nombre_mostrado}>
+      <h3 className="titular mt-0.5 truncate" title={archivo.nombre_mostrado}>
         {archivo.nombre_mostrado}
-      </p>
+      </h3>
 
-      <label className="mt-4 block">
-        <span className="text-[0.8125rem] font-medium text-tenue">Dato principal</span>
+      <Campo etiqueta="Dato principal" className="mt-4">
         <select
           value={seleccionada ?? ""}
           onChange={(evento) =>
             despachar({ tipo: "columna", ranura, valor: evento.target.value || null })
           }
-          className="mt-1.5 w-full rounded-(--radius-control) border border-borde bg-elevada px-3 py-2.5 text-sm font-medium"
+          className={`${CLASE_CAMPO} w-full`}
         >
           <option value="">Seleccione una columna…</option>
           {archivo.columnas.map((columna) => (
@@ -127,13 +130,13 @@ function PanelColumna({
             </option>
           ))}
         </select>
-        <MarcaColumna
-          columna={buscarCampo(estado.configuracion, `columna_${ranura}`)}
-          enUso={estado.configuracion}
-          valor={seleccionada}
-          onConfirmar={(clave) => despachar({ tipo: "confirmarSugerencia", clave })}
-        />
-      </label>
+      </Campo>
+      <MarcaColumna
+        columna={buscarCampo(estado.configuracion, `columna_${ranura}`)}
+        enUso={estado.configuracion}
+        valor={seleccionada}
+        onConfirmar={(clave) => despachar({ tipo: "confirmarSugerencia", clave })}
+      />
 
       <Ejemplos
         ranura={ranura}
@@ -162,23 +165,16 @@ function PanelExactas({ estado, despachar }: Props) {
   const { a, b } = estado.columnasExactas;
   const falta: Ranura | null = a && !b ? "b" : b && !a ? "a" : null;
   return (
-    <div className="rounded-(--radius-tarjeta) bg-superficie p-5">
-      <p className="titular">
-        Además, que coincida exacta <span className="font-normal text-tenue">(opcional)</span>
-      </p>
-      <p className="pie mt-0.5 max-w-2xl">
-        Así no se confunden dos personas con el mismo nombre: por ejemplo, la fecha de nacimiento.
-        Las filas sin dato en esta columna (vacías, «S/D», «N/A», «00/00/0000»…) no cruzan.
-      </p>
-      <div className="mt-4 grid items-start gap-5 lg:grid-cols-2">
+    <Tarjeta
+      titulo="Además, que coincida exacta (opcional)"
+      descripcion="Así no se confunden dos personas con el mismo nombre: por ejemplo, la fecha de nacimiento. Las filas sin dato en esta columna (vacías, «S/D», «N/A», «00/00/0000»…) no cruzan."
+    >
+      <div className="grid items-start gap-5 lg:grid-cols-2">
         {(["a", "b"] as const).map((ranura) => {
           const elegida = estado.columnasExactas[ranura];
           return (
             <div key={ranura} className="min-w-0">
-              <label className="block">
-                <span className="text-[0.8125rem] font-medium text-tenue">
-                  Columna exacta del {ETIQUETAS[ranura]}
-                </span>
+              <Campo etiqueta={`Columna exacta del ${ETIQUETAS[ranura]}`}>
                 <select
                   value={elegida ?? ""}
                   onChange={(evento) =>
@@ -188,7 +184,7 @@ function PanelExactas({ estado, despachar }: Props) {
                       valor: evento.target.value || null,
                     })
                   }
-                  className="mt-1.5 w-full rounded-(--radius-control) border border-borde bg-elevada px-3 py-2.5 text-sm font-medium"
+                  className={`${CLASE_CAMPO} w-full`}
                 >
                   <option value="">Ninguna</option>
                   {columnasLibres(estado, ranura, elegida ?? "").map((columna) => (
@@ -197,7 +193,7 @@ function PanelExactas({ estado, despachar }: Props) {
                     </option>
                   ))}
                 </select>
-              </label>
+              </Campo>
               <MarcaColumna
                 columna={buscarCampo(estado.configuracion, `columna_exacta_${ranura}`)}
                 enUso={estado.configuracion}
@@ -227,7 +223,7 @@ function PanelExactas({ estado, despachar }: Props) {
           );
         })}
       </div>
-    </div>
+    </Tarjeta>
   );
 }
 
@@ -280,10 +276,7 @@ function Ejemplos({
   return (
     <div className="mt-4 min-h-[8.5rem]">
       {cargando && (
-        <p className="flex items-center gap-2 text-sm text-tenue">
-          <Loader2 size={15} className="animate-spin" />
-          Analizando la columna…
-        </p>
+        <Cargando>Analizando la columna…</Cargando>
       )}
 
       {!cargando && !seleccionada && (
@@ -294,22 +287,22 @@ function Ejemplos({
 
       {!cargando && perfil && (
         <>
-          <dl className="grid grid-cols-3 gap-3 rounded-xl bg-relleno/60 px-4 py-3">
-            <Cifra etiqueta="Con dato" valor={numero(perfil.no_nulos)} />
-            <Cifra etiqueta="Distintos" valor={numero(perfil.unicos)} />
-            <Cifra
+          <GrupoCifras>
+            <CifraCompacta etiqueta="Con dato" valor={numero(perfil.no_nulos)} />
+            <CifraCompacta etiqueta="Distintos" valor={numero(perfil.unicos)} />
+            <CifraCompacta
               etiqueta="Vacíos"
               valor={numero(perfil.vacios)}
-              alerta={perfil.vacios > 0}
+              tono={perfil.vacios > 0 ? "alerta" : "neutro"}
             />
-          </dl>
+          </GrupoCifras>
 
           <p className="pie mt-4 font-medium">Ejemplos</p>
           <ul className="mt-1.5 flex flex-wrap gap-1.5">
             {perfil.ejemplos.slice(0, 6).map((ejemplo, indice) => (
               <li
                 key={`${ejemplo}-${indice}`}
-                className="max-w-full truncate rounded-md bg-relleno px-2 py-1 text-xs text-tinta"
+                className="max-w-full truncate rounded-control bg-relleno px-2 py-1 text-xs text-tinta"
                 title={ejemplo}
               >
                 {ejemplo}
@@ -322,27 +315,6 @@ function Ejemplos({
           )}
         </>
       )}
-    </div>
-  );
-}
-
-function Cifra({
-  etiqueta,
-  valor,
-  alerta = false,
-}: {
-  etiqueta: string;
-  valor: string;
-  alerta?: boolean;
-}) {
-  return (
-    <div>
-      <dt className="pie">{etiqueta}</dt>
-      <dd
-        className={`cifra text-xl font-semibold ${alerta ? "text-alerta" : "text-tinta"}`}
-      >
-        {valor}
-      </dd>
     </div>
   );
 }

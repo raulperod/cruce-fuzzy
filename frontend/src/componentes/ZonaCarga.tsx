@@ -5,7 +5,8 @@ import { bytes, duracion } from "../servicios/formato";
 import Boton from "./Boton";
 
 interface Props {
-  etiqueta: string;
+  /** Qué se carga, con su artículo: «el Archivo A», «los archivos a unir». */
+  objeto: string;
   cargando: boolean;
   onArchivo: (archivo: File) => void;
   /** Admite soltar o elegir varios archivos de una vez; se avisa uno por uno. */
@@ -25,7 +26,7 @@ const BYTES_SUBIDA_LARGA = 5 * 1024 * 1024;
  *  poco hacia el puntero: anticipa que va a recibir el archivo antes de que
  *  se suelte. */
 export default function ZonaCarga({
-  etiqueta,
+  objeto,
   cargando,
   onArchivo,
   multiple = false,
@@ -76,17 +77,20 @@ export default function ZonaCarga({
         evento.preventDefault();
         setEncima(true);
       }}
-      onDragLeave={() => setEncima(false)}
+      onDragLeave={(evento) => {
+        // Pasar sobre el icono o el texto de dentro no es salir.
+        if (!evento.currentTarget.contains(evento.relatedTarget as Node | null)) setEncima(false);
+      }}
       onDrop={(evento) => {
         evento.preventDefault();
         setEncima(false);
         if (!cargando) recibir(evento.dataTransfer.files);
       }}
-      className={`flex items-center justify-center rounded-(--radius-tarjeta) border-2 border-dashed ${
+      className={`flex items-center justify-center rounded-tarjeta border-2 border-dashed ${
         compacta ? "flex-row gap-4 px-5 py-4 text-left" : "flex-col px-6 py-12 text-center"
-      } transition-[background-color,border-color,transform] duration-300 ease-resorte ${
+      } transition-[background-color,border-color,scale] duration-150 ease-salida ${
         encima
-          ? "scale-[1.01] border-acento bg-acento-suave"
+          ? "motion-safe:scale-[1.01] border-acento bg-acento-suave"
           : "border-borde-fuerte bg-superficie"
       }`}
     >
@@ -94,7 +98,7 @@ export default function ZonaCarga({
         className={`flex shrink-0 items-center justify-center rounded-full transition-colors ${
           compacta ? "size-9" : "size-12"
         } ${
-          encima ? "bg-acento text-sobre-acento" : "bg-acento-suave text-acento"
+          encima ? "bg-acento-solido text-sobre-acento" : "bg-acento-suave text-acento"
         }`}
       >
         {cargando ? (
@@ -109,8 +113,8 @@ export default function ZonaCarga({
           {cargando
             ? textoCargando
             : tactil
-              ? `Elija el ${etiqueta}`
-              : `Arrastre aquí el ${etiqueta}`}
+              ? `Elija ${objeto}`
+              : `Arrastre aquí ${objeto}`}
         </p>
         <p className="pie mt-1">{soloXlsx ? "Libro de Excel .xlsx" : "CSV, XLSX o XLS"}</p>
       </div>

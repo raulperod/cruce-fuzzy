@@ -38,21 +38,21 @@ export default function IndicadorPasos({
           return (
             <li
               key={paso.numero}
-              className={`flex items-center ${indice < pasos.length - 1 ? "flex-1" : ""}`}
+              className={`flex items-center ${indice < pasos.length - 1 ? "flex-auto" : ""}`}
             >
               <button
                 type="button"
                 onClick={() => accesible && onIr(paso.numero)}
                 disabled={!accesible}
                 aria-current={activo ? "step" : undefined}
-                className="pulsable group flex shrink-0 items-center gap-2 rounded-full py-1 pr-2 text-[0.8125rem] disabled:cursor-default max-sm:py-2.5"
+                className="pulsable group flex shrink-0 items-center gap-1.5 rounded-full py-1 pr-1 text-nota whitespace-nowrap sm:gap-2 sm:pr-2 disabled:cursor-default max-sm:py-2.5"
               >
                 <span
-                  className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums transition-colors duration-300 ${
+                  className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums transition-colors duration-200 ${
                     completado && !activo
                       ? "bg-acento-solido text-sobre-acento"
                       : activo
-                        ? "bg-acento-solido text-sobre-acento shadow-[0_0_0_4px_var(--color-acento-suave)]"
+                        ? "bg-acento-solido text-sobre-acento ring-4 ring-acento-suave"
                         : accesible
                           ? "bg-relleno text-tinta group-hover:bg-borde"
                           : "bg-relleno text-tenue"
@@ -78,10 +78,10 @@ export default function IndicadorPasos({
               {indice < pasos.length - 1 && (
                 <span
                   aria-hidden
-                  className="mx-2 h-0.5 min-w-4 flex-1 overflow-hidden rounded-full bg-relleno"
+                  className="mx-1 h-0.5 min-w-2 flex-1 sm:mx-2 sm:min-w-4 overflow-hidden rounded-full bg-relleno"
                 >
                   <span
-                    className={`block h-full origin-left rounded-full bg-acento transition-transform duration-500 ease-resorte ${
+                    className={`block h-full origin-left rounded-full bg-acento transition-transform duration-300 ease-resorte motion-reduce:transition-none ${
                       completado ? "scale-x-100" : "scale-x-0"
                     }`}
                   />

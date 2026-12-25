@@ -227,14 +227,15 @@ export default function AsistenteRevisar({ asegurarSesion, onInicio, onDescargaE
                   <Alerta tono="error" titulo="No se pudieron leer las columnas">
                     <span className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
                       <span>{errorColumnas}</span>
-                      <button
-                        type="button"
+                      <Boton
+                        tono="sutil"
+                        tamano="compacto"
+                        className="shrink-0"
                         onClick={() => setIntentoColumnas((n) => n + 1)}
-                        className="pulsable inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 font-medium text-acento hover:bg-relleno"
+                        icono={<RotateCw size={14} aria-hidden />}
                       >
-                        <RotateCw size={14} aria-hidden />
                         Volver a intentarlo
-                      </button>
+                      </Boton>
                     </span>
                   </Alerta>
                 </div>

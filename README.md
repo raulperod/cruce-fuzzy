@@ -1117,7 +1117,7 @@ Para bajar el archivo ya sin las repetidas. Primero, qué fila se conserva en ca
   decide la más completa, y la pantalla dice en cuántos grupos pasó.
 * **A un grupo «revisar» no se le quita nada** hasta que alguien decida. Descargar no se bloquea.
 
-**Revisar**, en cada grupo, enseña sus filas con lo distinto resaltado. Se conserva una, varias (si juntó a
+**Ver grupo**, en cada grupo, enseña sus filas con lo distinto resaltado. Se conserva una, varias (si juntó a
 dos personas) o todas, con «No son duplicados». «Deshacer» lo devuelve a la regla. Cambiar la regla no mueve
 un grupo ya decidido.
 
@@ -1203,7 +1203,7 @@ lee**: los archivos subidos no se modifican.
 2. **Columnas**: el plan, antes de unir: cada columna del resultado, si está
    en todos los archivos o en cuáles falta, y si se unirá como texto. Una
    casilla para agregar la columna `ARCHIVO` con el nombre de cada uno. Después,
-   **Unir**.
+   **Unir los archivos**.
 3. **Resultado**: cuántas filas aportó cada archivo, una vista previa y la
    descarga.
 
@@ -3370,14 +3370,21 @@ error: es la forma de enterarse al actualizar y no meses después.
 `npm run probar` construye la interfaz y la usa como una persona, con Playwright y el Edge
 que ya trae Windows (`frontend/pruebas/`). Necesita `backend\.venv`. Levanta dos servidores de
 verdad en los puertos 8123 y 8124, uno de ellos con usuarios, con carpetas que se tiran en
-`node_modules\.pruebas`: nunca toca `backend\datos`. Son 123 pruebas:
+`node_modules\.pruebas`: nunca toca `backend\datos`. Son 154 pruebas:
 
 | Carpeta | Qué comprueba |
 |---|---|
 | `pantallas/tareas.spec.ts` | Las nueve tareas, de cargar el archivo a leer lo que se descarga. Se recorren también a 375 px, el ancho de un celular: en cada paso, que nada se salga |
 | `pantallas/trabajo.spec.ts` | Recargar conserva el resultado; un ajuste lo descarta; una configuración guardada deja la tarea igual; terminar sin descargar avisa; un archivo dañado y una abreviatura a medias se dicen y dejan seguir |
+| `pantallas/consolidar.spec.ts`, `revisar.spec.ts` | Que la base ya aplicada se descargue también tras cargar más devueltos, y que cambiar de archivo en Revisar pregunte antes de tirar lo elegido |
+| `pantallas/movimiento.spec.ts` | Que un paso no vuelva a entrar al cambiar algo, y que un diálogo cerrado no deje nada que se pueda usar |
 | `usuarios/entrada.spec.ts` | Entrar, contraseña equivocada, salir, y que Usuarios, Actividad y Estado del servidor sean sólo de quien administra; que el estado se actualice solo y se detenga sin uso |
 | `logica/estados.spec.ts` | Sin navegador: qué acciones descartan el resultado en cada tarea y cuáles no, y cuándo se puede seguir |
+| `logica/consolidar.spec.ts` | Sin navegador: una carga que falló se recuerda, una columna sin origen no deja seguir y elegir un valor de un conflicto lo aplica |
+| `logica/coherencia.spec.ts` | Sin navegador: que ninguna pantalla se salga del [ui-kit](docs/convenciones/diseno.md) (valores, botones y campos hechos a mano) y que las nueve tareas tengan contraste de 4,5:1, en claro y en oscuro |
+
+`npm run capturas` guarda una imagen de cada pantalla (claro, oscuro y celular) en
+`node_modules\.pruebas\capturas`, para mirarlas tras un cambio de diseño. No comprueba nada.
 
 Las de `pantallas` y `usuarios` fallan además si la página da un error interno, aunque no se vea. No
 cubren Safari, Firefox ni lectores de pantalla, ni comparan imágenes. Una sola se corre con

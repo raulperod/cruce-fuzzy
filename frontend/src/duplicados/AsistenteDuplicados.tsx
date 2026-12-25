@@ -251,7 +251,7 @@ export default function AsistenteDuplicados({
         abierto={porDescartar.length > 0}
         destructivo
         titulo={`¿Descartar ${plural(estado.decisiones.length, "grupo decidido", "grupos decididos")} a mano?`}
-        textoConfirmar="Continuar"
+        textoConfirmar="Descartar y continuar"
         onCancelar={() => setPorDescartar([])}
         onConfirmar={() => {
           porDescartar.forEach((hacer) => hacer());

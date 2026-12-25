@@ -478,7 +478,7 @@ def test_contenido_que_no_corresponde_a_la_extension(
 
     respuesta = subir(cliente, sesion, "a", disfrazado)
     assert respuesta.status_code == 415
-    assert "no corresponde a su extensión" in respuesta.json()["error"]["mensaje"]
+    assert "pero por dentro es" in respuesta.json()["error"]["mensaje"]
 
 
 def test_limite_de_tamano(

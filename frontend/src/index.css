@@ -29,7 +29,8 @@
 
   /* --- Texto (label / secondaryLabel) --------------------------------------- */
   --color-tinta: #1d1d1f;
-  --color-tenue: #6e6e73;
+  /* 4,7:1 también sobre el relleno de los controles, no sólo sobre el fondo. */
+  --color-tenue: #636368;
 
   /* --- Relleno para controles (tertiarySystemFill) --------------------------- */
   --color-relleno: rgb(118 118 128 / 0.12);
@@ -43,6 +44,9 @@
   --color-acento-solido: #0071e3;
   --color-acento-solido-activo: #0058b0;
   --color-fallo-solido: #d70015;
+  /* Texto rojo sobre un relleno o en una cápsula: el rojo de estado no llega a
+     4,5:1 ahí. Es a `fallo` lo que `acento-oscuro` a `acento`. */
+  --color-fallo-oscuro: #b80012;
   --color-acento-suave: #e8f1fc;
   --color-sobre-acento: #ffffff;
 
@@ -80,6 +84,10 @@
   --color-fallo: #d70015;
   --color-fallo-suave: #fdecee;
 
+  /* --- La opción elegida de un control segmentado: por encima de su canal en los
+     dos temas (en oscuro, `elevada` quedaba más oscura que el canal). ----------- */
+  --color-pastilla: #ffffff;
+
   /* --- Interruptor encendido (systemGreen) ------------------------------------ */
   --color-interruptor: #34c759;
 
@@ -93,7 +101,29 @@
 
   /* Radios continuos: tarjetas grandes, controles medianos, piezas pequeñas. */
   --radius-tarjeta: 0.875rem;
+  --radius-panel: 0.75rem;
   --radius-control: 0.5rem;
+  --radius-dialogo: 1rem;
+
+  /* Tamaños de letra que no trae Tailwind. `nota` es el de etiquetas, ayudas y
+     tablas; `cuerpo`, el de las descripciones; `mini`, sólo cápsulas y cuentas. */
+  --text-mini: 0.6875rem;
+  --text-nota: 0.8125rem;
+  --text-cuerpo: 0.9375rem;
+  --text-titular: 1.0625rem;
+  --text-cifra: 1.75rem;
+
+  /* Sombras: una por altura. Lo que está en la página no lleva ninguna. */
+  --shadow-pastilla: 0 3px 8px rgb(0 0 0 / 0.12), 0 3px 1px rgb(0 0 0 / 0.04);
+  --shadow-alzada: 0 8px 30px rgb(0 0 0 / 0.08);
+  --shadow-barra: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 10px 32px rgb(0 0 0 / 0.12);
+  --shadow-menu: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 12px 36px rgb(0 0 0 / 0.18);
+  --shadow-dialogo: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 24px 60px rgb(0 0 0 / 0.28);
+
+  /* Movimiento: dos curvas y cuatro duraciones (100 ms al presionar, 150 al pasar el
+     puntero o al salir, 200 al entrar, 300 lo que se desliza; nada pasa de ahí).
+     `salida` es la de casi todo: arranca deprisa y frena. */
+  --ease-salida: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* Resorte críticamente amortiguado (amortiguación 1.0, respuesta 0.4 s),
      muestreado con linear(). Llega al 99,7 % en 500 ms. */
@@ -129,13 +159,15 @@
     --color-borde: #38383a;
     --color-borde-fuerte: #48484a;
     --color-tinta: #f5f5f7;
-    --color-tenue: #98989d;
+    --color-tenue: #aeaeb2;
     --color-relleno: rgb(118 118 128 / 0.24);
     --color-acento: #0a84ff;
-    --color-acento-oscuro: #409cff;
+    --color-acento-oscuro: #6cb2ff;
     --color-acento-solido: #0a6cf0;
     --color-acento-solido-activo: #0060d4;
     --color-fallo-solido: #e0301e;
+    --color-fallo-oscuro: #ff8a82;
+    --color-pastilla: #5b5b60;
     --color-acento-suave: rgb(10 132 255 / 0.18);
     --color-indigo: #5e5ce6;
     --color-exito: #30d158;
@@ -153,7 +185,7 @@
    para cruzar, índigo para consolidar, verde para separar, verde azulado para
    encontrar duplicados, violeta para comparar dos versiones, frambuesa para
    unir varios archivos, ámbar oscuro para limpiar columnas, verde oliva para poner
-   reglas de captura. No se pinta nada a mano: se redefinen los tokens de acento dentro de la tarea, y todo lo que es
+   reglas de captura y gris azulado para revisar. No se pinta nada a mano: se redefinen los tokens de acento dentro de la tarea, y todo lo que es
    interactivo (pasos, botón principal, enlaces, casillas, deslizador, anillo de
    foco) toma ese color. Así se sabe en qué tarea se está sin leer la cabecera.
    Todos los valores dan al menos 4,5:1 con su texto. */
@@ -221,6 +253,23 @@
   --color-acento-solido: #4a6b00;
   --color-acento-solido-activo: #3c5700;
   --color-acento-suave: #f6f7e4;
+}
+
+/* Gris azulado: 6,1:1 sobre su fondo suave y 7,0:1 con el texto blanco. */
+[data-tarea="revisar"] {
+  --color-acento: #4b5a70;
+  --color-acento-oscuro: #3b475a;
+  --color-acento-solido: #4b5a70;
+  --color-acento-solido-activo: #3b475a;
+  --color-acento-suave: #eceff4;
+}
+
+:root[data-tema="oscuro"] [data-tarea="revisar"] {
+  --color-acento: #a9b8d0;
+  --color-acento-oscuro: #c3cede;
+  --color-acento-solido: #4b5a70;
+  --color-acento-solido-activo: #3b475a;
+  --color-acento-suave: rgb(169 184 208 / 0.16);
 }
 
 :root[data-tema="oscuro"] [data-tarea="consolidar"] {
@@ -300,8 +349,6 @@
 
 html {
   background-color: var(--color-fondo);
-  /* Cambiar de tema no debe ser un fogonazo. */
-  transition: background-color 300ms ease;
 }
 
 body {
@@ -439,22 +486,54 @@ h3 {
    notaba. El resorte se queda para lo que el usuario mueve (interruptores,
    pastilla del control segmentado). */
 .revelar {
-  animation: aparecer 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
-  animation-delay: calc(var(--orden, 0) * 25ms);
+  animation: aparecer 180ms var(--ease-salida) backwards;
+  animation-delay: calc(min(var(--orden, 0), 4) * 30ms);
 }
 
 /* Avanzar entra desde la derecha; retroceder, desde la izquierda: el
    contenido viene de donde está en la secuencia. */
 .paso[data-direccion="adelante"] {
-  animation: entrar-adelante 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: entrar-adelante 180ms var(--ease-salida) backwards;
 }
 
 .paso[data-direccion="atras"] {
-  animation: entrar-atras 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: entrar-atras 180ms var(--ease-salida) backwards;
 }
 
 .desplegar {
-  animation: aparecer 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: aparecer 180ms var(--ease-salida) backwards;
+}
+
+/* Un «Cargando…» que sólo se ve si de verdad se tarda: en las esperas cortas,
+   aparecer y desaparecer es un parpadeo. */
+.tarde {
+  animation: fundir 150ms ease 300ms backwards;
+}
+
+/* Lo de antes, mientras llega lo nuevo: se queda en su sitio (la página no salta) y
+   sólo se atenúa si se tarda. Al llegar, vuelve de inmediato. */
+.recargando {
+  opacity: 0.5;
+  pointer-events: none;
+  transition: opacity 150ms ease 300ms;
+}
+
+/* Un menú nace del botón que lo abre, arriba a la derecha. Con el teclado, sin
+   animación: quien lo abre así ya está buscando la opción. */
+.menu-emergente {
+  transform-origin: top right;
+  transition:
+    opacity 150ms var(--ease-salida),
+    transform 150ms var(--ease-salida);
+
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.menu-emergente[data-teclado="si"] {
+  transition: none;
 }
 
 /* --------------------------------------------------------------------------
@@ -480,9 +559,10 @@ input[type="checkbox"]:not(.interruptor) {
     transform 120ms ease-out;
 }
 
+/* El sólido y no el acento: en oscuro el acento es claro y la marca blanca se perdía. */
 input[type="checkbox"]:not(.interruptor):checked {
-  background-color: var(--color-acento);
-  border-color: var(--color-acento);
+  background-color: var(--color-acento-solido);
+  border-color: var(--color-acento-solido);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.6 9.6 3.6' fill='none' stroke='white' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
@@ -502,7 +582,7 @@ input[type="checkbox"]:not(.interruptor):active {
   border-radius: 999px;
   background: var(--color-relleno);
   cursor: pointer;
-  transition: background-color 250ms ease;
+  transition: background-color 200ms ease;
 }
 
 .interruptor::before {
@@ -517,7 +597,7 @@ input[type="checkbox"]:not(.interruptor):active {
   box-shadow:
     0 2px 4px rgb(0 0 0 / 0.15),
     0 0 0 0.5px rgb(0 0 0 / 0.04);
-  transition: transform 450ms var(--ease-resorte);
+  transition: transform 300ms var(--ease-resorte);
 }
 
 .interruptor:checked {
@@ -551,8 +631,11 @@ input[type="range"] {
     var(--color-relleno) var(--valor, 50%),
     var(--color-relleno) 100%
   );
-  outline: none;
   cursor: pointer;
+}
+
+input[type="range"]:focus-visible {
+  outline-offset: 0.75rem;
 }
 
 input[type="range"]::-webkit-slider-thumb {
@@ -632,25 +715,53 @@ table {
   backdrop-filter: blur(3px);
 }
 
-.dialogo[open] {
-  animation: dialogo-entrar 380ms var(--ease-resorte) backwards;
+/* Con transición y no con @keyframes: si se cierra mientras se abre, sigue desde donde
+   va. Sale más deprisa de lo que entra. */
+.dialogo,
+.dialogo::backdrop {
+  opacity: 0;
+  transition:
+    opacity 150ms var(--ease-salida),
+    transform 150ms var(--ease-salida),
+    overlay 150ms allow-discrete,
+    display 150ms allow-discrete;
 }
 
+.dialogo {
+  transform: scale(0.96);
+}
+
+/* Mientras se va ya no se puede tocar: un segundo clic en «Aplicar» no hace nada. */
+.dialogo:not([open]) {
+  pointer-events: none;
+}
+
+.dialogo[open],
 .dialogo[open]::backdrop {
-  animation: fundir 220ms ease backwards;
+  opacity: 1;
+  transition-duration: 200ms;
 }
 
-@keyframes dialogo-entrar {
-  from {
+.dialogo[open] {
+  transform: none;
+}
+
+@starting-style {
+  .dialogo[open],
+  .dialogo[open]::backdrop {
     opacity: 0;
-    transform: scale(0.94);
+  }
+
+  .dialogo[open] {
+    transform: scale(0.96);
   }
 }
 
-/* Anillo de foco: halo suave del color de acento, sólo con teclado. */
+/* Anillo de foco del color de la tarea, sólo con teclado. Sin transparencia: al 45 %
+   se quedaba en 1,9:1 y hace falta 3:1. */
 :focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--color-acento) 45%, transparent);
-  outline-offset: 1px;
+  outline: 2px solid var(--color-acento);
+  outline-offset: 2px;
 }
 
 }
@@ -665,8 +776,7 @@ table {
 @media (prefers-reduced-motion: reduce) {
   .revelar,
   .paso[data-direccion],
-  .desplegar,
-  .dialogo[open] {
+  .desplegar {
     animation: fundir 200ms ease backwards !important;
     animation-delay: 0ms !important;
   }
@@ -679,6 +789,11 @@ table {
 
   .interruptor::before {
     transition-duration: 0ms;
+  }
+
+  .dialogo,
+  .menu-emergente {
+    transform: none !important;
   }
 }
 

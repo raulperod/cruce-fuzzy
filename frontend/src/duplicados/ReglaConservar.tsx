@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 
+import Campo, { CLASE_CAMPO } from "../componentes/Campo";
 import ControlSegmentado from "../componentes/ControlSegmentado";
 import type { InfoColumna } from "../tipos/api";
 import type { ReglaConservar as Regla } from "../tipos/duplicados";
@@ -51,27 +52,26 @@ export default function ReglaConservar({
       />
       {mostrada === "reciente" && (
         <div className="w-full max-w-sm">
-          <label htmlFor={id} className="block text-[0.8125rem] font-medium text-tenue">
-            Columna de fecha
-          </label>
-          <select
-            id={id}
-            value={eligiendo ? "" : (columnaFecha ?? "")}
-            disabled={desactivado}
-            onChange={(evento) => {
-              if (!evento.target.value) return;
-              setEligiendo(false);
-              onCambio("reciente", evento.target.value);
-            }}
-            className="mt-1.5 w-full rounded-(--radius-control) border border-borde bg-elevada px-3 py-2 text-sm font-medium"
-          >
-            <option value="">Seleccione una columna…</option>
-            {columnas.map((columna) => (
-              <option key={columna.nombre} value={columna.nombre}>
-                {columna.nombre}
-              </option>
-            ))}
-          </select>
+          <Campo etiqueta="Columna de fecha" id={id}>
+            <select
+              id={id}
+              value={eligiendo ? "" : (columnaFecha ?? "")}
+              disabled={desactivado}
+              onChange={(evento) => {
+                if (!evento.target.value) return;
+                setEligiendo(false);
+                onCambio("reciente", evento.target.value);
+              }}
+              className={`w-full ${CLASE_CAMPO}`}
+            >
+              <option value="">Seleccione una columna…</option>
+              {columnas.map((columna) => (
+                <option key={columna.nombre} value={columna.nombre}>
+                  {columna.nombre}
+                </option>
+              ))}
+            </select>
+          </Campo>
         </div>
       )}
       <p className="pie">{AYUDAS[mostrada]}</p>

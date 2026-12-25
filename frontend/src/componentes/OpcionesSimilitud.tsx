@@ -2,7 +2,6 @@
  *  cruce y a «Encontrar duplicados». Cada tarea pone sus textos de ayuda y, si
  *  tiene, sus opciones propias dentro de las avanzadas (`extra`). */
 
-import { CheckCircle2, ChevronDown } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 
 import { api } from "../servicios/api";
@@ -16,7 +15,9 @@ import type {
 import Abreviaturas from "./Abreviaturas";
 import Etiqueta from "./Etiqueta";
 import Interruptor from "./Interruptor";
+import Plegable from "./Plegable";
 import Tarjeta from "./Tarjeta";
+import TarjetaOpcion from "./TarjetaOpcion";
 
 export const NORMALIZACION: {
   clave: ClaveLimpieza;
@@ -55,6 +56,8 @@ export const ALGORITMOS: Record<string, { titulo: string; orden: number }> = {
   WRatio: { titulo: "Combinación automática", orden: 4 },
 };
 export const RECOMENDADO = "token_sort_ratio";
+const PISTA_AVANZADAS =
+  "Los valores por defecto sirven para casi todos los padrones y listados de nombres.";
 
 interface Props {
   umbral: number;
@@ -173,7 +176,7 @@ export default function OpcionesSimilitud({
 
   return (
     <>
-      <Tarjeta titulo="Umbral mínimo de similitud" descripcion={descripcionUmbral}>
+      <Tarjeta titulo="Cuánto deben parecerse" descripcion={descripcionUmbral}>
         <div className="flex items-center gap-6">
           <div className="min-w-0 flex-1">
             <input
@@ -212,7 +215,7 @@ export default function OpcionesSimilitud({
               }}
               onBlur={() => setTextoUmbral(String(umbral))}
               aria-label="Umbral exacto"
-              className="cifra w-[4.5rem] rounded-(--radius-control) border border-borde bg-elevada px-2 py-1 text-right text-2xl font-semibold"
+              className="cifra min-h-11 w-20 rounded-control border border-borde-fuerte bg-elevada px-2 py-1 text-right text-2xl font-semibold"
             />
             <span className="text-sm text-tenue">/ 100</span>
           </label>
@@ -220,53 +223,47 @@ export default function OpcionesSimilitud({
         <p className="pie mt-4">{ayudaUmbral}</p>
       </Tarjeta>
 
-      <div className="rounded-(--radius-tarjeta) bg-superficie">
-        <button
-          type="button"
-          aria-expanded={avanzadas}
-          aria-controls="opciones-avanzadas"
-          onClick={() => setAvanzadas((abierto) => !abierto)}
-          className="pulsable pulsable-suave flex w-full items-center justify-between gap-4 rounded-(--radius-tarjeta) px-5 py-4 text-left"
-        >
-          <span className="min-w-0">
-            <span className="titular block">Opciones avanzadas</span>
-            <span className="pie mt-0.5 block truncate">{resumenAvanzadas}</span>
-          </span>
-          <ChevronDown
-            size={18}
-            aria-hidden
-            className={`shrink-0 text-tenue transition-transform duration-500 ease-resorte ${avanzadas ? "rotate-180" : ""}`}
-          />
-        </button>
-        {!avanzadas && (
-          <p className="pie -mt-2 px-5 pb-4">
-            Los valores por defecto sirven para casi todos los padrones y listados de nombres.
-          </p>
-        )}
-      </div>
-
-      {avanzadas && (
-        <div id="opciones-avanzadas" className="desplegar flex flex-col gap-5">
+      <Plegable
+        titulo="Opciones avanzadas"
+        suelto
+        abierto={avanzadas}
+        onCambio={setAvanzadas}
+        resumen={
+          <>
+            <span className="block">{resumenAvanzadas}</span>
+            {!avanzadas && <span className="block">{PISTA_AVANZADAS}</span>}
+          </>
+        }
+      >
           <Tarjeta
-            titulo="Algoritmo de puntuación"
+            titulo="Cómo se comparan los textos"
             descripcion="Cómo se mide el parecido entre dos textos."
           >
             <div
               role="radiogroup"
-              aria-label="Algoritmo de puntuación"
+              aria-label="Cómo se comparan los textos"
               className="grid gap-2.5 md:grid-cols-2"
             >
               {ordenados.map((opcion) => (
-                <OpcionTarjeta
-                  key={opcion.nombre}
-                  nombre="algoritmo"
-                  elegida={algoritmo === opcion.nombre}
-                  onElegir={() => onAlgoritmo(opcion.nombre as Algoritmo)}
-                  titulo={ALGORITMOS[opcion.nombre]?.titulo ?? opcion.nombre}
-                  tecnico={opcion.nombre}
-                  recomendado={opcion.nombre === RECOMENDADO}
-                  ayuda={opcion.descripcion}
-                />
+                // El nombre interno (el de la biblioteca) no le dice nada a quien no es
+                // técnico: sólo al pasar el puntero, para quien lo busque.
+                <div key={opcion.nombre} title={`Nombre técnico: ${opcion.nombre}`} className="grid">
+                  <TarjetaOpcion
+                    grupo="algoritmo"
+                    elegida={algoritmo === opcion.nombre}
+                    onElegir={() => onAlgoritmo(opcion.nombre as Algoritmo)}
+                    titulo={
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        {ALGORITMOS[opcion.nombre]?.titulo ?? opcion.nombre}
+                        {opcion.nombre === RECOMENDADO && (
+                          <Etiqueta tono="acento">Recomendado</Etiqueta>
+                        )}
+                      </span>
+                    }
+                  >
+                    {opcion.descripcion}
+                  </TarjetaOpcion>
+                </div>
               ))}
             </div>
           </Tarjeta>
@@ -285,59 +282,7 @@ export default function OpcionesSimilitud({
             onActivar={(valor) => onNormalizacion("abreviaturas", valor)}
             onEquivalencias={onEquivalencias}
           />
-        </div>
-      )}
+      </Plegable>
     </>
-  );
-}
-
-/** Opción elegible con aspecto de tarjeta: toda la superficie es pulsable y
- *  la elegida se marca con el anillo de acento y una marca, no sólo con el
- *  punto de un botón de radio. */
-export function OpcionTarjeta({
-  nombre,
-  elegida,
-  onElegir,
-  titulo,
-  ayuda,
-  tecnico,
-  recomendado = false,
-}: {
-  nombre: string;
-  elegida: boolean;
-  onElegir: () => void;
-  titulo: string;
-  ayuda: string;
-  /** Nombre interno (el de la biblioteca), en pequeño bajo el título. */
-  tecnico?: string;
-  recomendado?: boolean;
-}) {
-  return (
-    <label
-      // El nombre interno no le dice nada a quien no es técnico: sólo al pasar
-      // el puntero, para quien lo busque.
-      title={tecnico ? `Nombre técnico: ${tecnico}` : undefined}
-      className={`pulsable pulsable-suave relative flex cursor-pointer rounded-xl p-3.5 pr-10 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-acento/45 ${
-        elegida
-          ? "bg-acento-suave shadow-[inset_0_0_0_2px_var(--color-acento)]"
-          : "bg-relleno/50 hover:bg-relleno"
-      }`}
-    >
-      <input type="radio" name={nombre} checked={elegida} onChange={onElegir} className="sr-only" />
-      <span className="min-w-0">
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-sm font-semibold">{titulo}</span>
-          {recomendado && <Etiqueta tono="acento">Recomendado</Etiqueta>}
-        </span>
-        <span className="pie mt-1 block leading-relaxed">{ayuda}</span>
-      </span>
-      {elegida && (
-        <CheckCircle2
-          size={18}
-          aria-hidden
-          className="desplegar absolute top-3.5 right-3.5 text-acento"
-        />
-      )}
-    </label>
   );
 }

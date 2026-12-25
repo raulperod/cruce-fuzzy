@@ -1,8 +1,10 @@
-import { Calculator, ChevronLeft, ChevronRight } from "lucide-react";
+import { Calculator, ChevronLeft, ChevronRight, ListChecks, X } from "lucide-react";
 import { useEffect, useReducer, useState } from "react";
 
+import Alerta from "../componentes/Alerta";
 import AvisoError from "../componentes/AvisoError";
 import Boton from "../componentes/Boton";
+import BotonIcono from "../componentes/BotonIcono";
 import IndicadorPasos from "../componentes/IndicadorPasos";
 import {
   BarraAcciones,
@@ -21,6 +23,7 @@ import {
 } from "../estado/consolidacion";
 import { ErrorApi, apiConsolidacion } from "../servicios/api";
 import { guardar, leerGuardado } from "../servicios/persistencia";
+import DescargaBase from "./DescargaBase";
 import PasoAportaciones from "./PasoAportaciones";
 import PasoBase from "./PasoBase";
 import PasoColumnas from "./PasoColumnas";
@@ -101,7 +104,8 @@ export default function AsistenteConsolidacion({
   // del paso dejaría la tarea corriendo en el servidor sin nadie que la
   // espere: la barra se bloquea.
   const [separando, setSeparando] = useState(false);
-  useAvisarEnMarcha(separando, onDescargaEnMarcha);
+  const [bajandoBase, setBajandoBase] = useState(false);
+  useAvisarEnMarcha(separando || bajandoBase, onDescargaEnMarcha);
 
   const alcanzable = (paso: number) => {
     if (separando) return paso === estado.paso;
@@ -188,9 +192,14 @@ export default function AsistenteConsolidacion({
     ? "Elija la columna que identifica cada fila"
     : !estado.claveAportacion
       ? "Elija la columna clave de los archivos devueltos"
-      : parejasCompletas === 0
+      : estado.parejas.length === 0
         ? "Marque al menos una columna para actualizar"
-        : null;
+        : parejasCompletas < estado.parejas.length
+          ? "Elija de qué columna se toma cada dato marcado"
+          : null;
+  // Los cambios calculados siguen valiendo: cualquier ajuste los habría descartado.
+  const hayInforme = Boolean(estado.resumen);
+  const hayDecisiones = estado.exclusiones.size > 0 || Object.keys(estado.conflictos).length > 0;
 
   return (
     <>
@@ -228,6 +237,23 @@ export default function AsistenteConsolidacion({
 
       {estado.error && <AvisoError mensaje={estado.error} />}
 
+      {(estado.paso === 2 || estado.paso === 3) &&
+        Object.entries(estado.fallasCarga ?? {}).map(([archivo, mensaje]) => (
+          <div key={archivo} className="desplegar mb-5">
+            <Alerta tono="error" titulo={`No se pudo cargar ${archivo}`}>
+              <div className="flex items-start justify-between gap-3">
+                <p>{mensaje}</p>
+                <BotonIcono
+                  tono="cerrar"
+                  etiqueta={`Cerrar el aviso de ${archivo}`}
+                  icono={<X size={16} />}
+                  onClick={() => despachar({ tipo: "fallaCarga", archivo, mensaje: null })}
+                />
+              </div>
+            </Alerta>
+          </div>
+        ))}
+
       {estado.paso === 1 && (
         <>
           <PasoBase estado={estado} despachar={despachar} asegurarSesion={asegurarSesion} />
@@ -252,6 +278,13 @@ export default function AsistenteConsolidacion({
         />
       )}
       </div>
+      {/* Fuera del paso, para que cambiar de paso no abandone una descarga en marcha. */}
+      <DescargaBase
+        visible={estado.version > 0 && !aplicado}
+        despachar={despachar}
+        asegurarSesion={asegurarSesion}
+        onEnMarcha={setBajandoBase}
+      />
       </RanuraAccion.Provider>
 
       <BarraAcciones
@@ -297,14 +330,27 @@ export default function AsistenteConsolidacion({
         )}
 
         {estado.paso === 3 && faltaParaCalcular && <PistaAccion>{faltaParaCalcular}</PistaAccion>}
+        {estado.paso === 3 && hayInforme && hayDecisiones && (
+          <PistaAccion>Calcular otra vez borra lo que marcó o decidió</PistaAccion>
+        )}
         {estado.paso === 3 && (
           <Boton
+            tono={hayInforme ? "secundario" : "primario"}
             onClick={() => calcular()}
             cargando={calculando}
             icono={<Calculator size={15} />}
             disabled={faltaParaCalcular !== null}
           >
             Calcular los cambios
+          </Boton>
+        )}
+        {estado.paso === 3 && hayInforme && (
+          <Boton
+            onClick={() => despachar({ tipo: "paso", valor: 4 })}
+            disabled={calculando}
+            icono={<ListChecks size={15} />}
+          >
+            Ver el informe
           </Boton>
         )}
       </BarraAcciones>

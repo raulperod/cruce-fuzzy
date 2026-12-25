@@ -236,7 +236,7 @@ export default function AsistenteCruce({
         abierto={porDescartar.length > 0}
         destructivo
         titulo={`¿Descartar ${plural(estado.decisiones.length, "decisión tomada", "decisiones tomadas")} a mano?`}
-        textoConfirmar="Continuar"
+        textoConfirmar="Descartar y continuar"
         onCancelar={() => setPorDescartar([])}
         onConfirmar={() => {
           porDescartar.forEach((hacer) => hacer());

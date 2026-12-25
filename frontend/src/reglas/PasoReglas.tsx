@@ -1,4 +1,4 @@
-import { Check, Loader2, RotateCw, X } from "lucide-react";
+import { Check, RotateCw, X } from "lucide-react";
 import { useEffect } from "react";
 
 import Alerta from "../componentes/Alerta";
@@ -6,6 +6,7 @@ import Boton from "../componentes/Boton";
 import { CargarConfiguracion } from "../componentes/Configuracion";
 import EditorReglas from "../componentes/EditorReglas";
 import Etiqueta from "../componentes/Etiqueta";
+import { Cargando } from "../componentes/estados";
 import {
   CAMPOS_REGLAS,
   type Accion,
@@ -88,12 +89,7 @@ export default function PasoReglas({
   }, [sesion, reglas, columnasCaptura, vigente, firma, estado.revisionDe, estado.falloRevision, despachar]);
 
   if (!estado.archivo || !columnas) {
-    return (
-      <p className="flex items-center gap-2 text-sm text-tenue">
-        <Loader2 size={15} className="animate-spin" />
-        Leyendo las columnas del archivo…
-      </p>
-    );
+    return <Cargando>Leyendo las columnas del archivo…</Cargando>;
   }
 
   const enUso = estado.configuracion;
@@ -139,22 +135,22 @@ export default function PasoReglas({
                   <span>
                     «{columna.guardada}» → «{columna.columna}»
                   </span>
-                  <button
-                    type="button"
+                  <Boton
+                    tono="sutil"
+                    tamano="compacto"
                     onClick={() => despachar({ tipo: "confirmarSugerencia", clave })}
-                    className="pulsable inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[0.8125rem] font-medium text-acento hover:bg-relleno"
+                    icono={<Check size={13} aria-hidden />}
                   >
-                    <Check size={13} aria-hidden />
                     Confirmar
-                  </button>
-                  <button
-                    type="button"
+                  </Boton>
+                  <Boton
+                    tono="peligro-sutil"
+                    tamano="compacto"
                     onClick={() => despachar({ tipo: "descartarSugerencia", clave })}
-                    className="pulsable inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[0.8125rem] font-medium text-fallo hover:bg-relleno"
+                    icono={<X size={13} aria-hidden />}
                   >
-                    <X size={13} aria-hidden />
                     Quitar sus reglas
-                  </button>
+                  </Boton>
                 </li>
               );
             })}
@@ -189,10 +185,7 @@ export default function PasoReglas({
       )}
 
       {revisando && (
-        <p role="status" className="flex items-center gap-2 text-sm text-tenue">
-          <Loader2 size={15} className="animate-spin" />
-          Revisando las reglas…
-        </p>
+        <Cargando>Revisando las reglas…</Cargando>
       )}
 
       {!enUso && <CargarConfiguracion onArchivo={onCargarConfiguracion} cargando={leyendoConfiguracion} />}

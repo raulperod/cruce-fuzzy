@@ -23,7 +23,7 @@ frontend/src/
   App.tsx            elige entre los nueve asistentes y gestiona una sesión por tarea
   estado/            un reductor por asistente
   servicios/         cliente de la API, formateo y pestanas.ts (avisos entre pestañas)
-  componentes/       piezas reutilizables por los asistentes (useSondeo.ts sigue una tarea;
+  componentes/       piezas reutilizables por todas las pantallas: el ui-kit (useSondeo.ts sigue una tarea;
                      useGeneracion.ts, una descarga generada)
   pasos/             asistente de CRUCE (AsistenteCruce + un componente por paso)
   consolidacion/     asistente de CONSOLIDACIÓN (idem)
@@ -37,6 +37,8 @@ frontend/src/
                      el editor de reglas, EditorReglas.tsx, está en componentes/ porque Separar lo reutiliza
   acceso/            pantallas de entrar, cambiar la contraseña, usuarios, actividad y el menú de la persona
   tipos/             espejo de los esquemas pydantic
+frontend/ui-kit/     la página con las piezas y los valores de la interfaz, vivos (`npm run dev`, en
+                     /ui-kit/); no va en el build. Las reglas, en diseno.md
 backend/rust/cruce_xlsx/   crate de Rust (PyO3 y rust_xlsxwriter): el escritor .xlsx de las descargas;
                      Cargo.toml con versiones exactas y Cargo.lock en git; sus pruebas, con cargo test
 ```

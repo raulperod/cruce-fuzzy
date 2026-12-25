@@ -5,9 +5,10 @@ import Alerta from "../componentes/Alerta";
 import AvisoSinRespuesta from "../componentes/AvisoSinRespuesta";
 import BarraProgreso from "../componentes/BarraProgreso";
 import Boton from "../componentes/Boton";
-import OpcionesSimilitud, { ALGORITMOS, OpcionTarjeta } from "../componentes/OpcionesSimilitud";
+import OpcionesSimilitud, { ALGORITMOS } from "../componentes/OpcionesSimilitud";
 import { AccionPrincipal } from "../componentes/Pantalla";
 import Tarjeta from "../componentes/Tarjeta";
+import TarjetaOpcion from "../componentes/TarjetaOpcion";
 import { useSondeo } from "../componentes/useSondeo";
 import { type Accion, type EstadoAsistente, enMarcha } from "../estado/asistente";
 import { limpiezaSinBlancos } from "../servicios/abreviaturas";
@@ -135,20 +136,23 @@ export default function Paso3Similitud({ estado, despachar, descartando }: Props
             descripcion="Qué hacer si varias filas de A apuntan a la misma fila de B."
           >
             <div role="radiogroup" aria-label="Repetición de coincidencias" className="flex flex-col gap-2.5">
-              <OpcionTarjeta
-                nombre="repeticion"
+              <TarjetaOpcion
+                grupo="repeticion"
                 elegida={estado.permitirMultiples}
                 onElegir={() => despachar({ tipo: "permitirMultiples", valor: true })}
                 titulo="Permitir repetición"
-                ayuda="Una fila del Archivo B puede cruzarse con varias del A."
-              />
-              <OpcionTarjeta
-                nombre="repeticion"
+              >
+                Una fila del Archivo B puede cruzarse con varias del A.
+              </TarjetaOpcion>
+              <TarjetaOpcion
+                grupo="repeticion"
                 elegida={!estado.permitirMultiples}
                 onElegir={() => despachar({ tipo: "permitirMultiples", valor: false })}
                 titulo="Asignación uno a uno"
-                ayuda="Cada fila de B se usa una sola vez; se reparten por puntuación descendente y las que se quedan sin pareja quedan «sin cruce»."
-              />
+              >
+                Cada fila de B se usa una sola vez: se la queda la fila de A que más se le parece;
+                las demás quedan «sin cruce».
+              </TarjetaOpcion>
             </div>
           </Tarjeta>
         }

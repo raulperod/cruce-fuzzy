@@ -1,8 +1,10 @@
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import Alerta from "../componentes/Alerta";
 import Boton from "../componentes/Boton";
+import EncabezadoPantalla from "../componentes/EncabezadoPantalla";
+import { Cargando, Vacio } from "../componentes/estados";
 import Etiqueta from "../componentes/Etiqueta";
 import Tarjeta from "../componentes/Tarjeta";
 import { ErrorApi, apiEstado } from "../servicios/api";
@@ -104,37 +106,35 @@ export default function PantallaEstado({
 
   return (
     <div>
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h2 ref={encabezado} tabIndex={-1} className="titulo-grande revelar outline-none">
-            Estado del servidor
-          </h2>
-          <p className="mt-1.5 max-w-2xl text-[0.9375rem] leading-relaxed text-tenue">
-            Cómo está el equipo donde corre la aplicación y qué está haciendo. Sólo informa: desde
-            aquí no se cambia nada.
-          </p>
-        </div>
-        <Boton tono="secundario" onClick={onVolver} icono={<ArrowLeft size={15} />}>
-          Volver
-        </Boton>
-      </header>
+      <EncabezadoPantalla
+        titulo="Estado del servidor"
+        descripcion="Cómo está el equipo donde corre la aplicación y qué está haciendo. Sólo informa: desde aquí no se cambia nada."
+        onVolver={onVolver}
+        referencia={encabezado}
+        acciones={
+          <Boton
+            tono="secundario"
+            cargando={cargando}
+            onClick={() => {
+              setCargando(true);
+              void consultar().finally(() => setCargando(false));
+            }}
+            icono={<RefreshCw size={14} />}
+          >
+            Actualizar
+          </Boton>
+        }
+      />
 
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <p className="pie">
-          {momento ? `Actualizado a las ${HORA.format(momento)}` : "Cargando…"}
-          {pausada && " · Dejó de actualizarse sola porque nadie usaba esta pantalla."}
-        </p>
-        <Boton
-          tono="sutil"
-          cargando={cargando}
-          onClick={() => {
-            setCargando(true);
-            void consultar().finally(() => setCargando(false));
-          }}
-          icono={<RefreshCw size={14} />}
-        >
-          Actualizar
-        </Boton>
+      <div className="mb-4">
+        {momento ? (
+          <p className="pie">
+            Actualizado a las {HORA.format(momento)}
+            {pausada && " · Dejó de actualizarse sola porque nadie usaba esta pantalla."}
+          </p>
+        ) : (
+          !error && <Cargando>Cargando…</Cargando>
+        )}
       </div>
 
       {error && (
@@ -220,7 +220,7 @@ function Equipo({ equipo }: { equipo: EstadoServidor["equipo"] }) {
           {equipo.segundos_encendido === null ? SIN_DATO : tiempoLargo(equipo.segundos_encendido)}
         </Dato>
         <Dato nombre="Versión instalada">
-          {equipo.version ?? <span className="font-normal text-tenue">Sin empaquetar</span>}
+          {equipo.version ?? <span className="font-normal text-tenue">Versión de desarrollo</span>}
         </Dato>
       </Datos>
     </Tarjeta>
@@ -238,7 +238,7 @@ function Trabajos({ estado: { trabajos, sesiones } }: { estado: EstadoServidor }
       }
     >
       {trabajos.length === 0 ? (
-        <p className="pie">No hay ningún trabajo en marcha ni esperando.</p>
+        <Vacio>No hay ningún trabajo en marcha ni esperando.</Vacio>
       ) : (
         <ul className="flex flex-col divide-y divide-borde text-sm">
           {trabajos.map((trabajo, indice) => (
@@ -290,7 +290,7 @@ function Fallas({
       }
     >
       {fallas.length === 0 ? (
-        <p className="pie">No falló ninguno.</p>
+        <Vacio>No falló ninguno.</Vacio>
       ) : (
         <ul className="flex flex-col divide-y divide-borde text-sm">
           {fallas.map((falla) => (

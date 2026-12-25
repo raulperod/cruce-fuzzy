@@ -2,6 +2,8 @@ import { FileSpreadsheet, History, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import Alerta from "../componentes/Alerta";
+import Boton from "../componentes/Boton";
+import { CLASE_CAMPO_COMPACTO, CLASE_ETIQUETA } from "../componentes/Campo";
 import Dialogo from "../componentes/Dialogo";
 import TablaVistaPrevia from "../componentes/TablaVistaPrevia";
 import Tarjeta from "../componentes/Tarjeta";
@@ -74,7 +76,7 @@ export default function PasoBase({ estado, despachar, asegurarSesion }: Props) {
           sesión y podrá actualizarlo con tantos archivos devueltos como haga falta, sin
           volver a subirlo.
         </Alerta>
-        <ZonaCarga etiqueta="archivo base" cargando={cargando} onArchivo={cargar} />
+        <ZonaCarga objeto="el archivo base" cargando={cargando} onArchivo={cargar} />
         <p className="pie">
           Para conservar el formato del archivo (colores, anchos, validaciones, fórmulas)
           debe ser un <strong>.xlsx</strong>. Se admiten también .xls y .csv, pero entonces
@@ -99,20 +101,20 @@ export default function PasoBase({ estado, despachar, asegurarSesion }: Props) {
         }}
       >
         {estado.version > 0
-          ? `Se descartará la copia actualizada (versión ${estado.version}) y los archivos devueltos cargados. Si la necesita, descárguela antes desde el paso 4.`
+          ? "Se descartarán la base actualizada y los archivos devueltos cargados. Si la necesita, descárguela antes con «Descargar la base actualizada»."
           : "Se descartarán los archivos devueltos que ya cargó."}
       </Dialogo>
 
-      <div className="rounded-(--radius-tarjeta) bg-superficie p-5">
+      <div className="rounded-tarjeta bg-superficie p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-acento-suave text-acento">
+            <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-control bg-acento-suave text-acento">
               <FileSpreadsheet size={18} />
             </span>
             <div className="min-w-0">
-              <p className="truncate font-medium" title={base.nombre_mostrado}>
+              <h3 className="titular truncate" title={base.nombre_mostrado}>
                 {base.nombre_mostrado}
-              </p>
+              </h3>
               <p className="pie mt-0.5">
                 {numero(base.filas)} filas · {base.columnas.length} columnas ·{" "}
                 {bytes(base.tamano_bytes)}
@@ -127,26 +129,27 @@ export default function PasoBase({ estado, despachar, asegurarSesion }: Props) {
               </p>
             </div>
           </div>
-          <button
-            type="button"
+          <Boton
+            tono="sutil"
+            tamano="compacto"
+            icono={<RefreshCw size={13} />}
+            className="shrink-0"
             onClick={() =>
               hayTrabajo ? setConfirmarCambio(true) : despachar({ tipo: "base", valor: null })
             }
-            className="pulsable flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno"
           >
-            <RefreshCw size={13} />
             Cambiar base
-          </button>
+          </Boton>
         </div>
 
         {base.hojas.length > 1 && (
           <label className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-tenue">Hoja</span>
+            <span className={CLASE_ETIQUETA}>Hoja</span>
             <select
               value={base.hoja_activa ?? ""}
               disabled={cargando || estado.version > 0}
               onChange={(evento) => cambiarHoja({ hoja: evento.target.value })}
-              className="rounded-(--radius-control) border border-borde bg-elevada px-3 py-1.5 text-sm font-medium disabled:text-tenue"
+              className={`${CLASE_CAMPO_COMPACTO} font-medium`}
             >
               {base.hojas.map((hoja) => (
                 <option key={hoja} value={hoja}>
@@ -198,10 +201,11 @@ export default function PasoBase({ estado, despachar, asegurarSesion }: Props) {
             {estado.bitacora.map((entrada) => (
               <li
                 key={entrada.version}
-                className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg bg-relleno/70 px-3 py-2 text-sm"
+                className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-control bg-relleno/70 px-3 py-2 text-sm"
               >
                 <span className="flex items-center gap-1.5 font-medium text-acento">
-                  <History size={13} />v{entrada.version}
+                  <History size={13} />
+                  Actualización {entrada.version}
                 </span>
                 <span>
                   {numero(entrada.aplicados)}{" "}

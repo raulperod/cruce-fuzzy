@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 
 import Alerta from "../componentes/Alerta";
 import Boton from "../componentes/Boton";
+import { CLASE_CAMPO } from "../componentes/Campo";
+import Cifra from "../componentes/Cifra";
 import EsperaGeneracion from "../componentes/EsperaGeneracion";
 import ControlSegmentado from "../componentes/ControlSegmentado";
 import PanelRevision from "../componentes/PanelRevision";
@@ -296,13 +298,14 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
               el umbral: puede que no sea la misma persona o el mismo registro.
             </span>
             {filtro !== "DUDOSO" && (
-              <button
-                type="button"
+              <Boton
+                tono="sutil"
+                tamano="compacto"
                 onClick={() => cambiarFiltro("DUDOSO")}
-                className="pulsable shrink-0 rounded-md px-2 py-1 font-medium text-acento hover:bg-relleno"
+                className="shrink-0"
               >
                 Ver {dudosas === 1 ? "la dudosa" : `las ${numero(dudosas)} dudosas`}
-              </button>
+              </Boton>
             )}
           </span>
         </Alerta>
@@ -358,6 +361,7 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
         accion={
           <ControlSegmentado
             etiqueta="Filtrar filas"
+            rotulo="Filtrar filas"
             opciones={filtros}
             valor={filtro}
             onCambio={cambiarFiltro}
@@ -373,14 +377,15 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
                 ` ${numero(dudosas - porRevisar)} de ${numero(dudosas)} revisadas.`}
             </p>
             {(filtro === "DUDOSO" || filtro === "SIN_CRUCE") && (
-              <button
-                type="button"
+              <Boton
+                tono="sutil"
+                tamano="compacto"
                 onClick={() => despachar({ tipo: "paso", valor: 3 })}
                 disabled={generacion.enMarcha}
-                className="pulsable shrink-0 rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno disabled:cursor-not-allowed disabled:text-tenue disabled:hover:bg-transparent"
+                className="shrink-0"
               >
                 Ajustar el umbral ({previa?.umbral ?? estado.umbral})
-              </button>
+              </Boton>
             )}
           </div>
         )}
@@ -412,14 +417,15 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
               Se muestran las primeras {numero(previa.filas.length)} de {numero(previa.total)}{" "}
               filas. El archivo descargado las incluye todas.
             </p>
-            <button
-              type="button"
+            <Boton
+              tono="sutil"
+              tamano="compacto"
               onClick={verMas}
               disabled={!puedeVerMas}
-              className="pulsable shrink-0 rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno disabled:hidden"
+              className="shrink-0 disabled:hidden"
             >
               Ver más
-            </button>
+            </Boton>
           </div>
         )}
         <p role="status" className="pie mt-3 empty:hidden">
@@ -473,34 +479,6 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
         />
       </div>
 
-      <Alerta tono="info">
-        El archivo descargado añade al final tres columnas: <strong>PUNTUACION</strong> (el
-        parecido, de 0 a 100), <strong>ESTADO</strong> y <strong>VALOR_COMPARADO_B</strong>. En
-        la vista previa van primero, como «Parecido», «Estado» y «Comparado con (B)», para que
-        se vean sin desplazarse. Las columnas con el mismo nombre en los dos archivos se
-        distinguen con los prefijos <strong>A_</strong> y <strong>B_</strong>.
-        {varios && (
-          <>
-            {" "}
-            Como comparó varios datos, lleva además el parecido de cada uno (
-            {nombres.map((nombre, indice) => (
-              <span key={nombre}>
-                {indice > 0 && ", "}
-                <strong className="break-words">PARECIDO_{nombre}</strong>
-              </span>
-            ))}
-            ) y <strong>DATOS_COMPARADOS</strong>, que dice cuántos tenían las dos filas.
-          </>
-        )}
-        {decisiones.length > 0 && (
-          <>
-            {" "}
-            Como decidió {plural(decisiones.length, "fila", "filas")} a mano, lleva además{" "}
-            <strong>REVISION</strong>, que dice cuáles.
-          </>
-        )}
-      </Alerta>
-
       <Tarjeta
         titulo="Descargar el resultado"
         descripcion="El archivo lleva todas las filas con las columnas elegidas arriba."
@@ -512,7 +490,7 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
               value={formato}
               onChange={(evento) => setFormato(evento.target.value as "xlsx" | "csv")}
               disabled={generando !== null}
-              className="rounded-(--radius-control) border border-borde bg-elevada px-3 py-2 text-sm font-medium"
+              className={`${CLASE_CAMPO} font-medium`}
             >
               <option value="xlsx">Excel (.xlsx)</option>
               <option value="csv">CSV (.csv)</option>
@@ -534,6 +512,41 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
           entregarlo.
         </p>
         <EsperaGeneracion generacion={generacion} />
+        <p className="pie mt-3">
+          El archivo añade columnas con el parecido y el estado de cada fila.
+        </p>
+        <details className="mt-1.5">
+          <summary className="cursor-pointer text-sm font-medium text-acento-oscuro">
+            Ver los nombres de las columnas
+          </summary>
+          <p className="pie mt-2 [overflow-wrap:anywhere]">
+            El archivo descargado añade al final tres columnas: <strong>PUNTUACION</strong> (el
+            parecido, de 0 a 100), <strong>ESTADO</strong> y <strong>VALOR_COMPARADO_B</strong>. En
+            la vista previa van primero, como «Parecido», «Estado» y «Comparado con (B)», para que
+            se vean sin desplazarse. Las columnas con el mismo nombre en los dos archivos se
+            distinguen con los prefijos <strong>A_</strong> y <strong>B_</strong>.
+            {varios && (
+              <>
+                {" "}
+                Como comparó varios datos, lleva además el parecido de cada uno (
+                {nombres.map((nombre, indice) => (
+                  <span key={nombre}>
+                    {indice > 0 && ", "}
+                    <strong className="break-words">PARECIDO_{nombre}</strong>
+                  </span>
+                ))}
+                ) y <strong>DATOS_COMPARADOS</strong>, que dice cuántos tenían las dos filas.
+              </>
+            )}
+            {decisiones.length > 0 && (
+              <>
+                {" "}
+                Como decidió {plural(decisiones.length, "fila", "filas")} a mano, lleva además{" "}
+                <strong>REVISION</strong>, que dice cuáles.
+              </>
+            )}
+          </p>
+        </details>
         {/* Repetir el mismo cruce el mes que viene: se guarda aquí, donde ya se
             vio que la configuración da un buen resultado. */}
         <div className="mt-4 flex flex-wrap items-center gap-x-3 border-t border-borde pt-4">
@@ -578,37 +591,6 @@ export default function Paso4Salida({ estado, despachar, onEnMarcha }: Props) {
           Descargar .{formato}
         </Boton>
       </AccionPrincipal>
-    </div>
-  );
-}
-
-function Cifra({
-  etiqueta,
-  valor,
-  detalle,
-  tono = "neutro",
-}: {
-  etiqueta: string;
-  valor: string;
-  /** Una línea pequeña junto a la cifra, p. ej. el porcentaje. */
-  detalle?: string;
-  tono?: "neutro" | "exito" | "alerta" | "acento";
-}) {
-  const colores = {
-    neutro: "text-tinta",
-    exito: "text-exito",
-    alerta: "text-alerta",
-    acento: "text-acento",
-  };
-  return (
-    <div className="rounded-(--radius-tarjeta) bg-superficie px-4 py-3.5">
-      <p className="pie">{etiqueta}</p>
-      <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
-        <span className={`cifra text-[1.75rem] leading-tight font-semibold ${colores[tono]}`}>
-          {valor}
-        </span>
-        {detalle && <span className="pie">{detalle}</span>}
-      </p>
     </div>
   );
 }

@@ -2,8 +2,11 @@ import { Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 
 import Boton from "../componentes/Boton";
+import BotonIcono from "../componentes/BotonIcono";
+import Campo, { CLASE_CAMPO } from "../componentes/Campo";
 import { MarcaColumna } from "../componentes/Configuracion";
 import ControlSegmentado from "../componentes/ControlSegmentado";
+import Tarjeta from "../componentes/Tarjeta";
 import type {
   Accion,
   ColumnaElegida,
@@ -43,117 +46,115 @@ export default function PanelOtrosDatos({ estado, despachar }: Props) {
   const partes = reparto(otrosDatos.map((dato) => dato.importancia));
 
   return (
-    <div className="rounded-(--radius-tarjeta) bg-superficie p-5">
-      <p className="titular">
-        Comparar también <span className="font-normal text-tenue">(opcional)</span>
-      </p>
-      <p className="pie mt-0.5 max-w-2xl">
-        Otros datos que pueden venir escritos distinto, como el domicilio. Ayudan a saber cuál de
-        dos personas con el mismo nombre es. Si a una fila le falta alguno, se compara con los
-        demás.
-      </p>
+    <Tarjeta
+      titulo="Comparar también (opcional)"
+      descripcion="Otros datos que pueden venir escritos distinto, como el domicilio. Ayudan a saber cuál de dos personas con el mismo nombre es. Si a una fila le falta alguno, se compara con los demás."
+    >
+      <div className="-mt-4">
 
-      {otrosDatos.map((dato, posicion) => {
-        const numero = posicion + 2;
-        const conDato = (cambio: Partial<OtroDatoElegido>) =>
-          cambiar(otrosDatos.map((otro) => (otro.id === dato.id ? { ...otro, ...cambio } : otro)));
-        const fechas = (["a", "b"] as const).some((ranura) =>
-          dato[ranura].some(({ columna }) =>
-            esDeFechas(estado.archivos[ranura]?.columnas.find((c) => c.nombre === columna)),
-          ),
-        );
-        return (
-          <fieldset key={dato.id} className="desplegar mt-4 min-w-0 border-t border-borde pt-4">
-            <legend className="sr-only">Dato {numero}</legend>
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[0.8125rem] font-medium text-tenue">Importancia</span>
-                <ControlSegmentado
-                  etiqueta={`Importancia del dato ${numero}`}
-                  opciones={IMPORTANCIAS}
-                  valor={dato.importancia}
-                  onCambio={(importancia) => conDato({ importancia })}
-                />
-              </div>
-              <Boton
-                tono="sutil"
-                icono={<X size={15} aria-hidden />}
-                aria-label={`Quitar el dato ${numero}`}
-                onClick={() => {
-                  cambiar(otrosDatos.filter((otro) => otro.id !== dato.id));
-                  anadir.current?.focus();
-                }}
-              >
-                Quitar
-              </Boton>
-            </div>
-            <div className="mt-3 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-              {(["a", "b"] as const).map((ranura) => (
-                <div key={ranura} className="min-w-0">
-                  <SelectorColumna
-                    estado={estado}
-                    despachar={despachar}
-                    ranura={ranura}
-                    elegida={dato[ranura][0]}
-                    nombre={`Dato ${numero}, del ${LADOS[ranura]}`}
-                    enfocar={ranura === "a" && nuevo === dato.id}
-                    onCambio={(elegida) =>
-                      conDato({ [ranura]: [elegida, ...dato[ranura].slice(1)] })
-                    }
-                  />
-                  <ColumnasUnidas
-                    estado={estado}
-                    despachar={despachar}
-                    ranura={ranura}
-                    unidas={dato[ranura].slice(1)}
-                    a={`al dato ${numero} del ${LADOS[ranura]}`}
-                    onCambio={(unidas) => conDato({ [ranura]: [dato[ranura][0], ...unidas] })}
+        {otrosDatos.map((dato, posicion) => {
+          const numero = posicion + 2;
+          const conDato = (cambio: Partial<OtroDatoElegido>) =>
+            cambiar(otrosDatos.map((otro) => (otro.id === dato.id ? { ...otro, ...cambio } : otro)));
+          const fechas = (["a", "b"] as const).some((ranura) =>
+            dato[ranura].some(({ columna }) =>
+              esDeFechas(estado.archivos[ranura]?.columnas.find((c) => c.nombre === columna)),
+            ),
+          );
+          return (
+            <fieldset key={dato.id} className="desplegar mt-4 min-w-0 border-t border-borde pt-4">
+              <legend className="sr-only">Dato {numero}</legend>
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="hidden text-nota font-medium text-tenue sm:inline">Importancia</span>
+                  <ControlSegmentado
+                    etiqueta={`Importancia del dato ${numero}`}
+                    rotulo="Importancia"
+                    opciones={IMPORTANCIAS}
+                    valor={dato.importancia}
+                    onCambio={(importancia) => conDato({ importancia })}
                   />
                 </div>
-              ))}
-            </div>
-            {fechas && (
-              <p className="mt-3 text-sm text-alerta">
-                Dos fechas distintas se escriben casi igual. Para fechas y claves use la columna
-                exacta.
-              </p>
-            )}
-          </fieldset>
-        );
-      })}
+                <Boton
+                  tono="sutil"
+                  icono={<X size={15} aria-hidden />}
+                  aria-label={`Quitar el dato ${numero}`}
+                  onClick={() => {
+                    cambiar(otrosDatos.filter((otro) => otro.id !== dato.id));
+                    anadir.current?.focus();
+                  }}
+                >
+                  Quitar
+                </Boton>
+              </div>
+              <div className="mt-3 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+                {(["a", "b"] as const).map((ranura) => (
+                  <div key={ranura} className="min-w-0">
+                    <SelectorColumna
+                      estado={estado}
+                      despachar={despachar}
+                      ranura={ranura}
+                      elegida={dato[ranura][0]}
+                      nombre={`Dato ${numero}, del ${LADOS[ranura]}`}
+                      enfocar={ranura === "a" && nuevo === dato.id}
+                      onCambio={(elegida) =>
+                        conDato({ [ranura]: [elegida, ...dato[ranura].slice(1)] })
+                      }
+                    />
+                    <ColumnasUnidas
+                      estado={estado}
+                      despachar={despachar}
+                      ranura={ranura}
+                      unidas={dato[ranura].slice(1)}
+                      a={`al dato ${numero} del ${LADOS[ranura]}`}
+                      onCambio={(unidas) => conDato({ [ranura]: [dato[ranura][0], ...unidas] })}
+                    />
+                  </div>
+                ))}
+              </div>
+              {fechas && (
+                <p className="mt-3 text-sm text-alerta">
+                  Dos fechas distintas se escriben casi igual. Para fechas y claves use la columna
+                  exacta.
+                </p>
+              )}
+            </fieldset>
+          );
+        })}
 
-      {otrosDatos.length > 0 && (
-        <p role="status" className="mt-4 text-sm font-medium break-words">
-          {nombresDatos(estado)
-            .map((nombre, indice) => `${nombre || "Sin elegir"} ${partes[indice]} %`)
-            .join(" · ")}
-        </p>
-      )}
-
-      {/* No se desactiva al llegar al tope: perdería el foco. */}
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Boton
-          ref={anadir}
-          tono="secundario"
-          icono={<Plus size={15} aria-hidden />}
-          aria-disabled={otrosDatos.length >= MAX_OTROS_DATOS}
-          onClick={() => {
-            if (otrosDatos.length >= MAX_OTROS_DATOS) return;
-            const id = Math.max(0, ...otrosDatos.map((dato) => dato.id)) + 1;
-            setNuevo(id);
-            cambiar([
-              ...otrosDatos,
-              { id, a: [{ columna: "" }], b: [{ columna: "" }], importancia: "media" },
-            ]);
-          }}
-        >
-          Comparar otro dato
-        </Boton>
-        {otrosDatos.length >= MAX_OTROS_DATOS && (
-          <span className="pie">Son {MAX_OTROS_DATOS} como mucho, además del principal.</span>
+        {otrosDatos.length > 0 && (
+          <p role="status" className="mt-4 text-sm font-medium break-words">
+            {nombresDatos(estado)
+              .map((nombre, indice) => `${nombre || "Sin elegir"} ${partes[indice]} %`)
+              .join(" · ")}
+          </p>
         )}
+
+        {/* No se desactiva al llegar al tope: perdería el foco. */}
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Boton
+            ref={anadir}
+            tono="secundario"
+            icono={<Plus size={15} aria-hidden />}
+            aria-disabled={otrosDatos.length >= MAX_OTROS_DATOS}
+            onClick={() => {
+              if (otrosDatos.length >= MAX_OTROS_DATOS) return;
+              const id = Math.max(0, ...otrosDatos.map((dato) => dato.id)) + 1;
+              setNuevo(id);
+              cambiar([
+                ...otrosDatos,
+                { id, a: [{ columna: "" }], b: [{ columna: "" }], importancia: "media" },
+              ]);
+            }}
+          >
+            Comparar otro dato
+          </Boton>
+          {otrosDatos.length >= MAX_OTROS_DATOS && (
+            <span className="pie">Son {MAX_OTROS_DATOS} como mucho, además del principal.</span>
+          )}
+        </div>
       </div>
-    </div>
+    </Tarjeta>
   );
 }
 
@@ -190,23 +191,24 @@ export function ColumnasUnidas({
               onCambio={(otra) => onCambio(unidas.map((suya, i) => (i === indice ? otra : suya)))}
             />
           </div>
-          <button
-            type="button"
-            aria-label={`Dejar de unir ${elegida.columna || "esta columna"} ${a}`}
+          <BotonIcono
+            etiqueta={`Dejar de unir ${elegida.columna || "esta columna"} ${a}`}
+            tono="peligro"
+            icono={<X size={15} aria-hidden />}
             onClick={() => {
               setNueva(null);
               onCambio(unidas.filter((_, i) => i !== indice));
               anadir.current?.focus();
             }}
-            className="pulsable mt-7 shrink-0 rounded-full bg-relleno p-1.5 text-tenue hover:bg-borde"
-          >
-            <X size={15} aria-hidden />
-          </button>
+            className="mt-6"
+          />
         </div>
       ))}
-      <button
+      <Boton
         ref={anadir}
-        type="button"
+        tono="sutil"
+        tamano="compacto"
+        icono={<Plus size={14} aria-hidden />}
         // En el tope se lee el motivo, que es lo que dice el botón.
         aria-label={unidas.length >= MAX_UNIDAS ? undefined : `Unir otra columna ${a}`}
         aria-disabled={unidas.length >= MAX_UNIDAS}
@@ -216,11 +218,10 @@ export function ColumnasUnidas({
           setNueva(unidas.length);
           onCambio([...unidas, { columna: "" }]);
         }}
-        className="pulsable inline-flex items-center gap-1 self-start rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno aria-disabled:cursor-not-allowed aria-disabled:text-tenue"
+        className="self-start aria-disabled:cursor-not-allowed aria-disabled:text-tenue"
       >
-        <Plus size={14} aria-hidden />
         {unidas.length >= MAX_UNIDAS ? "Son 4 columnas como mucho" : "Unir otra columna"}
-      </button>
+      </Boton>
     </div>
   );
 }
@@ -249,16 +250,13 @@ function SelectorColumna({
   );
   return (
     <>
-      <label className="block">
-        <span aria-hidden className="text-[0.8125rem] font-medium text-tenue">
-          {visible}
-        </span>
+      <Campo etiqueta={<span aria-hidden>{visible}</span>}>
         <select
           aria-label={nombre}
           autoFocus={enfocar}
           value={elegida.columna}
           onChange={(evento) => onCambio({ ...elegida, columna: evento.target.value })}
-          className="mt-1.5 w-full rounded-(--radius-control) border border-borde bg-elevada px-3 py-2.5 text-sm font-medium"
+          className={`${CLASE_CAMPO} w-full`}
         >
           <option value="">Seleccione una columna…</option>
           {columnasLibres(estado, ranura, elegida.columna).map((libre) => (
@@ -267,7 +265,7 @@ function SelectorColumna({
             </option>
           ))}
         </select>
-      </label>
+      </Campo>
       <MarcaColumna
         columna={deConfiguracion}
         enUso={estado.configuracion}

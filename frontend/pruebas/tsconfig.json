@@ -1,5 +1,5 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": { "types": ["node", "vite/client"], "tsBuildInfoFile": "../node_modules/.pruebas/tsbuildinfo" },
-  "include": [".", "../playwright.config.ts"]
+  "include": [".", "../playwright.config.ts", "../capturas.config.ts"]
 }

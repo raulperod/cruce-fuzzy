@@ -10,10 +10,13 @@ import type {
 } from "../tipos/api";
 import Alerta from "./Alerta";
 import Boton from "./Boton";
+import BotonIcono from "./BotonIcono";
+import { CLASE_DIALOGO } from "./Dialogo";
 import Etiqueta from "./Etiqueta";
 import Parecidos from "./Parecidos";
 import { REVISIONES } from "./TablaVistaPrevia";
 import { useClicFuera } from "./useClicFuera";
+import { useContenidoAlSalir } from "./useContenidoAlSalir";
 
 interface Props {
   sesion: string;
@@ -69,9 +72,26 @@ export default function PanelRevision(props: Props) {
   useEffect(() => {
     const elemento = dialogo.current;
     if (!elemento) return;
+    // Mientras se desvanece no se puede usar, tampoco con el teclado.
+    elemento.inert = !abierto;
     if (abierto && !elemento.open) elemento.showModal();
     if (!abierto && elemento.open) elemento.close();
   }, [abierto]);
+
+  // Otra fila, otro contenido: la búsqueda y los avisos de la anterior no se arrastran.
+  const contenido = useContenidoAlSalir(
+    abierto,
+    detalle && (
+      <Contenido
+        key={detalle.indice_a}
+        {...props}
+        detalle={detalle}
+        idTitulo={idTitulo}
+        aplicando={aplicando}
+        onAplicando={setAplicando}
+      />
+    ),
+  );
 
   return (
     <dialog
@@ -83,19 +103,9 @@ export default function PanelRevision(props: Props) {
         cerrar();
       }}
       {...clicFuera}
-      className="dialogo m-auto max-h-[calc(100dvh-1.5rem)] w-[min(44rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl bg-elevada p-0 text-tinta shadow-[0_0_0_0.5px_rgb(0_0_0/0.1),0_24px_60px_rgb(0_0_0/0.28)]"
+      className={`${CLASE_DIALOGO} max-h-[calc(100dvh-1.5rem)] min-h-[min(30rem,calc(100dvh-1.5rem))] w-[min(44rem,calc(100vw-1.5rem))] overflow-y-auto`}
     >
-      {/* Otra fila, otro contenido: la búsqueda y los avisos de la anterior no se arrastran. */}
-      {detalle && (
-        <Contenido
-          key={detalle.indice_a}
-          {...props}
-          detalle={detalle}
-          idTitulo={idTitulo}
-          aplicando={aplicando}
-          onAplicando={setAplicando}
-        />
-      )}
+      {contenido}
     </dialog>
   );
 }
@@ -205,21 +215,19 @@ function Contenido({
             id={idTitulo}
             ref={titulo}
             tabIndex={-1}
-            className="text-[1.0625rem] leading-snug font-semibold break-words outline-none"
+            className="text-titular leading-snug font-semibold break-words outline-none"
           >
             {datos ? datos.valor_a || "Sin valor" : "Buscando…"}
           </h2>
           <p className="pie mt-0.5">{comparadas.a}, del Archivo A</p>
         </div>
-        <button
-          type="button"
+        <BotonIcono
+          etiqueta="Cerrar"
+          tono="cerrar"
+          icono={<X size={16} aria-hidden />}
           onClick={onCerrar}
           disabled={aplicando}
-          aria-label="Cerrar"
-          className="pulsable shrink-0 rounded-full bg-relleno p-1.5 text-tenue hover:bg-borde disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <X size={16} aria-hidden />
-        </button>
+        />
       </div>
 
       {datos && (
@@ -303,7 +311,7 @@ function Contenido({
         <h3 className="text-sm font-semibold">
           {busqueda ? "Lo que coincide con la búsqueda" : "Lo más parecido en el Archivo B"}
         </h3>
-        <label className="flex items-center gap-2 rounded-(--radius-control) border border-borde bg-elevada px-3 py-2 text-sm">
+        <label className="flex min-h-11 items-center gap-2 rounded-control border border-borde-fuerte bg-elevada px-3 py-2 text-base sm:min-h-9 sm:text-sm">
           <Search size={15} aria-hidden className="shrink-0 text-tenue" />
           <span className="sr-only">Buscar en el Archivo B por {buscarPor}</span>
           <input
@@ -353,13 +361,14 @@ function Contenido({
           ))}
         </ul>
         {datos?.hay_mas && datos.candidatos.length < MAXIMO && (
-          <button
-            type="button"
+          <Boton
+            tono="sutil"
+            tamano="compacto"
             onClick={() => setMas((antes) => antes + BUSCADAS)}
-            className="pulsable self-start rounded-md px-2 py-1 text-[0.8125rem] font-medium text-acento hover:bg-relleno"
+            className="self-start"
           >
             Ver más
-          </button>
+          </Boton>
         )}
       </section>
     </div>
@@ -396,7 +405,7 @@ function Candidato({
 }) {
   const situacion = candidato.situacion_exacta && SITUACIONES[candidato.situacion_exacta];
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-borde px-3 py-2.5">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-panel border border-borde px-3 py-2.5">
       <div className="min-w-0 flex-1 basis-56">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <span className="font-medium break-words">{candidato.valor || "Sin valor"}</span>
@@ -424,14 +433,15 @@ function Candidato({
             {candidato.usada_por ? `«${candidato.usada_por}»` : "una fila sin valor"}
             {impedido && ". Para usarla aquí, quítesela antes a esa fila"}.
             {impedido && onRevisarOtra && (
-              <button
-                type="button"
+              <Boton
+                tono="sutil"
+                tamano="compacto"
                 disabled={desactivado}
                 onClick={() => onRevisarOtra(candidato.usada_por_fila!)}
-                className="pulsable ml-1 rounded-md px-1.5 py-0.5 font-medium text-acento hover:bg-relleno disabled:text-tenue"
+                className="ml-1"
               >
                 Revisar esa fila
-              </button>
+              </Boton>
             )}
           </p>
         )}

@@ -5,7 +5,7 @@ type Tono = "exito" | "alerta" | "fallo" | "acento" | "neutro";
 const TONOS: Record<Tono, string> = {
   exito: "bg-exito-suave text-exito",
   alerta: "bg-alerta-suave text-alerta",
-  fallo: "bg-fallo-suave text-fallo",
+  fallo: "bg-fallo-suave text-fallo-oscuro",
   // El azul de acento sobre su fondo suave no llega a 4,5:1 con texto tan
   // pequeño; el azul oscuro sí (en modo oscuro es el claro, que también).
   acento: "bg-acento-suave text-acento-oscuro",
@@ -25,7 +25,7 @@ export default function Etiqueta({ tono, titulo, children }: Props) {
   return (
     <span
       title={titulo}
-      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[0.6875rem] leading-4 font-semibold whitespace-nowrap ${TONOS[tono]}`}
+      className={`inline-flex items-center rounded-full px-2 py-0.5 text-mini leading-4 font-semibold whitespace-nowrap ${TONOS[tono]}`}
     >
       {children}
     </span>
