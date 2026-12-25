@@ -45,6 +45,7 @@ export default function PantallaEstado({
   const [cargando, setCargando] = useState(false);
   const [pausada, setPausada] = useState(false);
   const pidiendo = useRef(false);
+  const abierta = useRef(false);
   const ultimoUso = useRef(Date.now());
   const avisar = useRef({ onPapelPerdido, onEstado });
   useEffect(() => {
@@ -56,11 +57,17 @@ export default function PantallaEstado({
     pidiendo.current = true;
     try {
       const nuevo = await apiEstado.leer();
+      if (!abierta.current) return;
       setEstado(nuevo);
       setMomento(new Date());
       setError(null);
+      // Aquí y no al primer uso: quitar el texto mientras se aprieta mueve «Actualizar»
+      // de debajo del dedo, y el clic se pierde.
+      setPausada(Date.now() - ultimoUso.current >= SIN_USO_MS);
       avisar.current.onEstado(nuevo);
     } catch (fallo) {
+      // Al salir de la pantalla: cerraría la que se abrió después.
+      if (!abierta.current) return;
       if (fallo instanceof ErrorApi && fallo.codigo === "ACCESO_DENEGADO") {
         avisar.current.onPapelPerdido();
       } else if (fallo instanceof ErrorApi) {
@@ -75,12 +82,12 @@ export default function PantallaEstado({
   }, []);
 
   useEffect(() => {
+    abierta.current = true;
     encabezado.current?.focus({ preventScroll: true });
     window.scrollTo({ top: 0 });
     void consultar();
     const usar = () => {
       ultimoUso.current = Date.now();
-      setPausada(false);
     };
     const reloj = setInterval(() => {
       if (Date.now() - ultimoUso.current >= SIN_USO_MS) setPausada(true);
@@ -89,6 +96,7 @@ export default function PantallaEstado({
     const usos = ["pointerdown", "pointermove", "keydown", "wheel"] as const;
     for (const uso of usos) window.addEventListener(uso, usar, { passive: true });
     return () => {
+      abierta.current = false;
       clearInterval(reloj);
       for (const uso of usos) window.removeEventListener(uso, usar);
     };
@@ -156,7 +164,11 @@ export default function PantallaEstado({
             <Tarjeta titulo="Copias de la base de usuarios">
               <Datos>
                 <Dato nombre="Última copia diaria">
-                  {estado.copias.ultima ? momentoLegible(estado.copias.ultima) : "Ninguna"}
+                  {estado.copias.ultima
+                    ? momentoLegible(estado.copias.ultima)
+                    : estado.copias.cuantas === 0
+                      ? "Ninguna"
+                      : "Su fecha está en el futuro"}
                 </Dato>
                 <Dato nombre="Copias diarias guardadas">
                   {estado.copias.cuantas === 0
@@ -292,8 +304,8 @@ function Fallas({
                 {MOTIVOS[falla.motivo] ?? (falla.motivo || "sin motivo apuntado")}
               </span>
               <span className="text-tenue tabular-nums">
-                {falla.cuantas === 1 ? "1 vez" : `${falla.cuantas} veces`}, la última{" "}
-                {momentoLegible(falla.ultima)}
+                {falla.cuantas === 1 ? "1 vez" : `${falla.cuantas} veces`}
+                {falla.ultima && `, la última ${momentoLegible(falla.ultima)}`}
               </span>
             </li>
           ))}

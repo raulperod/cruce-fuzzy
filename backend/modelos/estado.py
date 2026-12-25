@@ -52,7 +52,7 @@ class FallasServidor(BaseModel):
     # El código del error, nunca su mensaje. Vacío si el apunte no lo lleva.
     motivo: str
     cuantas: int
-    ultima: datetime
+    ultima: datetime | None
 
 
 class EstadoServidor(BaseModel):

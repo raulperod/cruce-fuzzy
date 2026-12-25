@@ -108,7 +108,8 @@ test("el estado se actualiza solo, y se detiene si nadie lo usa", async ({ page 
   await page.clock.runFor(5 * 60_000);
   expect(veces).toBe(parada);
   await boton(page, "Actualizar").click();
-  await expect.poll(() => veces).toBeGreaterThan(parada);
+  // Enseguida: no por la actualización automática, que llegaría a los 10 s.
+  await expect.poll(() => veces, { timeout: 4_000 }).toBeGreaterThan(parada);
   await expect(page.getByText(/Dejó de actualizarse sola/)).toHaveCount(0);
 
   await boton(page, "Ver en Actividad").click();

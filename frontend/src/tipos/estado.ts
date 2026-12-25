@@ -24,7 +24,8 @@ export interface FallasServidor {
   trabajo: string;
   motivo: string;
   cuantas: number;
-  ultima: string;
+  /** Nula si el apunte está estropeado. */
+  ultima: string | null;
 }
 
 export interface EstadoServidor {

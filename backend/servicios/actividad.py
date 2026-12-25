@@ -800,18 +800,22 @@ class AlmacenActividad:
             fila = conexion.execute(f"SELECT count(*) FROM actividad{donde}", parametros).fetchone()
         return int(fila[0])
 
-    def fallas_desde(self, desde: datetime) -> list[tuple[str, str, int, datetime]]:
+    def fallas_desde(self, desde: datetime) -> list[tuple[str, str, int, datetime | None]]:
         """Los trabajos que fallaron, por tarea y código del error: cuántos y el último.
-        Las que más se repiten, primero."""
+        Las que más se repiten, primero. Un apunte estropeado por fuera cuenta, sin motivo
+        o sin fecha: como en ``consultar``, no tumba a los demás."""
         with self._lectora() as conexion:
             filas = conexion.execute(
-                "SELECT trabajo, coalesce(json_extract(detalle, '$.motivo'), ''), count(*), "
-                "max(fecha) FROM actividad WHERE tipo = 'TRABAJO_TERMINADO' "
+                "SELECT trabajo, CASE WHEN json_valid(detalle) "
+                "THEN coalesce(json_extract(detalle, '$.motivo'), '') ELSE '' END, count(*), "
+                # Por fecha: por tipo, SQLite recorrería los trabajos de dos años.
+                "max(fecha) FROM actividad INDEXED BY indice_actividad_fecha "
+                "WHERE tipo = 'TRABAJO_TERMINADO' "
                 "AND resultado = 'fallo' AND fecha >= ? GROUP BY 1, 2 ORDER BY 3 DESC, 4 DESC",
                 (_iso_ms(desde),),
             ).fetchall()
         return [
-            (str(trabajo), str(motivo), int(cuantas), datetime.fromisoformat(ultima))
+            (str(trabajo), str(motivo), int(cuantas), _fecha_o_nada(ultima))
             for trabajo, motivo, cuantas, ultima in filas
         ]
 

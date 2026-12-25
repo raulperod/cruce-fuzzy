@@ -1036,7 +1036,7 @@ function Aplicacion({
                 abrirCuenta("actividad");
               }}
               onEstado={() => abrirCuenta("estado")}
-              avisos={avisosServidor}
+              avisos={administra ? avisosServidor : 0}
               onAbrir={mirarAvisos}
               onSalir={pedirSalir}
             />

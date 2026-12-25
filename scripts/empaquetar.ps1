@@ -165,10 +165,11 @@ if (-not (Test-RuedasAlDia)) {
 
 # La versión que se empaqueta. Sin git (una copia descomprimida) va la que ya trajera.
 $version = ''
+$conGit = Test-Path -LiteralPath (Join-Path $raiz '.git')
 $archivoVersion = Join-Path $raiz 'backend\version-instalada.txt'
-if ((Test-Path -LiteralPath (Join-Path $raiz '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+if ($conGit -and (Get-Command git -ErrorAction SilentlyContinue)) {
     $version = "$(& git -C $raiz log -1 --format='%cs %h')".Trim()
-    if ($version -and (& git -C $raiz status --porcelain --untracked-files=no)) {
+    if ($version -and (& git -C $raiz status --porcelain)) {
         $version += ' con cambios'
     }
 }
@@ -177,7 +178,7 @@ Write-Host ''
 Write-Host "  Empaquetando $nombreProyecto..."
 
 $archivos = @(Get-ArchivosIncluidos $raiz)
-if ($version) { $archivos = @($archivos | Where-Object { $_ -ne $archivoVersion }) }
+if ($conGit) { $archivos = @($archivos | Where-Object { $_ -ne $archivoVersion }) }
 
 # frontend\dist al final y su index.html el último (véase la cabecera).
 $prefijoDist = (Join-Path $raiz 'frontend\dist') + '\'

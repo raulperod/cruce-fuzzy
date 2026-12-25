@@ -2522,6 +2522,34 @@ def test_empaquetar_deja_la_interfaz_construida_al_final(tmp_path: Path) -> None
     ]
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="empaquetar.ps1 es de Windows")
+def test_la_version_del_zip_no_dice_de_menos(tmp_path: Path) -> None:
+    """Ni calla un archivo nuevo sin añadir a git, ni hereda una versión vieja si git falla."""
+    raiz = tmp_path / "PROYECTO"
+    _proyecto_de_mentira(raiz)
+    (raiz / "backend" / "version-instalada.txt").write_text("2020-01-01 abcdef1\n")
+
+    def git(*orden: str) -> None:
+        identidad = ["-c", "user.name=Prueba", "-c", "user.email=prueba@example.com"]
+        subprocess.run(["git", "-C", raiz, *identidad, *orden], check=True, capture_output=True)
+
+    def version(destino: str) -> str | None:
+        salida = tmp_path / destino
+        salida.mkdir()
+        with zipfile.ZipFile(_empaquetar(raiz / "scripts" / "empaquetar.ps1", salida)) as z:
+            nombre = "CRUCE_FUZZY/backend/version-instalada.txt"
+            return z.read(nombre).decode() if nombre in z.namelist() else None
+
+    git("init", "-q")
+    assert version("sin-commits") is None
+    git("add", "-A")
+    git("commit", "-q", "-m", "Todo")
+    limpia = version("limpia")
+    assert limpia and re.fullmatch(r"\d{4}-\d\d-\d\d [0-9a-f]{7,40}\n", limpia)
+    (raiz / "backend" / "nuevo.py").write_text("")
+    assert version("con-uno-nuevo") == limpia.replace("\n", " con cambios\n")
+
+
 def test_el_ojo_solo_si_el_tunel_propio_sigue_activado_o_en_marcha() -> None:
     """Que exista el archivo de la unidad no basta: uno ya desactivado y parado no hace
     nada, y el aviso pediría quitar lo que ya está quitado."""

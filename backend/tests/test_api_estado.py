@@ -116,3 +116,35 @@ def test_los_trabajos_dicen_de_quien_son_y_nada_mas(admin: TestClient, tmp_path:
     assert cuerpo["sesiones"] == 1
     assert sesion.identificador not in respuesta.text
     assert str(tmp_path) not in respuesta.text and tmp_path.name not in respuesta.text
+
+
+def test_un_apunte_danado_no_tumba_la_pantalla(admin: TestClient) -> None:
+    apuntar(motivo="ARCHIVO_CORRUPTO")
+    apuntar(trabajo="unir", motivo="ARCHIVO_VACIO")
+    almacen = acceso.actividad()
+    with almacen._cerrojo, almacen._conexion:
+        almacen._conexion.execute(
+            "UPDATE actividad SET detalle = 'roto', fecha = '9 de enero' WHERE trabajo = 'unir'"
+        )
+    respuesta = admin.get(RUTA)
+    assert respuesta.status_code == 200, respuesta.text
+    fallas = {f["trabajo"]: f for f in respuesta.json()["fallas"]}
+    assert fallas["cruzar"]["motivo"] == "ARCHIVO_CORRUPTO"
+    assert (fallas["unir"]["motivo"], fallas["unir"]["ultima"]) == ("", None)
+
+
+def test_el_trabajo_de_una_cuenta_borrada_sale_sin_nombre(admin: TestClient) -> None:
+    empezo, seguir = threading.Event(), threading.Event()
+
+    def largo(_: object) -> None:
+        empezo.set()
+        seguir.wait(10)
+
+    registro_tareas.lanzar(gestor.crear("fantasma"), largo, dueno="fantasma", trabajo="cruzar")
+    try:
+        assert empezo.wait(10)
+        respuesta = admin.get(RUTA)
+    finally:
+        seguir.set()
+    assert respuesta.json()["trabajos"][0]["nombre"] == ""
+    assert "fantasma" not in respuesta.text

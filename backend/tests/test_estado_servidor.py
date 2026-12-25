@@ -125,7 +125,7 @@ def test_la_memoria_que_cuenta_es_la_que_se_acaba_antes(raiz: Path) -> None:
     (grupo / "memory.max").write_text("1000000\n")
     (grupo / "memory.current").write_text("990000\n")
     # Lo guardado de los archivos se suelta cuando hace falta: no está ocupado.
-    (grupo / "memory.stat").write_text("anon 1\ninactive_file 40000\n")
+    (grupo / "memory.stat").write_text("anon 1\ninactive_file 30000\nactive_file 10000\n")
     assert leer_equipo().memoria == Espacio(libre=50_000, total=1_000_000)
     (grupo / "memory.max").write_text("max\n")
     assert leer_equipo().memoria == Espacio(libre=4000 * 1024, total=8000 * 1024)
@@ -163,7 +163,7 @@ def test_version_del_paquete(
 
 def test_solo_cuentan_las_copias_diarias(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ajustes, "directorio_datos", tmp_path / "datos")
-    assert leer_copias() == Copias(None, 0, 0)
+    assert leer_copias(AHORA) == Copias(None, 0, 0)
     carpeta = tmp_path / "respaldos"
     carpeta.mkdir()
     for nombre, momento in {
@@ -175,7 +175,7 @@ def test_solo_cuentan_las_copias_diarias(tmp_path: Path, monkeypatch: pytest.Mon
     }.items():
         (carpeta / nombre).write_bytes(b"12345")
         os.utime(carpeta / nombre, (momento, momento))
-    assert leer_copias() == Copias(ultima=AHORA - 50, cuantas=2, ocupan=10)
+    assert leer_copias(AHORA) == Copias(ultima=AHORA - 50, cuantas=2, ocupan=10)
 
 
 # --- Trabajos -----------------------------------------------------------------------
@@ -207,3 +207,33 @@ def test_trabajos_en_marcha_y_en_cola(tmp_path: Path) -> None:
         seguir.set()
         registro.cerrar(plazo=5)
     assert registro.trabajos() == []
+
+
+def test_una_copia_que_se_poda_mientras_se_mira_no_descarta_las_demas(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ajustes, "directorio_datos", tmp_path / "datos")
+    carpeta = tmp_path / "respaldos"
+    carpeta.mkdir()
+    podada = carpeta / "usuarios-20261223-0004.sqlite3"
+    queda = carpeta / "usuarios-20261224-0004.sqlite3"
+    queda.write_bytes(b"12345")
+    monkeypatch.setattr(Path, "glob", lambda *_: iter([podada, queda]))
+    assert leer_copias(AHORA).cuantas == 1
+
+
+def test_una_copia_con_fecha_futura_no_tapa_el_atraso(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Se hizo con el reloj adelantado: no dice cuándo fue de verdad."""
+    monkeypatch.setattr(ajustes, "directorio_datos", tmp_path / "datos")
+    carpeta = tmp_path / "respaldos"
+    carpeta.mkdir()
+    futura, vieja = (carpeta / f"usuarios-2026122{n}-0004.sqlite3" for n in (5, 1))
+    futura.write_bytes(b"1")
+    os.utime(futura, (AHORA + 50 * 24 * HORA,) * 2)
+    (aviso,) = revisar(BIEN, leer_copias(AHORA), [], 0, AHORA)
+    assert aviso.titulo == "La copia diaria de la base de usuarios está atrasada"
+    vieja.write_bytes(b"1")
+    os.utime(vieja, (AHORA - 60,) * 2)
+    assert leer_copias(AHORA) == Copias(ultima=AHORA - 60, cuantas=2, ocupan=2)

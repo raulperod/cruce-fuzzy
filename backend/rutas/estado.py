@@ -37,7 +37,7 @@ _DIAS_DE_FALLAS = 7
 
 def _reunir() -> EstadoServidor:
     ahora = time.time()
-    equipo, copias, trabajos = leer_equipo(), leer_copias(), registro_tareas.trabajos()
+    equipo, copias, trabajos = leer_equipo(), leer_copias(ahora), registro_tareas.trabajos()
     # Días enteros, contando hoy: así el filtro de Actividad enseña las mismas.
     desde = datetime.now().date() - timedelta(days=_DIAS_DE_FALLAS - 1)
     usuarios, _ = almacenes()

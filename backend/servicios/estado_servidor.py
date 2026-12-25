@@ -7,6 +7,7 @@ Sólo lee. Lo que un equipo no dice (en Windows no hay ``/proc`` ni temperatura)
 
 from __future__ import annotations
 
+import contextlib
 import re
 import shutil
 from collections.abc import Sequence
@@ -118,7 +119,8 @@ def _memoria_del_servicio() -> Espacio | None:
     if not tope or ocupada is None:
         return None
     # Lo que guarda de los archivos leídos lo suelta cuando hace falta.
-    soltable = _cifra(_leer(carpeta / "memory.stat"), "inactive_file") or 0
+    detalle = _leer(carpeta / "memory.stat")
+    soltable = sum(_cifra(detalle, nombre) or 0 for nombre in ("inactive_file", "active_file"))
     return Espacio(libre=min(max(tope - ocupada + soltable, 0), tope), total=tope)
 
 
@@ -164,18 +166,23 @@ def leer_equipo() -> Equipo:
     )
 
 
-def leer_copias() -> Copias:
+def leer_copias(ahora: float) -> Copias:
     """Las diarias, por la fecha del archivo. Las de antes de actualizar no cuentan: no
     dicen si la copia de cada día se sigue haciendo."""
     datos = []
     try:
-        for archivo in ajustes.directorio_respaldos.glob("usuarios-*.sqlite3"):
-            datos.append(archivo.stat())
+        archivos = list(ajustes.directorio_respaldos.glob("usuarios-*.sqlite3"))
     except OSError:
-        # Una que se poda mientras se mira, o una carpeta que no se deja leer.
-        pass
+        archivos = []
+    for archivo in archivos:
+        # La que se poda mientras se mira no descarta las demás.
+        with contextlib.suppress(OSError):
+            datos.append(archivo.stat())
     return Copias(
-        ultima=max((dato.st_mtime for dato in datos), default=None),
+        # Las del futuro se hicieron con el reloj adelantado y taparían un atraso.
+        ultima=max(
+            (dato.st_mtime for dato in datos if dato.st_mtime <= ahora + 3600), default=None
+        ),
         cuantas=len(datos),
         ocupan=sum(dato.st_size for dato in datos),
     )
@@ -222,7 +229,7 @@ def revisar(
             Aviso(
                 "COPIA_ATRASADA",
                 "No hay ninguna copia diaria de la base de usuarios"
-                if copias.ultima is None
+                if copias.cuantas == 0
                 else "La copia diaria de la base de usuarios está atrasada",
                 "Si el equipo se dañara, se perderían las cuentas y el registro de actividad. "
                 "Pida a quien instaló el servidor que revise la copia diaria.",
