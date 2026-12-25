@@ -58,6 +58,7 @@ from rutas.dependencias import (
 from rutas.generacion import barrer_generados
 from servicios import acceso as servicio_acceso
 from servicios.actividad import PurgaDiaria, cola_apuntes
+from servicios.registro_servidor import instalar_trazas_sin_datos
 from servicios.sesiones import gestor
 from servicios.tareas import registro_tareas
 
@@ -66,6 +67,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 registro = logging.getLogger("cruce_fuzzy")
+instalar_trazas_sin_datos()
 
 # Las sesiones que caducan se apuntan en el registro de actividad (con el control activado).
 gestor.al_retirar = apuntar_sesion_retirada

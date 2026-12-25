@@ -127,6 +127,7 @@ está apagado por defecto (`autenticacion_activada`):
 | Registro de actividad: apuntar, cadena, purga, consulta, verificar | `actividad.py` (`AlmacenActividad`, `CLAVES_DETALLE`, `ColaApuntes`, `PurgaDiaria`) | `rutas/actividad.py` (listado, CSV, integridad; sólo administradores) |
 | El CSV del registro | `actividad_csv.py` (aparte: necesita polars y el escape de fórmulas) | |
 | Apuntar desde una ruta | | `rutas/dependencias.py` (`Apuntador`, `ApuntadorActual`) |
+| Registro del servidor (`logging`): trazas sin el texto del error | `registro_servidor.py`; lo instala `main.py` | |
 | Estado del servidor: qué se mide y cuándo avisa | `estado_servidor.py`; los trabajos, `RegistroTareas.trabajos` | `rutas/estado.py`; esquemas en `modelos/estado.py` |
 | Comprobar y exportar el registro desde la consola | | `herramientas/actividad.py` (`python -m herramientas.actividad`, sólo lee) |
 

@@ -24,7 +24,9 @@ Parte de las convenciones de [CLAUDE.md](../../CLAUDE.md).
 4. **Los registros llevan metadatos, nunca datos.** Número de filas, columnas,
    milisegundos. Ni un valor de celda, ni un nombre de columna del usuario.
    Esto es el **registro del servidor** (`logging`, el `journalctl` de la Pi), y
-   tampoco lleva nombres de usuario ni de archivo. El **registro de actividad**
+   tampoco lleva nombres de usuario ni de archivo. Las trazas salen sin el texto del
+   error, que puede citar celdas (`servicios/registro_servidor.py`): por eso
+   `registro.exception` se puede usar, pero nunca `str(error)` en el mensaje. El **registro de actividad**
    (`servicios/actividad.py`) es otra cosa: por decisión de la persona usuaria
    guarda quién (usuario), desde dónde (IP) y con qué archivo (su nombre mostrado,
    ya saneado), porque sirve para rendir cuentas; vive en la base de usuarios y
