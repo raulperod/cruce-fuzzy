@@ -275,8 +275,9 @@ def _con_domicilio(filas: int) -> tuple[list[pl.Series], list[pl.Series], list[i
 
 
 def ejecutar_varios(filas: int, filas_exacta: int) -> None:
-    """El cruce por nombre, domicilio y municipio, frente al de sólo el nombre; y lo mismo
-    con columna exacta: un folio por fila, 5 000 fechas y 72 municipios.
+    """El cruce por nombre, domicilio y municipio, frente al de sólo el nombre, también con
+    un umbral bajo; y lo mismo con columna exacta: un folio por fila, 5 000 fechas, 500
+    claves y 72 municipios.
 
     «previsto» es lo que se anuncia antes de lanzar, con ``COMPARACIONES_POR_SEGUNDO``.
     """
@@ -290,9 +291,10 @@ def ejecutar_varios(filas: int, filas_exacta: int) -> None:
         datos_b: list[pl.Series],
         pesos: list[int],
         exactas: tuple[pl.Series, pl.Series] | None = None,
+        umbral: int = 85,
     ) -> None:
         a, b = exactas or (None, None)
-        config = ConfiguracionCruce()
+        config = ConfiguracionCruce(umbral=umbral)
         inicio = time.perf_counter()
         if len(pesos) > 1:
             comparaciones, _ = prever_varios(datos_a, datos_b, pesos, config, a, b)
@@ -322,10 +324,17 @@ def ejecutar_varios(filas: int, filas_exacta: int) -> None:
     ):
         medir(caso, datos_a[: len(pesos)], datos_b[: len(pesos)], pesos)
 
+    medir("dos medios y umbral 70", datos_a, datos_b, [PESO_PRINCIPAL, media, media], umbral=70)
+
     print(f"\n{filas_exacta} filas con columna exacta")
     datos_a, datos_b, quien = _con_domicilio(filas_exacta)
     azar = random.Random(29)
-    for caso, valores in (("un folio", None), ("5 000 fechas", 5_000), ("municipio", 72)):
+    for caso, valores in (
+        ("un folio", None),
+        ("5 000 fechas", 5_000),
+        ("500 claves", 500),
+        ("municipio", 72),
+    ):
         suyos = [
             str(numero if valores is None else azar.randrange(valores))
             for numero in range(2 * filas_exacta)

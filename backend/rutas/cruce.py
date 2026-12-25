@@ -28,6 +28,7 @@ from servicios.cruce_fuzzy import (
     ResultadoCruce,
     ejecutar_cruce,
     estimar_segundos,
+    preparar_lado,
     prever_comparaciones,
 )
 from servicios.cruce_varios import (
@@ -39,7 +40,7 @@ from servicios.cruce_varios import (
     unir_textos,
 )
 from servicios.generacion_salida import FILTRO_DUDOSO, filtrar_tabla
-from servicios.normalizacion import a_texto
+from servicios.normalizacion import OpcionesNormalizacion, a_texto
 from servicios.peso import peso_por_comparaciones
 from servicios.sesiones import Sesion
 from servicios.tareas import (
@@ -109,9 +110,18 @@ def leer_datos(sesion: Sesion, ranura: str, datos: Sequence[DatoComparado]) -> l
     return [a_texto(series[0]), *series[1:]] if len(series) > 1 else series
 
 
-def _con_algun_valor(ranura: str, datos: Sequence[DatoComparado], series: list[pl.Series]) -> None:
+def _con_algun_valor(
+    ranura: str,
+    datos: Sequence[DatoComparado],
+    series: list[pl.Series],
+    limpieza: OpcionesNormalizacion,
+) -> None:
+    """Los otros datos tienen algo que comparar, una vez limpios: «(*)» se queda en nada."""
     for dato, serie in list(zip(datos, series, strict=True))[1:]:
-        if len(serie) and not (serie != "").any():
+        # Casi siempre basta con mirar las primeras filas.
+        if len(serie) and not any(
+            any(preparar_lado(parte, limpieza).textos) for parte in (serie.head(1_000), serie)
+        ):
             columnas = dato.columnas_a if ranura == "a" else dato.columnas_b
             raise ConfiguracionInvalida(
                 f"{'La columna' if len(columnas) == 1 else 'Las columnas'} "
@@ -167,8 +177,9 @@ async def lanzar_cruce(
     huella = await asyncio.to_thread(huella_parquets, sesion, ("a", "b"))
     datos_a = await asyncio.to_thread(leer_datos, sesion, "a", datos)
     datos_b = await asyncio.to_thread(leer_datos, sesion, "b", datos)
-    _con_algun_valor("a", datos, datos_a)
-    _con_algun_valor("b", datos, datos_b)
+    limpieza = solicitud.normalizacion.a_normalizar()
+    await asyncio.to_thread(_con_algun_valor, "a", datos, datos_a, limpieza)
+    await asyncio.to_thread(_con_algun_valor, "b", datos, datos_b, limpieza)
     serie_a, serie_b = datos_a[0], datos_b[0]
 
     # Estimación previa sobre los únicos en crudo: la normalización sólo puede
@@ -184,7 +195,7 @@ async def lanzar_cruce(
     config = ConfiguracionCruce(
         umbral=solicitud.umbral,
         algoritmo=solicitud.algoritmo,
-        normalizacion=solicitud.normalizacion.a_normalizar(),
+        normalizacion=limpieza,
         permitir_multiples=solicitud.permitir_multiples,
         tamano_bloque=ajustes.tamano_bloque,
     )

@@ -287,7 +287,7 @@ def preparar_lado(serie: pl.Series, opciones: OpcionesNormalizacion) -> LadoPrep
     )
 
 
-def indices_noposiciones_vacias(textos: list[str]) -> np.ndarray:
+def indices_no_vacios(textos: list[str]) -> np.ndarray:
     return np.fromiter(
         (posicion for posicion, texto in enumerate(textos) if texto),
         dtype=np.int64,
@@ -582,8 +582,8 @@ def ejecutar_cruce(
     lado_b = preparar_lado(serie_b, config.normalizacion)
     segundos_preparacion = time.perf_counter() - marca
 
-    validos_a = indices_noposiciones_vacias(lado_a.textos)
-    validos_b = indices_noposiciones_vacias(lado_b.textos)
+    validos_a = indices_no_vacios(lado_a.textos)
+    validos_b = indices_no_vacios(lado_b.textos)
     consultas = [lado_a.textos[posicion] for posicion in validos_a]
     opciones = [lado_b.textos[posicion] for posicion in validos_b]
 
@@ -687,7 +687,7 @@ class CandidatosB:
 
 def preparar_candidatos_b(serie_b: pl.Series, config: ConfiguracionCruce) -> CandidatosB:
     lado_b = preparar_lado(serie_b, config.normalizacion)
-    validos_b = indices_noposiciones_vacias(lado_b.textos)
+    validos_b = indices_no_vacios(lado_b.textos)
     representante = _primera_aparicion(lado_b.id_norm_por_fila, len(lado_b.textos))
     posicion = np.full(len(lado_b.textos), -1, dtype=np.int64)
     posicion[validos_b] = np.arange(len(validos_b))

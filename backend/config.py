@@ -88,6 +88,9 @@ class Ajustes(BaseSettings):
     # Un dato con pocos valores (un municipio) se compara entero una vez, en una matriz
     # de un byte por celda; por encima, sólo las parejas de textos que hagan falta.
     max_celdas_tabla_dato: int = Field(default=20_000_000, ge=0)
+    # Desde cuántas parejas un grupo de la columna exacta se compara con su propia matriz;
+    # los más pequeños van juntos, pareja a pareja.
+    celdas_minimas_matriz: int = Field(default=2_000, ge=1)
 
     # --- Encontrar duplicados ---------------------------------------------
     # Más alto que el del cruce: aquí un falso duplicado cuesta más, porque

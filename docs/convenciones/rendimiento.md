@@ -54,10 +54,11 @@ no cambió: 20 000 filas, seis rondas alternadas con la versión anterior, 5,8 s
 5,7 (ese día la máquina iba más lenta que en la tabla de arriba, con las dos versiones).
 
 El cruce por varios datos (`--varios`). 20 000 filas por lado: sólo el nombre, 5,5 s; con dos datos de
-importancia media, 1,4 veces eso (cuatro rondas alternadas; el tope es 1,5); con dos de alta, 12,8 s. Con
-columna exacta y 100 000 filas, dos medios frente a sólo el nombre (el tope es 3 veces): un folio por fila, 2,1 y
-1,3 s; 5 000 fechas, 3,6 y 1,4 s; 72 municipios, 6,1 y 3,2 s. La previsión tarda entre 0,2 y 2,4 s y queda
-entre la mitad y el doble del tiempo real sin columna exacta; con ella se queda corta. El cruce de un solo
+importancia media, 1,4 veces eso (cuatro rondas alternadas; el tope es 1,5); con dos de alta, 2,5 veces; con dos
+medios y el umbral en 70, 4 veces, que es el peor caso (se combinan las matrices enteras). Con columna exacta y
+100 000 filas, dos medios frente a sólo el nombre (el tope es 3 veces): un folio por fila, 1,5 y 1,5 s;
+5 000 fechas, 2,4 y 0,9 s (cinco rondas alternadas); 500 claves, 4,1 y 4,1 s; 72 municipios, 5,2 y 2,8 s. La previsión tarda entre 0,2 y 2,4 s; sin columna exacta queda por la mitad del
+tiempo real en una máquina ocupada, y con ella se queda corta. El cruce de un solo
 dato no cambió: cuatro rondas alternadas con la versión anterior.
 
 Decidir las parejas a mano (`--revision`, 100 000 filas por lado, por la API): el panel, 0,7 s la

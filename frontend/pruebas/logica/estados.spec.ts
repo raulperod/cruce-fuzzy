@@ -537,6 +537,20 @@ test.describe("cruzar por varios datos", () => {
     expect(cruzar.puedeAvanzar(otra, 2)).toBe(true);
   });
 
+  test("la sugerida de un dato que se quitó no pide confirmación, ni con otro archivo", () => {
+    const [unir_, a, calle, zona] = TODAS;
+    const dudosa = { ...zona, estado: "sugerida" as const };
+    const estado = hacer(
+      conConfiguracion(unir_, a, calle, zona),
+      { tipo: "otrosDatos", valor: [] },
+      { tipo: "archivo", ranura: "b", valor: lado("otro") },
+      { tipo: "configuracionResuelta", columnas: [...PRINCIPALES, unir_, a, calle, dudosa] },
+    );
+    expect(estado.otrosDatos).toEqual([]);
+    expect(cruzar.puedeAvanzar(estado, 2)).toBe(true);
+    expect(cruzar.pendientesDeConfirmar(estado)).toEqual([]);
+  });
+
   test("con otro archivo, la configuración vuelve a poner sus columnas", () => {
     const estado = hacer(
       conConfiguracion(...TODAS),

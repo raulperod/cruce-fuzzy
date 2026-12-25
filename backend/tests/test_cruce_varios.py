@@ -20,6 +20,8 @@ from servicios.cruce_varios import (
     PESOS,
     Importancia,
     ejecutar_cruce_varios,
+    mejores_candidatos_varios,
+    preparar_varios_b,
     prever_varios,
     puntuar_parejas_varios,
     unir_textos,
@@ -106,7 +108,7 @@ def test_solo_el_principal_no_llega_por_redondeo() -> None:
 def test_el_corte_no_pierde_un_principal_que_se_redondea_hacia_arriba(
     en_bloque_desde: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ajustes, "celdas_minimas_paralelo", en_bloque_desde)
+    monkeypatch.setattr(ajustes, "celdas_minimas_matriz", en_bloque_desde)
     # El principal da 77,8, que cuenta como 78: con el domicilio igual son 85 justos.
     tabla = cruzar([("ADDABCCDB", "Centro")], [("ADDACCCEB", "Centro")])
     assert tabla["puntuacion"].to_list() == [85]
@@ -282,8 +284,10 @@ def test_da_lo_mismo_que_la_referencia(
 ) -> None:
     monkeypatch.setattr(ajustes, "max_parejas_por_tanda", 50)
     monkeypatch.setattr(ajustes, "max_celdas_tabla_dato", 0 if semilla % 2 else 10_000)
+    # Siempre con matrices enteras, según convenga, o nunca.
+    monkeypatch.setattr(cruce_varios, "_PARTE_EN_MATRICES", (-1, 0.05, 2)[semilla % 3])
     # Grupos exactos por los dos caminos: en bloque y enumerando sus parejas.
-    monkeypatch.setattr(ajustes, "celdas_minimas_paralelo", 100 if semilla % 2 else 100_000)
+    monkeypatch.setattr(ajustes, "celdas_minimas_matriz", 100 if semilla % 2 else 100_000)
     _comparar(semilla, umbral, exacta, multiples)
 
 
@@ -297,6 +301,7 @@ def test_cada_algoritmo_da_lo_mismo_que_la_referencia(algoritmo: str) -> None:
 
 @pytest.mark.parametrize("umbral", [0, 85])
 def test_las_tandas_no_pasan_del_tope(umbral: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cruce_varios, "_PARTE_EN_MATRICES", 2)
     monkeypatch.setattr(ajustes, "max_parejas_por_tanda", 1_000)
     tamanos: list[int] = []
     original = cruce_varios._Comparador.completar
@@ -362,10 +367,10 @@ def test_archivo_b_sin_filas() -> None:
 
 
 def test_prever_varios(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(ajustes, "celdas_minimas_paralelo", 1)
+    monkeypatch.setattr(ajustes, "celdas_minimas_matriz", 1)
     a, b, _ = _al_azar(3, filas=200)
     lado_a, lado_b = series(a)[:2], series(b)[:2]
-    alto, _ = prever_varios(lado_a, lado_b, [4, 2], ConfiguracionCruce(umbral=95))
+    alto, _ = prever_varios(lado_a, lado_b, [4, 2], ConfiguracionCruce(umbral=100))
     bajo, comunes = prever_varios(lado_a, lado_b, [4, 2], ConfiguracionCruce(umbral=50))
     assert 0 < alto < bajo
     assert comunes == 0
@@ -374,3 +379,78 @@ def test_prever_varios(monkeypatch: pytest.MonkeyPatch) -> None:
     assert prever_varios(lado_a, lado_b, [4, 2], config, unos, otros) == (0, 0)
     con_dato, comunes = prever_varios(lado_a, lado_b, [4, 2], config, unos, unos)
     assert con_dato > 0 and comunes == 1
+
+
+def test_si_pasan_casi_todas_no_se_comparan_una_a_una(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Con el umbral bajo, el domicilio de cada pareja por separado tardaba decenas de veces
+    # más que la matriz de los dos domicilios.
+    a, b, _ = _al_azar(3, 120)
+    esperada = _comparar_tabla(a, b)
+    monkeypatch.setattr(ajustes, "max_celdas_tabla_dato", 0)
+    monkeypatch.setattr(ajustes, "celdas_minimas_matriz", 1)
+    sueltas = []
+    original = process.cpdist
+
+    def espia(x: Any, y: Any, **opciones: Any) -> Any:
+        sueltas.append(len(x))
+        return original(x, y, **opciones)
+
+    monkeypatch.setattr(process, "cpdist", espia)
+    assert _comparar_tabla(a, b).equals(esperada)
+    assert sum(sueltas) < 1_000
+
+
+def test_las_matrices_tampoco_pasan_del_tope(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ajustes, "max_parejas_por_tanda", 1_000)
+    monkeypatch.setattr(ajustes, "max_celdas_tabla_dato", 3_000)
+    tamanos = []
+    original = cruce_varios._mejor_por_matrices
+
+    def espia(*args: Any) -> Any:
+        for parejas in original(*args):
+            tamanos.append(len(parejas[0]) * len(args[2].codigos))
+            yield parejas
+
+    monkeypatch.setattr(cruce_varios, "_mejor_por_matrices", espia)
+    lado = [(f"ANA RUIZ {i}", f"CALLE {i}") for i in range(100)]
+    assert cruzar(lado, lado, umbral=0)["indice_b"].to_list() == list(range(100))
+    assert sum(tamanos) == 10_000 and max(tamanos) == 1_000
+
+
+@pytest.mark.parametrize("parte", [-1, 2])
+def test_una_que_no_llega_por_redondeo_no_tapa_a_la_que_si(
+    parte: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cruce_varios, "_PARTE_EN_MATRICES", parte)
+    monkeypatch.setattr(ajustes, "celdas_minimas_matriz", 1)
+    # La primera da 79,5, que redondeado empata con los 80 justos de la segunda.
+    b = [("A" * 33 + "B" * 10, None), ("A" * 32 + "B" * 8, None)]
+    assert cruzar([("A" * 40, "Centro")], b, umbral=80)["indice_b"].to_list() == [1]
+
+
+def _comparar_tabla(a: Sequence[Fila], b: Sequence[Fila]) -> pl.DataFrame:
+    return cruzar(a, b, ("media",) * (len(a[0]) - 1), umbral=30)
+
+
+def test_sin_principal_se_dice_lo_que_si_esta() -> None:
+    parecidos = puntuar_parejas_varios(
+        series([(None, "Calle Roble 10")]),
+        series([("Ana Ruiz", "Calle Roble 10")]),
+        [4, 2],
+        ConfiguracionCruce(),
+    )
+    assert parecidos.de(0) == [None, 100]
+    assert parecidos.total.tolist() == [0]
+    assert parecidos.comparados.tolist() == [1]
+
+
+def test_una_sin_principal_no_es_candidata() -> None:
+    b = preparar_varios_b(series([(None, "Centro")]), ConfiguracionCruce())
+    a = series([("Ana Ruiz", "Centro")])
+    assert mejores_candidatos_varios(a, b, [4, 2], ConfiguracionCruce()) == [None]
+
+
+def test_los_datos_exactos_en_comun_cuentan_aunque_falte_el_principal() -> None:
+    a, b = series([("Ana", "Centro"), (None, "Sur")]), series([("Ana", "Centro")])
+    exacta_a, exacta_b = pl.Series(["1", "2"]), pl.Series(["2"])
+    assert prever_varios(a, b, [4, 2], ConfiguracionCruce(), exacta_a, exacta_b) == (0, 1)

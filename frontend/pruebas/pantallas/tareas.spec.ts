@@ -86,7 +86,7 @@ test("cruzar por varias columnas, cada una con su importancia", async ({ page })
   await boton(page, "Unir otra columna al dato principal del Archivo A").click();
   // Sin elegirla no se sigue: se cruzaría con menos de lo que se ve.
   await expect(boton(page, "Continuar")).toBeDisabled();
-  await page.getByLabel("Unida al dato principal del Archivo A").selectOption("NOMBRES");
+  await page.getByLabel("Unida 1 al dato principal del Archivo A").selectOption("NOMBRES");
 
   await boton(page, "Comparar otro dato").click();
   const deA = page.getByLabel("Dato 2, del Archivo A", { exact: true });
@@ -98,7 +98,7 @@ test("cruzar por varias columnas, cada una con su importancia", async ({ page })
   await expect(page.getByText("Dos fechas distintas se escriben casi igual")).toHaveCount(0);
   await deB.selectOption("CALLE");
   await boton(page, "Unir otra columna al dato 2 del Archivo B").click();
-  await page.getByLabel("Unida al dato 2 del Archivo B").selectOption("COLONIA");
+  await page.getByLabel("Unida 1 al dato 2 del Archivo B").selectOption("COLONIA");
   await expect(page.getByText("PATERNO 67 % · DOMICILIO 33 %")).toBeVisible();
   await elegir(page, "Importancia del dato 2", "Alta");
   await expect(page.getByText("PATERNO 57 % · DOMICILIO 43 %")).toBeVisible();
@@ -150,7 +150,7 @@ test("cruzar por varias columnas, cada una con su importancia", async ({ page })
   await cargar(page, PERSONAS_A);
   await cargar(page, PERSONAS_B);
   await seguir(page, "Continuar", "Columnas a comparar");
-  await expect(page.getByLabel("Unida al dato principal del Archivo A")).toHaveValue("NOMBRES");
+  await expect(page.getByLabel("Unida 1 al dato principal del Archivo A")).toHaveValue("NOMBRES");
   await expect(page.getByText("PATERNO 67 % · DOMICILIO 33 %")).toBeVisible();
   await expect(deB).toHaveValue("CALLE");
   await seguir(page, "Continuar", "Similitud");

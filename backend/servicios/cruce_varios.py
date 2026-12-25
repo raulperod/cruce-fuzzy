@@ -48,7 +48,13 @@ PESOS: dict[Importancia, int] = {"alta": 3, "media": 2, "baja": 1}
 
 # Lo que cuesta completar una pareja, en comparaciones de la matriz. Sólo para prever.
 _COMPARACIONES_POR_PAREJA = 130
+# Y por dato, cuando pasan tantas que se combinan las matrices enteras.
+_COMPARACIONES_EN_MATRICES = 2
 _MUESTRA = 200
+# Comparar una pareja suelta cuesta lo que varias celdas de una matriz.
+_CELDAS_POR_PAREJA = 30
+# La parte de un bloque que tiene que pasar el corte para combinar sus matrices enteras.
+_PARTE_EN_MATRICES = 0.05
 
 Parejas = tuple[np.ndarray, np.ndarray, np.ndarray]  # unidad de A, de B, parecido principal
 
@@ -136,6 +142,14 @@ def _armar_unidades(
     )
 
 
+def _distintos(codigos: np.ndarray, total: int) -> tuple[np.ndarray, np.ndarray]:
+    """Los que salen, sin repetir, y en qué posición queda cada uno. Sin ordenar las
+    parejas, que son millones."""
+    salen = np.zeros(total, dtype=bool)
+    salen[codigos] = True
+    return np.flatnonzero(salen), np.cumsum(salen) - 1
+
+
 class _Comparador:
     """Los textos limpios de los dos lados y cómo se puntúa una pareja."""
 
@@ -177,6 +191,19 @@ class _Comparador:
                     dtype=np.uint8,
                 )
             return self._tablas[dato][a, b]
+        # Con un umbral bajo pasan casi todas las de un bloque, y la matriz de los textos
+        # que salen en él cuesta decenas de veces menos.
+        suyos_a, posicion_a = _distintos(a, len(textos_a))
+        suyos_b, posicion_b = _distintos(b, len(textos_b))
+        if len(suyos_a) * len(suyos_b) <= len(a) * _CELDAS_POR_PAREJA:
+            matriz = process.cdist(
+                [textos_a[i] for i in suyos_a.tolist()],
+                [textos_b[i] for i in suyos_b.tolist()],
+                scorer=self.escala,
+                workers=hilos_segun_celdas(len(suyos_a), len(suyos_b), self.hilos),
+                dtype=np.uint8,
+            )
+            return matriz[posicion_a[a], posicion_b[b]]
         distintas, inversa = np.unique(a * len(textos_b) + b, return_inverse=True)
         return self._una_a_una(dato, distintas // len(textos_b), distintas % len(textos_b))[
             inversa.reshape(-1)
@@ -192,6 +219,19 @@ class _Comparador:
             scorer=self.escala,
             score_cutoff=corte,
             workers=hilos_segun_celdas(len(a), 1, self.hilos),
+            dtype=np.uint8,
+        )
+
+    def matriz(self, dato: int, a: np.ndarray, b: np.ndarray, textos_b: list[str]) -> np.ndarray:
+        """El de todos los textos ``a`` con todos los ``b`` de un dato (``textos_b``, ya
+        escritos: son los mismos en cada tramo)."""
+        if dato in self._tablas:
+            return self._tablas[dato][np.ix_(a, b)]
+        return process.cdist(
+            [self.textos_a[dato][i] for i in a.tolist()],
+            textos_b,
+            scorer=self.escala,
+            workers=hilos_segun_celdas(len(a), len(b), self.hilos),
             dtype=np.uint8,
         )
 
@@ -242,14 +282,16 @@ class _Comparador:
         return vivas[quedan], total[quedan], cuantos[quedan]
 
     def puntuar(self, codigos_a: np.ndarray, codigos_b: np.ndarray) -> Parecidos:
-        """El total y el parecido de cada dato de unas parejas, lleguen o no al umbral."""
+        """El total y el parecido de cada dato de unas parejas, lleguen o no al umbral.
+        Sin el principal el total es 0, pero lo demás se compara: es lo que se mira al
+        rescatar a mano una fila sin nombre."""
         umbral, cuantas = self.config.umbral, len(codigos_a)
         con_principal = self.presentes(0, codigos_a[:, 0], codigos_b[:, 0])
         por_dato, presentes = [], []
         suma, peso, comparados = (np.zeros(cuantas, dtype=np.int64) for _ in range(3))
         for dato, suyo in enumerate(self.pesos):
             a, b = codigos_a[:, dato], codigos_b[:, dato]
-            hay = con_principal & self.presentes(dato, a, b)
+            hay = self.presentes(dato, a, b)
             puntos = np.zeros(cuantas, dtype=np.uint8)
             puntos[hay] = self.parecido(dato, a[hay], b[hay])
             por_dato.append(puntos)
@@ -257,8 +299,8 @@ class _Comparador:
             suma += puntos.astype(np.int64) * suyo
             peso += hay * suyo
             comparados += hay
-        total = suma // np.maximum(peso, 1)
-        justas = np.flatnonzero((comparados == 1) & (total == umbral))
+        total = np.where(con_principal, suma // np.maximum(peso, 1), 0)
+        justas = np.flatnonzero(con_principal & (comparados == 1) & (total == umbral))
         no_llegan = justas[~self.alcanzan_solas(codigos_a[justas, 0], codigos_b[justas, 0])]
         total[no_llegan] = por_dato[0][no_llegan] = max(umbral - 1, 0)
         return Parecidos(
@@ -374,6 +416,67 @@ def _filas_por_tanda(cuentas: np.ndarray) -> Iterator[tuple[int, int]]:
         desde = hasta
 
 
+def _mejor_por_matrices(
+    comparador: _Comparador,
+    lado_a: _Unidades,
+    lado_b: _Unidades,
+    unidades_a: np.ndarray,
+    b: slice,
+    principales: tuple[np.ndarray, np.ndarray, np.ndarray],
+) -> Iterator[Parejas]:
+    """La mejor pareja de cada unidad de A con un tramo de B, comparándolo todo.
+
+    Con un umbral bajo pasan casi todas las parejas, y completarlas una a una tarda decenas
+    de veces más que combinar las matrices de cada dato. ``principales`` es la matriz del
+    principal, ya hecha, con la fila de cada unidad de A y la columna de cada una de B.
+    """
+    umbral, pesos = comparador.config.umbral, comparador.pesos
+    codigos_b = lado_b.codigos[b]
+    distintos_b = [np.unique(suyos, return_inverse=True) for suyos in codigos_b.T[1:]]
+    textos_b = [
+        [comparador.textos_b[dato][i] for i in cuales.tolist()]
+        for dato, (cuales, _) in enumerate(distintos_b, start=1)
+    ]
+    columnas = [principales[2], *(columna.reshape(-1) for _, columna in distintos_b)]
+    con_b = [comparador.con_texto_b[dato][suyos] for dato, suyos in enumerate(codigos_b.T)]
+    juntas = max(ajustes.max_celdas_tabla_dato // len(codigos_b), 1)
+    por_tanda = max(ajustes.max_parejas_por_tanda // len(codigos_b), 1)
+
+    for desde in range(0, len(unidades_a), juntas):
+        tramo = unidades_a[desde : desde + juntas]
+        codigos_a = lado_a.codigos[tramo]
+        matrices = [(principales[0], principales[1][desde : desde + juntas])]
+        for dato, (cuales, _) in enumerate(distintos_b, start=1):
+            distintos_a, fila = np.unique(codigos_a[:, dato], return_inverse=True)
+            matriz = comparador.matriz(dato, distintos_a, cuales, textos_b[dato - 1])
+            matrices.append((matriz, fila.reshape(-1)))
+        for inicio in range(0, len(tramo), por_tanda):
+            suyas = slice(inicio, inicio + por_tanda)
+            forma = (len(tramo[suyas]), len(codigos_b))
+            suma, peso = np.zeros(forma, dtype=np.int16), np.zeros(forma, dtype=np.int16)
+            cuantos = np.zeros(forma, dtype=np.int16)
+            for dato, (matriz, fila) in enumerate(matrices):
+                puntos = matriz[fila[suyas]][:, columnas[dato]]
+                if dato == 0:
+                    principal = puntos
+                con_a = comparador.con_texto_a[dato][codigos_a[suyas, dato]]
+                hay = con_a[:, None] & con_b[dato]
+                suma += np.where(hay, puntos, 0) * np.int16(pesos[dato])
+                peso += hay * np.int16(pesos[dato])
+                cuantos += hay
+            # Con decimales es mucho más rápido, y exacto: son números de hasta 1 300.
+            total = (suma.astype(np.float32) / peso).astype(np.int16)
+            orden = total * np.int16(8) + cuantos
+            orden[total < umbral] = -1
+            x, y = np.nonzero((cuantos == 1) & (total == umbral))
+            no_llegan = ~comparador.alcanzan_solas(codigos_a[suyas][x, 0], codigos_b[y, 0])
+            orden[x[no_llegan], y[no_llegan]] = -1
+            # ``argmax`` da la primera, que es la que gana los empates.
+            mejor = orden.argmax(axis=1)
+            filas = np.flatnonzero(orden[np.arange(len(mejor)), mejor] >= 0)
+            yield tramo[suyas][filas], b.start + mejor[filas], principal[filas, mejor[filas]]
+
+
 def _de_un_grupo(
     comparador: _Comparador, lado_a: _Unidades, lado_b: _Unidades, tramo: tuple[int, int, int, int]
 ) -> Iterator[tuple[Parejas, int]]:
@@ -395,6 +498,28 @@ def _de_un_grupo(
             dtype=np.uint8,
         )
         pasan = matriz >= comparador.corte
+        nada = np.empty(0, dtype=np.int64)
+        veces_a = grupo_a.cuantas[inicio:fin]
+        cuantas = float((pasan @ grupo_b.cuantas.astype(np.float32)) @ veces_a)
+        if cuantas > _PARTE_EN_MATRICES * int(veces_a.sum()) * tramo[3]:
+            ultima = inicio + len(veces_a) - 1
+            suyas = slice(int(grupo_a.inicio[inicio]), int(grupo_a.inicio[ultima] + veces_a[-1]))
+            # Las unidades de B van seguidas desde ``tramo[2]``; las del grupo, por principal.
+            columna_b = np.empty(tramo[3], dtype=np.int64)
+            columna_b[grupo_b.unidades - tramo[2]] = np.repeat(
+                np.arange(len(grupo_b.cuantas)), grupo_b.cuantas
+            )
+            for parejas_mejores in _mejor_por_matrices(
+                comparador,
+                lado_a,
+                lado_b,
+                grupo_a.unidades[suyas],
+                slice(tramo[2], tramo[2] + tramo[3]),
+                (matriz, np.repeat(np.arange(len(veces_a)), veces_a), columna_b),
+            ):
+                yield parejas_mejores, 0
+            yield (nada, nada, nada), int(veces_a.sum())
+            continue
         for desde, hasta in _filas_por_tanda(np.count_nonzero(pasan, axis=1)):
             fila, columna = np.nonzero(pasan[desde:hasta])
             fila += desde
@@ -408,8 +533,7 @@ def _de_un_grupo(
             )
             for cual, x, y in _expandir(parejas):
                 yield (grupo_a.unidades[x], grupo_b.unidades[y], puntos[cual]), 0
-        nada = np.empty(0, dtype=np.int64)
-        yield (nada, nada, nada), int(grupo_a.cuantas[inicio:fin].sum())
+        yield (nada, nada, nada), int(veces_a.sum())
 
 
 def _de_grupos_pequenos(
@@ -442,7 +566,7 @@ def _mejores(
     # Total, datos comparados y la primera de B, en un solo entero: el mayor gana.
     clave = np.full(lado_a.total + 1, -1, dtype=np.int64)
     tramos = _tramos_comunes(lado_a.datos, lado_b.datos)
-    grandes = tramos.celdas >= ajustes.celdas_minimas_paralelo
+    grandes = tramos.celdas >= ajustes.celdas_minimas_matriz
     comparaciones = int(tramos.celdas.sum())
     total, hechas = int(tramos.cuantas_a.sum()), 0
 
@@ -492,6 +616,8 @@ class _Preparado:
     unidades_b: _Unidades
     sin_exacta_a: int = 0
     sin_exacta_b: int = 0
+    # Los datos exactos que están en los dos archivos, tengan o no principal sus filas.
+    exactos_comunes: int = 0
 
 
 def _preparar_todo(
@@ -505,10 +631,12 @@ def _preparar_todo(
     filas_a, filas_b = len(datos_a[0]), len(datos_b[0])
     codigo_a, codigo_b = np.zeros(filas_a, dtype=np.int64), np.zeros(filas_b, dtype=np.int64)
     con_a, con_b = np.ones(filas_a, dtype=bool), np.ones(filas_b, dtype=bool)
+    comunes = 0
     if exacta_a is not None and exacta_b is not None:
         claves_a, claves_b = clave_exacta(exacta_a), clave_exacta(exacta_b)
         con_a, con_b = (claves_a != "").to_numpy(), (claves_b != "").to_numpy()
         codigo_a, codigo_b = codigos_comunes(claves_a, claves_b)
+        comunes = len(np.intersect1d(codigo_a[con_a], codigo_b[con_b]))
     return _Preparado(
         lados_a=lados_a,
         lados_b=lados_b,
@@ -516,6 +644,7 @@ def _preparar_todo(
         unidades_b=_armar_unidades(lados_b, codigo_b, con_b),
         sin_exacta_a=int(np.count_nonzero(~con_a)),
         sin_exacta_b=int(np.count_nonzero(~con_b)),
+        exactos_comunes=comunes,
     )
 
 
@@ -677,9 +806,13 @@ def mejores_candidatos_varios(
     """Como ``mejores_candidatos``: para cada fila de A, la de B más parecida y su total."""
     salida: list[tuple[int, int] | None] = []
     for parecidos in parecidos_con_todo_b(datos_a, preparado, pesos, config):
-        orden = parecidos.total.astype(np.int32) * 8 + parecidos.comparados
+        orden = np.where(
+            parecidos.presentes[0],
+            parecidos.total.astype(np.int32) * 8 + parecidos.comparados,
+            -1,
+        )
         mejor = int(orden.argmax()) if len(orden) else -1
-        if mejor < 0 or parecidos.comparados[mejor] == 0:
+        if mejor < 0 or orden[mejor] < 0:
             salida.append(None)
         else:
             salida.append((mejor, int(parecidos.total[mejor])))
@@ -707,9 +840,8 @@ def prever_varios(
     listo = _preparar_todo(datos_a, datos_b, config, exacta_a, exacta_b)
     lado_a, lado_b = listo.unidades_a, listo.unidades_b
     tramos = _tramos_comunes(lado_a.datos, lado_b.datos)
-    comunes = len(tramos.celdas) if exacta_a is not None else 0
     if len(tramos.celdas) == 0:
-        return 0, comunes
+        return 0, listo.exactos_comunes
 
     comparador = _Comparador(listo.lados_a, listo.lados_b, pesos, config)
     # Las unidades de A y de B que comparten principal cuentan todas.
@@ -725,7 +857,10 @@ def prever_varios(
     )
     pasan = float(((matriz >= comparador.corte) @ veces_b).sum()) / (len(cuales) * lado_b.total)
 
-    grandes = tramos.celdas >= ajustes.celdas_minimas_paralelo
+    grandes = tramos.celdas >= ajustes.celdas_minimas_matriz
     en_bloque, sueltas = int(tramos.celdas[grandes].sum()), int(tramos.celdas[~grandes].sum())
-    completar = en_bloque * pasan + sueltas
-    return round(en_bloque + completar * _COMPARACIONES_POR_PAREJA), comunes
+    completar = en_bloque * min(
+        pasan * _COMPARACIONES_POR_PAREJA, _COMPARACIONES_EN_MATRICES * len(pesos)
+    )
+    completar += sueltas * _COMPARACIONES_POR_PAREJA
+    return round(en_bloque + completar), listo.exactos_comunes

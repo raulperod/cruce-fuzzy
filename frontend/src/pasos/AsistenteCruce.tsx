@@ -15,6 +15,8 @@ import {
   useDireccionPaso,
 } from "../componentes/Pantalla";
 import {
+  configuracionVigente,
+  pendientesDeConfirmar,
   type Accion,
   type EstadoAsistente,
   PASOS,
@@ -37,7 +39,6 @@ import {
   leerArchivoConfiguracion,
   mensajeConfiguracion,
   mensajeResolverConfiguracion,
-  porConfirmar,
 } from "../servicios/configuracion";
 import { faltanColumnas } from "../servicios/datosCruce";
 import { plural } from "../servicios/formato";
@@ -187,7 +188,7 @@ export default function AsistenteCruce({
 
       {estado.configuracion && (
         <FranjaConfiguracion
-          enUso={estado.configuracion}
+          enUso={configuracionVigente(estado) ?? estado.configuracion}
           campos={CAMPOS_CRUCE}
           onQuitar={() => despachar({ tipo: "quitarConfiguracion" })}
         />
@@ -268,8 +269,8 @@ export default function AsistenteCruce({
           <PistaAccion>
             {estado.paso === 1
               ? "Cargue los dos archivos para continuar"
-              : porConfirmar(estado.configuracion, CAMPOS_CRUCE).length > 0
-                ? `Confirme ${plural(porConfirmar(estado.configuracion, CAMPOS_CRUCE).length, "columna sugerida", "columnas sugeridas")}`
+              : pendientesDeConfirmar(estado).length > 0
+                ? `Confirme ${plural(pendientesDeConfirmar(estado).length, "columna sugerida", "columnas sugeridas")}`
                 : estado.columnas.a &&
                     estado.columnas.b &&
                     exactasSinDecidir(estado.configuracion, CAMPOS_CRUCE).length > 0

@@ -184,7 +184,7 @@ export function ColumnasUnidas({
               despachar={despachar}
               ranura={ranura}
               elegida={elegida}
-              nombre={`Unida ${a}`}
+              nombre={`Unida ${indice + 1} ${a}`}
               visible="Unida a la anterior"
               enfocar={nueva === indice}
               onCambio={(otra) => onCambio(unidas.map((suya, i) => (i === indice ? otra : suya)))}
@@ -207,7 +207,8 @@ export function ColumnasUnidas({
       <button
         ref={anadir}
         type="button"
-        aria-label={`Unir otra columna ${a}`}
+        // En el tope se lee el motivo, que es lo que dice el botón.
+        aria-label={unidas.length >= MAX_UNIDAS ? undefined : `Unir otra columna ${a}`}
         aria-disabled={unidas.length >= MAX_UNIDAS}
         title="Para lo que viene en partes: apellido paterno, materno y nombres"
         onClick={() => {

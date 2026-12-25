@@ -527,10 +527,12 @@ al umbral. No se pierde ninguna. Medido con `tests\benchmark.py --varios`, en di
 | Caso | Sólo el nombre | Y dos datos de importancia media | Y dos de importancia alta |
 |---|---|---|---|
 | 20 000 filas por lado | 5,5 s | 8 s | 12,8 s |
-| 100 000 filas, columna exacta con 5 000 fechas | 1,4 s | 3,6 s | |
+| 20 000 filas por lado, umbral 70 | | 26 s | |
+| 100 000 filas, columna exacta con 5 000 fechas | 0,9 s | 2,4 s | |
 | 100 000 filas, columna exacta con 72 municipios | 3 s | 6 s | |
 
-Cuanto más pesan los otros datos, más parejas hay que completar. No se ha medido en la Raspberry.
+Cuanto más pesan los otros datos y más bajo es el umbral, más parejas hay que completar: en lo medido,
+hasta unas cuatro veces lo que tarda sólo el nombre. No se ha medido en la Raspberry.
 
 ### Decidir a mano
 
@@ -3332,7 +3334,7 @@ error: es la forma de enterarse al actualizar y no meses después.
 `npm run probar` construye la interfaz y la usa como una persona, con Playwright y el Edge
 que ya trae Windows (`frontend/pruebas/`). Necesita `backend\.venv`. Levanta dos servidores de
 verdad en los puertos 8123 y 8124, uno de ellos con usuarios, con carpetas que se tiran en
-`node_modules\.pruebas`: nunca toca `backend\datos`. Son 120 pruebas:
+`node_modules\.pruebas`: nunca toca `backend\datos`. Son 121 pruebas:
 
 | Carpeta | Qué comprueba |
 |---|---|
@@ -3359,7 +3361,7 @@ GitHub, así que allí esa prueba se omite. Los resultados son públicos.
 
 ### Qué está cubierto por las pruebas
 
-**2812 pruebas** a diciembre de 2026. La cifra cambia con cada prueba nueva; lo que
+**2820 pruebas** a diciembre de 2026. La cifra cambia con cada prueba nueva; lo que
 importa es el reparto, que dice qué comportamientos están fijados:
 
 | Archivo | | Qué cubre |
@@ -3368,8 +3370,8 @@ importa es el reparto, que dice qué comportamientos están fijados:
 | `test_consolidacion.py` | 57 | El motor de consolidación: clave, tipos de cambio, incidencias con su detalle de filas, conflictos, aplicación; y que el informe calculado con polars (sin recorrer cada fila) sea idéntico al de fila a fila, con datos al azar, con y sin borrado y con y sin claves repetidas en el base |
 | `test_lectura_archivos.py` | 113 | Codificaciones, delimitadores, Excel de varias hojas, cabeceras duplicadas, archivos corruptos; y `sanear_cabeceras`, que da lo mismo que el algoritmo de antes (casos fijos y al azar) y es lineal con 50 000 nombres iguales; y el tope de columnas (`max_columnas_archivo`): por encima y en el tope, mirado en la cabecera antes de que polars lea nada, una primera fila de más de 256 KB o con un campo enorme que se rechaza, la que termina justo al final de la muestra o un CSV pequeño sin salto que sí se leen, y el mismo tope y mensaje en Excel; y que un `.xlsx` con una cabecera normal se lea una sola vez, con el mismo resultado que leyendo la cabecera aparte en once cabeceras raras (repetidas, vacías, números, verdadero o falso, fechas, horas, errores, «1e3», «nan»); y el tope del área de una hoja (`max_area_hoja_excel`): una celda muy lejos de los datos (escrita como Excel, con prefijo de espacio de nombres y con «r» detrás de otro atributo) se rechaza con `HOJA_DEMASIADO_GRANDE` antes de que el lector la toque, en un proceso aparte por si el lector abortara, y el tope sale del ajuste |
 | `test_cruce_fuzzy.py` | 72 | Umbrales, empates, uno a uno, valores vacíos, los cinco algoritmos, el mejor candidato por debajo del umbral; los hilos de cada bloque, que se consultan al empezar cada uno sin cambiar el resultado, `hilos_para_un_bloque` (los núcleos repartidos entre los pesados en marcha, nunca menos de uno) y que sólo cuenta los de la cola pesada; y la columna exacta: el homónimo de la misma fecha aunque otro se parezca más, sin dato, empates y uno a uno dentro del grupo, lo mismo que una comparación fila a fila con datos al azar, cancelar entre bloques y no avisar por cada grupo |
-| `test_cruce_varios.py` | 170 | El cruce por varios datos: unir columnas, los pesos, lo que falta, los empates, el uno a uno y la columna exacta, contra una versión de referencia que compara todo con todo, con datos al azar; que el corte no pierda ninguna pareja, que las tandas no pasen de su tope y la previsión |
-| `test_api_varias_columnas.py` | 26 | Lo mismo por la API: lo que se rechaza antes de lanzar (columnas repetidas, demasiadas, sin ningún valor), la vista previa con el parecido de cada dato, el filtro de las que no se pudieron comparar enteras y las columnas de la descarga |
+| `test_cruce_varios.py` | 177 | El cruce por varios datos: unir columnas, los pesos, lo que falta, los empates, el uno a uno y la columna exacta, contra una versión de referencia que compara todo con todo, con datos al azar; que el corte no pierda ninguna pareja, que las tandas no pasen de su tope y la previsión |
+| `test_api_varias_columnas.py` | 27 | Lo mismo por la API: lo que se rechaza antes de lanzar (columnas repetidas, demasiadas, sin ningún valor), la vista previa con el parecido de cada dato, el filtro de las que no se pudieron comparar enteras y las columnas de la descarga |
 | `test_sesiones.py` | 54 | Identificadores, saneado de nombres, caducidad, tope de sesiones, que no se lance una tarea en una sesión ya retirada, que el error genérico de una tarea no nombre otra, que la estimación del tiempo restante cuente desde el inicio de la fase en curso, que avisar varias veces de la misma fase no reinicie ese inicio, el aviso de fin de una tarea (después de publicar su estado, con bien, fallo o cancelado y el código del error; una falla del aviso no cambia la tarea) y el de las sesiones retiradas (borradas o caducadas, fuera del cerrojo; una falla no impide retirarlas), y que la tarea de una sesión retirada acabe cancelada aunque caiga con otro error; y el tope de sesiones por persona: una sola no las ocupa todas, sin dueño no hay tope propio, sus caducadas se barren antes de rechazar, el de todos sigue mandando y el tope sale del ajuste; y que la carpeta de una sesión retirada se borre sin el cerrojo del gestor (al eliminarla, al barrerla, al salir y al pedirla caducada) |
 | `test_tareas.py` | 21 | El planificador de dos colas, con trabajos que esperan a una señal: turnos justos (Ana con 5 pesados y Luis con 1: el de Luis entra en cuanto queda libre un hilo, antes que los demás de Ana), una persona sola usa los dos hilos, el orden de lanzamiento de una persona, un ligero que no espera a los pesados, un pesado que nunca entra en el hilo ligero y un ligero que usa un hilo pesado libre; una falla o una `BaseException` que no dejan al dueño sin turno (la tarea queda en error y el hilo sigue), lanzar mientras se cierra (503), cerrar con trabajos en las dos colas y dentro del plazo de la unidad, 200 trabajos que se ejecutan una sola vez cada uno, cada sesión un dueño con el control apagado, «trabajo ligero lento» en el registro con su cifra y sin datos; y las exclusivas: nunca dos a la vez, una exclusiva y un pesado normal sí, una que falla libera el turno, entre ellas la más antigua, y la siguiente la recoge un hilo dormido, también dentro de la misma generación |
 | `test_peso.py` | 21 | Los tres umbrales de la spec (por debajo ligero, en el umbral pesado, sin cifra pesado) leídos en cada llamada, la descarga `.csv` siempre ligera y la `.xlsx` por celdas, las celdas de un archivo (sin columnas descritas, sin cifra), la marca de exclusiva (más de 1 000 000 de celdas, y sin cifra) y el tope de celdas de las copias con su mensaje y su código; y la estimación del libro entero (`estimar_libro`): cuenta todas las hojas, no se queda corta (con números y con celdas vacías con formato), dos hojas sobre la misma parte cuentan dos veces, `zipfile` no entrega más que el tamaño declarado, sin zip o dañado da `None`, la estructura demasiado grande se rechaza, la cifra de la copia es la mayor de las dos y el tope con el libro entero y sus mensajes |

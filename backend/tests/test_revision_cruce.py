@@ -250,7 +250,7 @@ def test_varios_usar_una_sin_dato() -> None:
 def test_varios_usar_una_sin_principal() -> None:
     fila = revisar_varios(Decision(1, "usar", 4))[1]
     assert (fila["estado"], fila["puntuacion"]) == ("CRUZADO", 0)
-    assert (fila["parecido_0"], fila["parecido_1"], fila["comparados"]) == (None, None, 0)
+    assert (fila["parecido_0"], fila["parecido_1"], fila["comparados"]) == (None, 100, 1)
 
 
 def test_varios_quitar_deja_los_parecidos_nulos() -> None:

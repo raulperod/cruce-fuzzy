@@ -200,6 +200,21 @@ def test_un_dato_sin_ningun_valor(cliente: TestClient, tmp_path: Path) -> None:
     assert "«NADA»" in mensaje and "Archivo A" in mensaje
 
 
+def test_un_dato_que_se_queda_vacio_al_limpiarlo(cliente: TestClient, tmp_path: Path) -> None:
+    sesion = crear_sesion(cliente)
+    for ranura, nota in (("a", "(*)"), ("b", "Centro")):
+        ruta = escribir_csv(tmp_path / f"{ranura}.csv", [["NOMBRE", "NOTA"], ["ANA RUIZ", nota]])
+        subir(cliente, sesion, ranura, ruta)
+    cuerpo = {
+        "columna_a": "NOMBRE",
+        "columna_b": "NOMBRE",
+        "otros_datos": [{"columnas_a": ["NOTA"], "columnas_b": ["NOTA"]}],
+    }
+    respuesta = cliente.post(f"/api/sesion/{sesion}/cruce", json=cuerpo)
+    assert respuesta.status_code == 400
+    assert "«NOTA»" in respuesta.json()["error"]["mensaje"]
+
+
 @pytest.mark.parametrize(
     "cuerpo",
     [

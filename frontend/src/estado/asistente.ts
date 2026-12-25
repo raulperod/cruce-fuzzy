@@ -429,6 +429,24 @@ export function faltaUnaExacta(estado: EstadoAsistente): boolean {
   return Boolean(estado.columnasExactas.a) !== Boolean(estado.columnasExactas.b);
 }
 
+/** La configuración en uso, sin las columnas de los datos que se quitaron: ya no hay
+ *  dónde confirmarlas, y con otro archivo volverían a pedirlo. */
+export function configuracionVigente(estado: EstadoAsistente): ConfiguracionEnUso | null {
+  if (!estado.configuracion) return null;
+  const puestas = new Set(todasLasElegidas(estado).map((elegida) => elegida.clave));
+  return {
+    ...estado.configuracion,
+    columnas: estado.configuracion.columnas.filter(
+      ({ campo, indice }) =>
+        !(campo.startsWith("unir_") || campo.startsWith("otros_datos.")) ||
+        puestas.has(claveCampo(campo, indice)),
+    ),
+  };
+}
+
+export const pendientesDeConfirmar = (estado: EstadoAsistente) =>
+  porConfirmar(configuracionVigente(estado), CAMPOS_CRUCE);
+
 const todasLasElegidas = (estado: EstadoAsistente): ColumnaElegida[] => [
   ...estado.unir.a,
   ...estado.unir.b,
@@ -472,7 +490,7 @@ export function puedeAvanzar(estado: EstadoAsistente, paso: Paso): boolean {
         Boolean(estado.columnas.a && estado.columnas.b) &&
         !faltaUnaExacta(estado) &&
         !faltanColumnas(estado) &&
-        porConfirmar(estado.configuracion, CAMPOS_CRUCE).length === 0 &&
+        pendientesDeConfirmar(estado).length === 0 &&
         exactasSinDecidir(estado.configuracion, CAMPOS_CRUCE).length === 0
       );
     case 3:
