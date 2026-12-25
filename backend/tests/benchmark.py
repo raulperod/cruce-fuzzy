@@ -35,7 +35,13 @@ from config import ajustes
 from servicios import generacion_salida
 from servicios.comparacion import ConfiguracionComparacion, comparar_versiones
 from servicios.consolidacion import TIPO_MODIFICACION, Cambio, OpcionesClave, aplicar
-from servicios.cruce_fuzzy import ConfiguracionCruce, ejecutar_cruce, prever_comparaciones
+from servicios.cruce_fuzzy import (
+    COMPARACIONES_POR_SEGUNDO,
+    ConfiguracionCruce,
+    ejecutar_cruce,
+    prever_comparaciones,
+)
+from servicios.cruce_varios import PESO_PRINCIPAL, PESOS, ejecutar_cruce_varios, prever_varios
 from servicios.duplicados import ConfiguracionDuplicados, buscar_duplicados
 from servicios.escritura_base import (
     escribir_base_actualizada,
@@ -228,6 +234,108 @@ def ejecutar_exacta(tamanos: list[int]) -> None:
                 f"{caso:>26} | {medida.comparaciones:>15,} | {prevision:>9.2f} | "
                 f"{medida.segundos_total:>7.2f} | {medida.cruzadas:>8,}".replace(",", " ")
             )
+
+
+def _con_domicilio(filas: int) -> tuple[list[pl.Series], list[pl.Series], list[int]]:
+    """Nombre, domicilio y municipio de cada lado, y a quién corresponde cada fila de B (de
+    ``filas`` en adelante, a nadie). El 80 % de las filas de B son una de A,
+    con todo alterado; a una de cada diez le falta el domicilio, y a otra el municipio."""
+    azar = random.Random(23)
+    calles = [" ".join(_nombre(azar).split()[:2]) for _ in range(3_000)]
+    municipios = [f"{_nombre(azar).split()[0]} {numero}" for numero in range(72)]
+
+    def domicilio() -> str:
+        return f"Calle {azar.choice(calles)} {azar.randrange(1, 2_000)} Col. {azar.choice(calles)}"
+
+    def con_huecos(valor: str) -> str:
+        return "" if azar.random() < 0.1 else valor
+
+    lado_a = [(nombre, domicilio(), azar.choice(municipios)) for nombre in generar_datos(filas)[0]]
+    con_quien = []
+    for numero, (nombre, calle, municipio) in enumerate(lado_a):
+        if azar.random() < 0.8:
+            suya = (_alterar(nombre, azar), _alterar(calle, azar), municipio)
+            con_quien.append((numero, suya))
+        else:
+            con_quien.append(
+                (filas + numero, (_nombre(azar), domicilio(), azar.choice(municipios)))
+            )
+    azar.shuffle(con_quien)
+    lado_b = [fila for _, fila in con_quien]
+
+    def series(lado: list[tuple[str, str, str]]) -> list[pl.Series]:
+        nombres, domicilios, zonas = zip(*lado, strict=True)
+        return [
+            pl.Series(nombres),
+            pl.Series([con_huecos(valor) for valor in domicilios]),
+            pl.Series([con_huecos(valor) for valor in zonas]),
+        ]
+
+    return series(lado_a), series(lado_b), [numero for numero, _ in con_quien]
+
+
+def ejecutar_varios(filas: int, filas_exacta: int) -> None:
+    """El cruce por nombre, domicilio y municipio, frente al de sólo el nombre; y lo mismo
+    con columna exacta: un folio por fila, 5 000 fechas y 72 municipios.
+
+    «previsto» es lo que se anuncia antes de lanzar, con ``COMPARACIONES_POR_SEGUNDO``.
+    """
+    cabecera = f"{'caso':>36} | {'previsión':>9} | {'previsto':>8} | {'TOTAL':>7} | {'cruzadas':>8}"
+    print(cabecera)
+    print("-" * len(cabecera))
+
+    def medir(
+        caso: str,
+        datos_a: list[pl.Series],
+        datos_b: list[pl.Series],
+        pesos: list[int],
+        exactas: tuple[pl.Series, pl.Series] | None = None,
+    ) -> None:
+        a, b = exactas or (None, None)
+        config = ConfiguracionCruce()
+        inicio = time.perf_counter()
+        if len(pesos) > 1:
+            comparaciones, _ = prever_varios(datos_a, datos_b, pesos, config, a, b)
+        elif a is not None and b is not None:
+            comparaciones, _ = prever_comparaciones(datos_a[0], datos_b[0], a, b)
+        else:
+            comparaciones = datos_a[0].n_unique() * datos_b[0].n_unique()
+        prevision = time.perf_counter() - inicio
+        resultado = (
+            ejecutar_cruce_varios(datos_a, datos_b, pesos, config, exacta_a=a, exacta_b=b)
+            if len(pesos) > 1
+            else ejecutar_cruce(datos_a[0], datos_b[0], config, exacta_a=a, exacta_b=b)
+        )
+        medida = resultado.estadisticas
+        print(
+            f"{caso:>36} | {prevision:>9.2f} | {comparaciones / COMPARACIONES_POR_SEGUNDO:>8.2f} | "
+            f"{medida.segundos_total:>7.2f} | {medida.cruzadas:>8,}".replace(",", " "),
+            flush=True,
+        )
+
+    media, alta = PESOS["media"], PESOS["alta"]
+    datos_a, datos_b, _ = _con_domicilio(filas)
+    for caso, pesos in (
+        ("sólo el nombre", [PESO_PRINCIPAL]),
+        ("y dos datos de importancia media", [PESO_PRINCIPAL, media, media]),
+        ("y dos datos de importancia alta", [PESO_PRINCIPAL, alta, alta]),
+    ):
+        medir(caso, datos_a[: len(pesos)], datos_b[: len(pesos)], pesos)
+
+    print(f"\n{filas_exacta} filas con columna exacta")
+    datos_a, datos_b, quien = _con_domicilio(filas_exacta)
+    azar = random.Random(29)
+    for caso, valores in (("un folio", None), ("5 000 fechas", 5_000), ("municipio", 72)):
+        suyos = [
+            str(numero if valores is None else azar.randrange(valores))
+            for numero in range(2 * filas_exacta)
+        ]
+        exactas = (
+            pl.Series(suyos[:filas_exacta]),
+            pl.Series([suyos[numero] for numero in quien]),
+        )
+        medir(f"{caso}, sólo el nombre", datos_a[:1], datos_b[:1], [PESO_PRINCIPAL], exactas)
+        medir(f"{caso}, y dos medios", datos_a, datos_b, [PESO_PRINCIPAL, media, media], exactas)
 
 
 def ejecutar_revision(filas: int) -> None:
@@ -1322,6 +1430,11 @@ def main() -> None:
         "--revision", action="store_true", help="medir decidir las parejas a mano, por la API"
     )
     analizador.add_argument(
+        "--varios",
+        action="store_true",
+        help="medir el cruce por varios datos (20 000 filas, y 100 000 con columna exacta)",
+    )
+    analizador.add_argument(
         "--depurar", action="store_true", help="medir la depuración de duplicados, por la API"
     )
     analizador.add_argument(
@@ -1379,6 +1492,9 @@ def main() -> None:
         return
     if argumentos.exacta:
         ejecutar_exacta([int(valor) for valor in argumentos.tamanos.split(",")])
+        return
+    if argumentos.varios:
+        ejecutar_varios(20_000, 100_000)
         return
     if argumentos.revision:
         ejecutar_revision(int(argumentos.tamanos.split(",")[-1]))

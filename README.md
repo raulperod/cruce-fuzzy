@@ -75,8 +75,9 @@ El usuario recorre cuatro pasos: cargar los dos archivos, elegir las columnas a
 comparar, ajustar la exigencia de la similitud y elegir las columnas del
 resultado.
 
-Si hay personas que se llaman igual, puede exigir además que otra columna
-coincida exacta, como la fecha de nacimiento (véase
+Si hay personas que se llaman igual, puede comparar también otros datos, como el
+domicilio (véase [Comparar varios datos](#comparar-varios-datos-opcional)), o exigir
+que otra columna coincida exacta, como la fecha de nacimiento (véase
 [La columna exacta](#la-columna-exacta-opcional)).
 
 ---
@@ -391,6 +392,36 @@ puntuaciones más bajas antes de dar por bueno un valor.
   sin pareja libre pasan a `SIN_CRUCE` con puntuación 0, y el resumen indica
   cuántas fueron.
 
+### Comparar varios datos (opcional)
+
+En el paso «Columnas a comparar», además del dato principal:
+
+* **Unir columnas**, cuando un dato viene en partes: `PATERNO`, `MATERNO` y `NOMBRES` en un archivo contra
+  `NOMBRE COMPLETO` en el otro. Se comparan como un solo texto. Hasta cuatro columnas por dato y archivo.
+* **Comparar también otros datos**, hasta tres: el domicilio, la escuela, el municipio. Sirven para saber
+  cuál de dos personas con el mismo nombre es. A cada uno se le da una **importancia**, y la pantalla dice
+  cuánto cuenta cada dato:
+
+| | Principal | Alta | Media | Baja |
+|---|---|---|---|---|
+| Peso | 4 | 3 | 2 | 1 |
+
+El parecido de la pareja es el promedio con esos pesos, sin decimales y sin redondear al alza. Por ejemplo,
+nombre 100 y domicilio 40, de importancia media: `(4 × 100 + 2 × 40) / 6` = 80.
+
+* **Un dato que falta no cuenta**, ni a favor ni en contra: si a una de las dos filas le falta el domicilio,
+  la pareja se juzga con los demás. La fila queda marcada: en pantalla dice «DOMICILIO: faltó», el filtro
+  «Faltó un dato» las reúne, y el archivo dice cuántos se compararon.
+* **El principal es obligatorio.** Una fila sin él no cruza.
+* En los otros datos, y en las columnas que se unen, `S/D`, `N/A` y los demás rellenos de
+  [la columna exacta](#la-columna-exacta-opcional) son también «sin dato».
+* Si dos filas de B empatan, gana la que tiene más datos comparados y, si siguen igual, la primera.
+* Todos se comparan con el mismo algoritmo y la misma limpieza, y cada columna se usa una sola vez.
+* Con otros datos el parecido baja: un domicilio escrito muy distinto resta aunque el nombre sea idéntico.
+  Revise el umbral, o déle importancia baja.
+* **Para fechas y claves use la columna exacta.** `05/03/1980` y `06/03/1980` se parecen un 90 %, y son dos
+  fechas distintas. La pantalla lo avisa.
+
 ### La columna exacta (opcional)
 
 En el paso «Columnas a comparar» se puede elegir, en cada archivo, otra columna que además tiene que
@@ -434,7 +465,8 @@ González` pasan de 63 a 100. Sólo afecta a la comparación: los datos se muest
 * Sólo cambian **palabras enteras**. `No.` y `N°` cuentan como Número sólo delante de una cifra. Las iniciales
   sueltas (`J.`) y `C.` no cambian, porque no se sabe qué significan; tampoco una abreviatura con puntos en
   medio (`S.E.P.`).
-* Más parejas llegan a 100, también las de **homónimos**: para separarlos está la columna exacta.
+* Más parejas llegan a 100, también las de **homónimos**: para separarlos están los
+  [otros datos](#comparar-varios-datos-opcional) y la columna exacta.
 * Las configuraciones guardan el interruptor y sus abreviaturas. Una guardada antes de que existieran las deja
   apagadas, para que dé lo mismo que entonces.
 
@@ -486,6 +518,19 @@ ocupada que estuviera la máquina):
 | Un folio distinto por fila | 80 000 | entre 1,1 y 2,5 s |
 
 Con un dato poco variado (el sexo, el municipio) los grupos son grandes y se ahorra menos.
+
+### Cruzar por varios datos
+
+Con todo contra todo se compara el nombre, y los otros datos sólo en las parejas que con ellos podrían llegar
+al umbral. No se pierde ninguna. Medido con `tests\benchmark.py --varios`, en diciembre de 2026:
+
+| Caso | Sólo el nombre | Y dos datos de importancia media | Y dos de importancia alta |
+|---|---|---|---|
+| 20 000 filas por lado | 5,5 s | 8 s | 12,8 s |
+| 100 000 filas, columna exacta con 5 000 fechas | 1,4 s | 3,6 s | |
+| 100 000 filas, columna exacta con 72 municipios | 3 s | 6 s | |
+
+Cuanto más pesan los otros datos, más parejas hay que completar. No se ha medido en la Raspberry.
 
 ### Decidir a mano
 
@@ -735,6 +780,9 @@ estas tres al final**:
 | `ESTADO` | `CRUZADO` o `SIN_CRUCE` |
 | `VALOR_COMPARADO_B` | El valor del Archivo B con el que se cruzó, o vacío |
 
+Si se [compararon varios datos](#comparar-varios-datos-opcional) lleva además una columna `PARECIDO_…` por
+cada uno, con el nombre de su columna del Archivo A (vacía, si faltaba), y `DATOS_COMPARADOS` («2 de 3»).
+
 Si se [decidió alguna pareja a mano](#decidir-las-parejas-a-mano) lleva una más, `REVISION`.
 
 Las columnas que existen con el mismo nombre en los dos archivos se distinguen
@@ -757,6 +805,8 @@ el cruce salió bien:
 * **Con [columna exacta](#la-columna-exacta-opcional)**, cada fila sin cruce dice si fue por ella: no
   tiene dato, no lo tiene la de B, o los dos son distintos (y cuáles son). Sólo se ve en pantalla: el
   archivo descargado no lo lleva.
+* **Con [varios datos](#comparar-varios-datos-opcional)**, cada pareja enseña el parecido de cada uno, y
+  «Faltó un dato» reúne las cruzadas a las que no se les pudo comparar alguno.
 * **Repetido:** se marca la fila cuando otra fila de A se cruzó con la misma de B.
 
 Se ven 20 filas; «Ver más» añade otras, hasta 5 000.
@@ -769,7 +819,7 @@ terminar el bloque que esté comparando.
 ### Decidir las parejas a mano
 
 Cada fila de la vista previa lleva **Revisar**. Enseña la fila de A, su pareja, las cinco filas de B más
-parecidas y un buscador por palabras. Al decidir se pasa a la siguiente sin revisar.
+parecidas y un buscador por palabras (con varios datos, busca en todos). Al decidir se pasa a la siguiente sin revisar.
 
 | Decisión | Qué hace | `REVISION` en el archivo |
 |---|---|---|
@@ -3282,7 +3332,7 @@ error: es la forma de enterarse al actualizar y no meses después.
 `npm run probar` construye la interfaz y la usa como una persona, con Playwright y el Edge
 que ya trae Windows (`frontend/pruebas/`). Necesita `backend\.venv`. Levanta dos servidores de
 verdad en los puertos 8123 y 8124, uno de ellos con usuarios, con carpetas que se tiran en
-`node_modules\.pruebas`: nunca toca `backend\datos`. Son 106 pruebas:
+`node_modules\.pruebas`: nunca toca `backend\datos`. Son 120 pruebas:
 
 | Carpeta | Qué comprueba |
 |---|---|
@@ -3309,7 +3359,7 @@ GitHub, así que allí esa prueba se omite. Los resultados son públicos.
 
 ### Qué está cubierto por las pruebas
 
-**2594 pruebas** a diciembre de 2026. La cifra cambia con cada prueba nueva; lo que
+**2812 pruebas** a diciembre de 2026. La cifra cambia con cada prueba nueva; lo que
 importa es el reparto, que dice qué comportamientos están fijados:
 
 | Archivo | | Qué cubre |
@@ -3318,19 +3368,21 @@ importa es el reparto, que dice qué comportamientos están fijados:
 | `test_consolidacion.py` | 57 | El motor de consolidación: clave, tipos de cambio, incidencias con su detalle de filas, conflictos, aplicación; y que el informe calculado con polars (sin recorrer cada fila) sea idéntico al de fila a fila, con datos al azar, con y sin borrado y con y sin claves repetidas en el base |
 | `test_lectura_archivos.py` | 113 | Codificaciones, delimitadores, Excel de varias hojas, cabeceras duplicadas, archivos corruptos; y `sanear_cabeceras`, que da lo mismo que el algoritmo de antes (casos fijos y al azar) y es lineal con 50 000 nombres iguales; y el tope de columnas (`max_columnas_archivo`): por encima y en el tope, mirado en la cabecera antes de que polars lea nada, una primera fila de más de 256 KB o con un campo enorme que se rechaza, la que termina justo al final de la muestra o un CSV pequeño sin salto que sí se leen, y el mismo tope y mensaje en Excel; y que un `.xlsx` con una cabecera normal se lea una sola vez, con el mismo resultado que leyendo la cabecera aparte en once cabeceras raras (repetidas, vacías, números, verdadero o falso, fechas, horas, errores, «1e3», «nan»); y el tope del área de una hoja (`max_area_hoja_excel`): una celda muy lejos de los datos (escrita como Excel, con prefijo de espacio de nombres y con «r» detrás de otro atributo) se rechaza con `HOJA_DEMASIADO_GRANDE` antes de que el lector la toque, en un proceso aparte por si el lector abortara, y el tope sale del ajuste |
 | `test_cruce_fuzzy.py` | 72 | Umbrales, empates, uno a uno, valores vacíos, los cinco algoritmos, el mejor candidato por debajo del umbral; los hilos de cada bloque, que se consultan al empezar cada uno sin cambiar el resultado, `hilos_para_un_bloque` (los núcleos repartidos entre los pesados en marcha, nunca menos de uno) y que sólo cuenta los de la cola pesada; y la columna exacta: el homónimo de la misma fecha aunque otro se parezca más, sin dato, empates y uno a uno dentro del grupo, lo mismo que una comparación fila a fila con datos al azar, cancelar entre bloques y no avisar por cada grupo |
+| `test_cruce_varios.py` | 170 | El cruce por varios datos: unir columnas, los pesos, lo que falta, los empates, el uno a uno y la columna exacta, contra una versión de referencia que compara todo con todo, con datos al azar; que el corte no pierda ninguna pareja, que las tandas no pasen de su tope y la previsión |
+| `test_api_varias_columnas.py` | 26 | Lo mismo por la API: lo que se rechaza antes de lanzar (columnas repetidas, demasiadas, sin ningún valor), la vista previa con el parecido de cada dato, el filtro de las que no se pudieron comparar enteras y las columnas de la descarga |
 | `test_sesiones.py` | 54 | Identificadores, saneado de nombres, caducidad, tope de sesiones, que no se lance una tarea en una sesión ya retirada, que el error genérico de una tarea no nombre otra, que la estimación del tiempo restante cuente desde el inicio de la fase en curso, que avisar varias veces de la misma fase no reinicie ese inicio, el aviso de fin de una tarea (después de publicar su estado, con bien, fallo o cancelado y el código del error; una falla del aviso no cambia la tarea) y el de las sesiones retiradas (borradas o caducadas, fuera del cerrojo; una falla no impide retirarlas), y que la tarea de una sesión retirada acabe cancelada aunque caiga con otro error; y el tope de sesiones por persona: una sola no las ocupa todas, sin dueño no hay tope propio, sus caducadas se barren antes de rechazar, el de todos sigue mandando y el tope sale del ajuste; y que la carpeta de una sesión retirada se borre sin el cerrojo del gestor (al eliminarla, al barrerla, al salir y al pedirla caducada) |
 | `test_tareas.py` | 21 | El planificador de dos colas, con trabajos que esperan a una señal: turnos justos (Ana con 5 pesados y Luis con 1: el de Luis entra en cuanto queda libre un hilo, antes que los demás de Ana), una persona sola usa los dos hilos, el orden de lanzamiento de una persona, un ligero que no espera a los pesados, un pesado que nunca entra en el hilo ligero y un ligero que usa un hilo pesado libre; una falla o una `BaseException` que no dejan al dueño sin turno (la tarea queda en error y el hilo sigue), lanzar mientras se cierra (503), cerrar con trabajos en las dos colas y dentro del plazo de la unidad, 200 trabajos que se ejecutan una sola vez cada uno, cada sesión un dueño con el control apagado, «trabajo ligero lento» en el registro con su cifra y sin datos; y las exclusivas: nunca dos a la vez, una exclusiva y un pesado normal sí, una que falla libera el turno, entre ellas la más antigua, y la siguiente la recoge un hilo dormido, también dentro de la misma generación |
 | `test_peso.py` | 21 | Los tres umbrales de la spec (por debajo ligero, en el umbral pesado, sin cifra pesado) leídos en cada llamada, la descarga `.csv` siempre ligera y la `.xlsx` por celdas, las celdas de un archivo (sin columnas descritas, sin cifra), la marca de exclusiva (más de 1 000 000 de celdas, y sin cifra) y el tope de celdas de las copias con su mensaje y su código; y la estimación del libro entero (`estimar_libro`): cuenta todas las hojas, no se queda corta (con números y con celdas vacías con formato), dos hojas sobre la misma parte cuentan dos veces, `zipfile` no entrega más que el tamaño declarado, sin zip o dañado da `None`, la estructura demasiado grande se rechaza, la cifra de la copia es la mayor de las dos y el tope con el libro entero y sus mensajes |
-| `test_generacion_salida.py` | 81 | Prefijos de columnas, escape de fórmulas, escritura xlsx y csv, el sombreado alterno por grupos (sin perder el formato de las fechas), libros de varias hojas con su tope por hoja; y el CSV limpio: reescrito desde el original con su delimitador, codificación, BOM y final de línea, campos entre comillas, líneas vacías (también tras el BOM, y el final de línea que eligen), escape de fórmulas (sólo en lo que la limpieza cambió), un archivo que no se puede decodificar con su codificación y aborto si no cuadra; y el escritor de Rust (`cruce_xlsx`): equivalencia con xlsxwriter, celda a celda y formato a formato leídas con openpyxl (todos los tipos admitidos, nulos, caracteres de control y emojis, `#N/A`, `=1+1`, varias hojas, hoja sin filas, columna de grupo con nulos; se saltan si la rueda no está instalada), el respaldo con xlsxwriter sin el módulo y con un tipo no admitido (con su aviso una vez por motivo y sin datos), que una falla a mitad no deje ni el archivo ni el parcial, el texto de más de 32 767 caracteres (Rust lo conserva; xlsxwriter perdía el resto de la fila) y que openpyxl reabra lo escrito |
+| `test_generacion_salida.py` | 82 | Prefijos de columnas, escape de fórmulas, escritura xlsx y csv, el sombreado alterno por grupos (sin perder el formato de las fechas), libros de varias hojas con su tope por hoja; y el CSV limpio: reescrito desde el original con su delimitador, codificación, BOM y final de línea, campos entre comillas, líneas vacías (también tras el BOM, y el final de línea que eligen), escape de fórmulas (sólo en lo que la limpieza cambió), un archivo que no se puede decodificar con su codificación y aborto si no cuadra; y el escritor de Rust (`cruce_xlsx`): equivalencia con xlsxwriter, celda a celda y formato a formato leídas con openpyxl (todos los tipos admitidos, nulos, caracteres de control y emojis, `#N/A`, `=1+1`, varias hojas, hoja sin filas, columna de grupo con nulos; se saltan si la rueda no está instalada), el respaldo con xlsxwriter sin el módulo y con un tipo no admitido (con su aviso una vez por motivo y sin datos), que una falla a mitad no deje ni el archivo ni el parcial, el texto de más de 32 767 caracteres (Rust lo conserva; xlsxwriter perdía el resto de la fila) y que openpyxl reabra lo escrito |
 | `test_api_consolidacion.py` | 93 | La API de consolidación, incluidas dos rondas seguidas sobre la misma base, lo ya decidido en rondas anteriores, los devueltos repetidos, deshacer la última, la vista previa de lo que saldría al separar y nombres que Windows pueda descomprimir, y un devuelto subido mientras se aplica, que no se aparta ni se marca como aplicado; y la descarga del base en segundo plano: se detiene si el base cambió mientras esperaba en cola (también aplicando con ella en cola) y sin base da 404 sin lanzar nada; quitar un devuelto mientras se aplica (409; el aplicar termina y deshacer sigue); y que la descarga del base lleve en el nombre la versión que lleva dentro y se detenga si el base cambia mientras se genera; deshacer, cargar otro base o un segundo aplicar mientras se aplica (409), y que la marca se suelte siempre: tras un aplicar sin apunte, uno que falla al escribir, uno cuya espera se corta con el hilo en marcha y uno cuyo hilo no llega a empezar (que ya no escribe si arranca tarde); cambiar la hoja del base o calcular el informe durante un aplicar (409); un aplicar cuyo base o informe cambiaron antes de tomar la marca (`RESULTADO_CADUCADO`, sin escribir); aplicar y deshacer durante la carga de un base (409 con su mensaje); y que la marca se suelte tras un deshacer sin apunte y una carga de base fallida (sin apunte o sin guardar); un devuelto que llega mientras se calcula el informe (no se publica y no se da por aplicado) y aplicar con los devueltos que leyó el informe; que calcular el informe no caduque la descarga del base; y que una doble falla al cargar el base quite también su informe; un devuelto subido justo cuando aplicar aparta los suyos, que no se pierde (se fuerza el intercalado); subir un devuelto durante un deshacer, la carga de otro base o un cambio de hoja (409 con lo que está en curso, sin restos) y durante el informe (se admite); y Separar, que se detiene si el base cambió en cola o mientras separa (`RESULTADO_CADUCADO`, sin el .zip) y sale con el base quieto; y un devuelto rechazado en la segunda comprobación, que deja tras su `ARCHIVO_SUBIDO` otro en fallo con el código como motivo; y separar con reglas de captura por la API (cada archivo lleva las suyas; una columna que no existe y una regla mal formada dan 400, las dos antes de encolar nada); y que la documentación de la API describe las reglas de Separar con su forma; y el peso de la descarga (con formato, una copia: siempre ligera; datos, por sus celdas; sin cifras, pesada) y de separar (por las celdas del libro, exclusiva por encima del umbral), y el tope de celdas de separar (`DEMASIADAS_CELDAS`, «Divida»); y que un devuelto dañado o sin apunte no deje nada en la sesión (ni en la ronda, ni descrito, ni en el disco) y que el tope de devueltos se vuelva a mirar justo antes de añadirlo; y lo de la revisión de los archivos de terceros: el tope de separar cuenta las otras hojas del libro, y «Aplicar» tiene el tope de celdas (por encima, `DEMASIADAS_CELDAS` sin apunte, sin marca y sin cambiar el base; justo en el tope, se aplica), también por las otras hojas del libro; y Separar con reglas que llevan la marca de pendiente, en cada archivo |
-| `test_configuraciones.py` | 63 | Configuraciones guardadas: el formato del archivo y sus mensajes (otra versión, también escrita como texto; otra tarea; qué campo falla y su límite; listas en su límite), y el emparejamiento de columnas (igual salvo la forma, ambiguas, parecidas con umbral y margen, nombres hechos sólo de signos); y la tarea «limpiar» (opciones por columna, límites, repetidas, emparejamiento y que un archivo de otra tarea con su sección se rechace); y la tarea «reglas» (ida y vuelta, sin contraseña: una con contraseña se rechaza), su emparejamiento con la columna parecida y la sección `reglas` de Separar, que usa las columnas del base; y las tramas: un archivo de antes, sin ellas, se carga con sus valores por defecto, y con ellas va y vuelve igual; y las columnas exactas del cruce: las dos o ninguna, y un archivo de antes sin ellas |
+| `test_configuraciones.py` | 70 | Configuraciones guardadas: el formato del archivo y sus mensajes (otra versión, también escrita como texto; otra tarea; qué campo falla y su límite; listas en su límite), y el emparejamiento de columnas (igual salvo la forma, ambiguas, parecidas con umbral y margen, nombres hechos sólo de signos); y la tarea «limpiar» (opciones por columna, límites, repetidas, emparejamiento y que un archivo de otra tarea con su sección se rechace); y la tarea «reglas» (ida y vuelta, sin contraseña: una con contraseña se rechaza), su emparejamiento con la columna parecida y la sección `reglas` de Separar, que usa las columnas del base; y las tramas: un archivo de antes, sin ellas, se carga con sus valores por defecto, y con ellas va y vuelve igual; y las columnas exactas del cruce: las dos o ninguna, y un archivo de antes sin ellas |
 | `test_api_configuracion.py` | 14 | La API que empareja una configuración con los archivos de la sesión, en las ocho tareas (con las reglas de captura): pendientes, columnas comunes a los devueltos, la parecida que sale como sugerida (en «limpiar»), tamaño máximo y registros sin nombres de columna |
 | `test_duplicados.py` | 42 | El motor de duplicados: escritos distinto, la columna exacta (también con fechas en varios formatos y con «S/D» como sin dato), cadenas marcadas «revisar» (sin redondear al alza), vacíos, grupos grandes, numeración estable, nunca una fila consigo misma, memoria acotada con umbral bajo, cadenas largas desordenadas; el orden y las columnas del archivo resultado; los hilos de cada bloque (también al revisar los grupos; las matrices pequeñas, en uno) y el valor por defecto común con el cruce (`todos_los_nucleos`) |
 | `test_comparacion.py` | 20 | El motor de comparación: emparejar por clave con sus opciones, añadidas y quitadas, los tres tipos de cambio, fechas y enteros escritos de otra forma que no son cambios, claves vacías y repetidas (fuera de las dos versiones), columnas comunes por la forma del nombre, excluidas, la clave propuesta y las filas que quedan fuera por una clave repetida en la otra versión |
 | `test_union.py` | 19 | El motor de unión: emparejar columnas por la forma del nombre y su orden, columnas que faltan (vacías), nombres que chocan dentro de un archivo, las reglas de tipo (y que una columna vacía no fuerce texto), fechas como texto sin microsegundos, la columna de origen (con un nombre libre), mezclas de verdadero o falso u horas con texto, y nombres hechos sólo de signos |
 | `test_depuracion.py` | 32 | Qué fila se conserva en cada grupo de duplicados: cada regla, sus empates y las fechas que faltan, las decisiones y las que no valen, un grupo por revisar que no se toca, 200 casos al azar contra una versión fila a fila; y las tablas del archivo depurado y de las quitadas |
 | `test_api_depuracion.py` | 29 | Lo mismo por la API: la vista previa con sus cifras, un solo grupo, la lista que no se mueve, otro archivo subido después, las tres descargas (con las fórmulas escapadas y el tope de Excel), y que las de siempre no miren la regla |
-| `test_revision_cruce.py` | 29 | Las decisiones a mano sobre un cruce: qué hace cada una, el parecido real (sin redondear al alza, y cero con un vacío), las que no valen, el uno a uno sin importar el orden, y sin decisiones la misma tabla; y los candidatos de una fila: los homónimos por separado, primero el del mismo dato, y la búsqueda por palabras, literal |
+| `test_revision_cruce.py` | 42 | Las decisiones a mano sobre un cruce: qué hace cada una, el parecido real (sin redondear al alza, y cero con un vacío), las que no valen, el uno a uno sin importar el orden, y sin decisiones la misma tabla; y los candidatos de una fila: los homónimos por separado, primero el del mismo dato, y la búsqueda por palabras, literal |
 | `test_api_revision.py` | 47 | Lo mismo por la API: los conteos y los filtros, las dudosas que no se mueven, una sola fila tras decidir, la columna `REVISION` en `.csv` y `.xlsx` sólo con decisiones (y sin chocar con una propia), los 400 antes de encolar, otro archivo subido después, quién usa ya cada fila de B, y que la búsqueda no llegue a los registros; y que ninguna vista por páginas acepte una posición desmesurada |
 | `test_api_union.py` | 23 | La API de unión de extremo a extremo: subir varios, el aviso de repetido, el tope, ordenar (y rechazar un orden que no cuadra), quitar, el plan, el resumen y la vista previa, las descargas de datos y con formato, el rechazo del formato con un CSV primero, el resultado caducado al cambiar el orden, el tope de la copia con formato, una tarea que se detiene si los archivos cambiaron en cola y registros sin datos; y que la descarga de los datos, en segundo plano, se detenga si los archivos cambiaron en cola; y el peso: unir siempre ligero, los datos en `.csv` ligeros y en `.xlsx` por sus celdas, la copia con formato por las celdas del libro y exclusiva por encima del umbral; y que un archivo dañado o sin apunte no deje nada en la sesión y que el tope se vuelva a mirar justo antes de añadirlo; y que el tope con formato cuente las otras hojas del primero |
 | `test_api_comparacion.py` | 27 | La API de comparación de extremo a extremo: columnas y clave propuesta, las tres vistas, el informe con sus hojas (sin las vacías), la copia marcada en segundo plano y su rechazo con un CSV, errores (también con el id de la otra clase de tarea), una versión resubida que invalida el resultado, el tope de Excel y registros sin datos; y el informe en segundo plano: se detiene si las versiones cambiaron en cola, y el id de la otra clase de tarea tampoco sirve en el informe; y el peso: comparar siempre ligero, el informe por sus celdas, la copia marcada por las del libro (pesada sin cifras, exclusiva por encima del umbral) y su tope de celdas (`DEMASIADAS_CELDAS`, que remite al informe), que cuenta también las otras hojas del libro |

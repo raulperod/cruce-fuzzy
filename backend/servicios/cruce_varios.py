@@ -47,7 +47,7 @@ PESO_PRINCIPAL = 4
 PESOS: dict[Importancia, int] = {"alta": 3, "media": 2, "baja": 1}
 
 # Lo que cuesta completar una pareja, en comparaciones de la matriz. Sólo para prever.
-_COMPARACIONES_POR_PAREJA = 100
+_COMPARACIONES_POR_PAREJA = 130
 _MUESTRA = 200
 
 Parejas = tuple[np.ndarray, np.ndarray, np.ndarray]  # unidad de A, de B, parecido principal
